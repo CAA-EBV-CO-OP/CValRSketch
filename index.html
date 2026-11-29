@@ -361,7 +361,7 @@ let state = {
   undoStack: [],
   redoStack: [],
   annotations: [],      // [{ a:{x,y}, b:{x,y}, floor }] — measurement labels between two points (no floor = legacy, shown on every floor)
-  basements: {},        // { [building]: { areaOverride: number|null, pctFinished: number } } — declared below-grade area
+  basements: {},        // { [building]: { areaOverride: number|null, pctFinished: number, pctManual?: true } } — declared below-grade area; see basementSplit()
   labels: [],           // [{ id, x, y, text, floor }] — free-text labels in WORLD coords
   nextLabelId: 1,
   selectedLabel: null,  // id of the currently selected free-text label (Text mode)
@@ -2954,6 +2954,32 @@ function setBasementPct(b, val) {
   bm.pctFinished = Math.max(0, Math.min(100, n));
   render();
 }
+// Finished / unfinished split of a building's basement. When both finished and
+// unfinished areas are drawn on the basement floor, the share comes from them
+// (unless the user chose to type a % instead); a single outline, as older files
+// have, uses the typed % as before. The footprint (area) is applied either way.
+function basementSplit(b) {
+  const bm = state.basements[b];
+  if (!bm) return null;
+  const drawn = basementFoundationShapes(b);
+  const dFin = drawn.filter(sh => sh.type === 'finished').reduce((a, sh) => a + shapeArea(sh), 0);
+  const dUnf = drawn.filter(sh => sh.type === 'unfinished').reduce((a, sh) => a + shapeArea(sh), 0);
+  // No main floor to take the footprint from: the drawn basement is the best measure.
+  const area = bm.areaOverride == null && !mainFloorFootprint(b) ? dFin + dUnf : basementArea(b);
+  const canDraw = dFin > 0 && dUnf > 0;
+  const fromDrawn = canDraw && !bm.pctManual;
+  const pct = fromDrawn ? 100 * dFin / (dFin + dUnf) : bm.pctFinished;
+  const fin = area * pct / 100;
+  return { area, pct, fin, unf: area - fin, fromDrawn, canDraw, dFin, dUnf };
+}
+function setBasementPctManual(b, manual) {
+  const bm = state.basements[b]; if (!bm) return;
+  const sp = basementSplit(b);
+  pushUndo();
+  if (manual) { bm.pctManual = true; bm.pctFinished = Math.round(sp.pct); }   // start from the drawn share
+  else delete bm.pctManual;
+  render();
+}
 
 // Basement outline = main-floor outline. For when the appraiser has verified the
 // above-grade walls and the exposed part of the foundation agrees with them, but a
@@ -3014,20 +3040,27 @@ function sidebarBasement() {
         ${drawn.length ? `<div class="help" style="margin:0 0 4px;">Basement drawn: <b>${drawnArea} sf</b> · main floor: <b>${auto} sf</b>${Math.abs(drawnArea - auto) >= 1 ? ` (${drawnArea > auto ? '+' : ''}${drawnArea - auto} sf)` : ' (same)'}</div>` : ''}`;
     }
     if (enabled) {
-      const area = Math.round(basementArea(b));
-      const pct = bm.pctFinished;
-      const fin = Math.round(area * pct / 100);
-      const unf = Math.round(area - area * pct / 100);
+      const sp = basementSplit(b);
+      const n = v => Math.round(v).toLocaleString();
       const areaVal = bm.areaOverride != null ? Math.round(bm.areaOverride) : '';
+      const line = 'font-size:13px;line-height:1.5;margin:4px 0;';
+      const small = 'flex:0 0 auto;font-size:12px;padding:4px 10px;';
       html += `
         <div class="field"><label style="flex:1;">Area (sf)</label>
-          <input type="number" style="width:90px;" value="${areaVal}" placeholder="auto ${auto}"
-            onchange="setBasementArea('${b}', this.value)"></div>
+          <input type="number" style="width:90px;" value="${areaVal}" placeholder="auto ${auto}" title="Blank = main-floor footprint (${auto} sf)"
+            onchange="setBasementArea('${b}', this.value)"></div>`;
+      if (sp.fromDrawn) {
+        const same = Math.abs(sp.area - (sp.dFin + sp.dUnf)) < 1;
+        html += `<div style="${line}">From drawn areas: <b>${n(sp.fin)}</b> finished · <b>${n(sp.unf)}</b> unfinished (<b>${Math.round(sp.pct)}%</b>)${same ? '' : ` of ${n(sp.area)} sf`}</div>
+          <div class="row-buttons" style="margin:2px 0 0;"><button style="${small}" onclick="setBasementPctManual('${b}', true)" title="Type the finished % yourself instead">Set % by hand</button></div>`;
+      } else {
+        html += `
         <div class="field"><label style="flex:1;">% finished</label>
-          <input type="number" min="0" max="100" style="width:90px;" value="${pct}"
+          <input type="number" min="0" max="100" style="width:90px;" value="${sp.pct}"
             onchange="setBasementPct('${b}', this.value)"></div>
-        <div class="help">Footprint <b>${area} sf</b> → Finished <b>${fin} sf</b> · Unfinished <b>${unf} sf</b>.
-          ${bm.areaOverride == null ? `Auto from main-floor enclosed living (${auto} sf).` : 'Manual override — clear the field to auto-use the main-floor footprint.'}</div>`;
+        <div style="${line}">Finished <b>${n(sp.fin)}</b> · Unfinished <b>${n(sp.unf)}</b> of ${n(sp.area)} sf</div>
+        ${sp.canDraw ? `<div class="row-buttons" style="margin:2px 0 0;"><button style="${small}" onclick="setBasementPctManual('${b}', false)" title="Use the finished and unfinished areas drawn on the basement floor">Use drawn areas (${Math.round(100 * sp.dFin / (sp.dFin + sp.dUnf))}%)</button></div>` : ''}`;
+      }
     }
     html += '</div>';
   });
@@ -3068,11 +3101,10 @@ function sidebarTotals() {
       html += `<div style="margin-top:4px; padding-top:4px; border-top:1px dashed #bbb;"></div>`;
       html += `<div class="row total"><span>&nbsp;&nbsp;Above-Grade Living Area</span><span>${Math.round(agla)} sf</span></div>`;
       if (bm) {
-        const area = basementArea(building);
-        const fin = area * bm.pctFinished / 100;
-        html += `<div class="row"><span>&nbsp;&nbsp;Below-Grade (basement)</span><span>${Math.round(area)} sf</span></div>`;
-        html += `<div class="row"><span>&nbsp;&nbsp;&nbsp;&nbsp;Finished (${Math.round(bm.pctFinished)}%)</span><span>${Math.round(fin)} sf</span></div>`;
-        html += `<div class="row"><span>&nbsp;&nbsp;&nbsp;&nbsp;Unfinished</span><span>${Math.round(area - fin)} sf</span></div>`;
+        const sp = basementSplit(building);
+        html += `<div class="row"><span>&nbsp;&nbsp;Below-Grade (basement)</span><span>${Math.round(sp.area)} sf</span></div>`;
+        html += `<div class="row"><span>&nbsp;&nbsp;&nbsp;&nbsp;Finished (${Math.round(sp.pct)}%)</span><span>${Math.round(sp.fin)} sf</span></div>`;
+        html += `<div class="row"><span>&nbsp;&nbsp;&nbsp;&nbsp;Unfinished</span><span>${Math.round(sp.unf)} sf</span></div>`;
       }
     }
   });
@@ -4783,7 +4815,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. Undo puts it all back.'],
+  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Undo puts it all back.'],
   ['0.45.1', '2026-10-13', 'The phone now keeps your sketch as you draw, open walk included, and brings it back after a reload or an update. When a newer version arrives while an older copy is showing (a slow connection), both pages offer to reload, and your sketch is kept.'],
   ['0.45.0', '2026-10-07', 'Area and dimension labels can now be dragged in Walk mode too (between walks), not only in Edit mode — so a label that lands in the wrong spot after closing an area can be moved straight away. In Fence mode, Set floor moves every shape the fence captured whole to another floor. On the phone, a walk continued from its start now describes its diagonal walls correctly.'],
   ['0.44.2', '2026-10-04', 'On the phone, tap the green start of an open walk to carry on from there, the other way round, when you can\'t walk back to the start. Tap it again to switch back.'],
@@ -5612,8 +5644,8 @@ function svgForExport() {
     const exportBuildings = viewBuildingOrAll() === 'all' ? buildingsPresent() : [viewBuildingOrAll()];
     exportBuildings.forEach(b => {
       agla += aboveGradeLiving(b);
-      const bm = state.basements[b];
-      if (bm) { hasB = true; const a = basementArea(b); bArea += a; bFin += a * bm.pctFinished / 100; }
+      const sp = basementSplit(b);
+      if (sp) { hasB = true; bArea += sp.area; bFin += sp.fin; }
     });
     const parts = [];
     if (agla > 0) parts.push(`Above-Grade Living ${Math.round(agla)} sq ft`);
