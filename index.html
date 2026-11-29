@@ -4470,7 +4470,7 @@ function elementMenuItems(kind) {
   if (kind === 'shape') return [['moveOffset', 'Move by offset…'], ['dragShape', 'Move by drag (aligns)'], ['startShapeMovePick', 'Move by picking points'],
     ['copyOffset', 'Copy by offset…'], ['copyDrag', 'Copy by drag (aligns)'],
     ['rename', 'Rename…'], ['floor', 'Change floor…'], ['selectShape', 'Edit shape'], ['deleteShape', 'Delete shape']];
-  if (kind === 'wall') return [['moveOffset', 'Move wall by offset…'], ['insertVertex', 'Insert vertex'], ['deleteWall', 'Remove wall']];
+  if (kind === 'wall') return [['moveOffset', 'Move wall by offset…'], ['insertVertex', 'Insert point'], ['deleteWall', 'Remove wall']];
   return [['moveOffset', 'Move point by offset…'], ['deleteVertex', 'Delete point']];
 }
 // "10 6 r" is 10'6" right: a bare feet-and-inches pair becomes 10'6 before parsing.
@@ -4540,7 +4540,7 @@ function moveBoxSegment(input) {
 function openElementMenu(ev, kind, sh, idx) {
   if (galleryActive() || state.shapeMovePick || state.shapeDrag) return;
   const idleWalk = state.mode === 'walk' && state.segments.length === 0 && !state.traceStarted;
-  if (state.mode !== 'edit' && !(idleWalk && (kind === 'shape' || kind === 'vertex'))) return;
+  if (state.mode !== 'edit' && !idleWalk) return;
   ev.preventDefault(); ev.stopPropagation();
   state.selection = kind === 'shape' ? { kind, shapeId: sh.id } : { kind, shapeId: sh.id, idx };
   render();
@@ -4550,8 +4550,8 @@ function openElementMenu(ev, kind, sh, idx) {
   menu.className = 'floor-menu';
   const titleOf = k => '<h4>' + escapeHtml(k === 'shape' ? (sh.label || 'Shape') : k === 'wall' ? 'Wall' : 'Point') + '</h4>';
   let title = titleOf(kind);
-  // In Walk mode a corner's menu also carries its area's actions, below a divider.
-  const withArea = kind === 'vertex' && state.mode !== 'edit';
+  // In Walk mode a corner's or wall's menu also carries its area's actions, below a divider.
+  const withArea = kind !== 'shape' && state.mode !== 'edit';
   const place = () => {
     const r = menu.getBoundingClientRect();
     menu.style.left = Math.max(4, Math.min(ev.clientX, window.innerWidth - r.width - 4)) + 'px';
@@ -4594,6 +4594,10 @@ function openElementMenu(ev, kind, sh, idx) {
     // An area item picked from a corner's menu acts on the area, not the corner.
     if (k === 'shape' && kind !== 'shape') state.selection = { kind: 'shape', shapeId: sh.id };
     switch (act) {
+      case 'editHere':
+        closeFloorMenu();
+        state.mode = 'edit'; state.selection = { kind: k, shapeId: sh.id, idx };
+        return render();
       case 'moveOffset':
         if (k === 'shape') return offsetStep('Move shape by', seg => translateShape(sh, seg.dx, seg.dy), sh.points.slice(0, -1));
         if (k === 'wall') return offsetStep('Move wall by', seg => { pushUndo(); moveMenuTarget('wall', seg); }, [sh.points[idx], sh.points[idx + 1]]);
@@ -4620,9 +4624,12 @@ function openElementMenu(ev, kind, sh, idx) {
       case 'copyDrag': closeFloorMenu(); return startShapeDrag(sh, screenToWorld(ev.clientX, ev.clientY), true);
     }
     closeFloorMenu();
+    // Removing a wall offers its choices in the Edit sidebar, so go there for it.
+    if (act === 'deleteWall' && state.mode !== 'edit') { state.mode = 'edit'; state.selection = { kind: 'wall', shapeId: sh.id, idx }; }
     sidebarAction({ preventDefault() {}, currentTarget: { dataset: { act, id: String(sh.id) } } });
   };
-  const items = k => elementMenuItems(k).map(([act, text]) => '<button data-elmenu="' + act + '" data-elkind="' + k + '"><span>' + escapeHtml(text) + '</span></button>').join('');
+  // Outside Edit mode a wall or corner can be opened in Edit mode, with its sidebar tools.
+  const items = k => (k !== 'shape' && state.mode !== 'edit' ? [['editHere', k === 'wall' ? 'Edit wall' : 'Edit point']] : []).concat(elementMenuItems(k)).map(([act, text]) => '<button data-elmenu="' + act + '" data-elkind="' + k + '"><span>' + escapeHtml(text) + '</span></button>').join('');
   menu.innerHTML = title + items(kind) + (withArea ? '<h4 class="elmenu-sub">' + escapeHtml(sh.label || 'Area') + '</h4>' + items('shape') : '');
   document.body.appendChild(menu);
   place();
@@ -4652,9 +4659,30 @@ function shapeUnderPointer(w) {
   });
   return inside || near;
 }
+// The wall within a few pixels of the pointer, or null. Where two areas share it,
+// the smaller area's (usually the room drawn inside the other) wins.
+function wallUnderPointer(w) {
+  const reach = 8 / viewTransform.scale;
+  let best = null, bd = reach;
+  shapesOnFloor(state.activeFloor).forEach(sh => {
+    for (let i = 0; i < sh.points.length - 1; i++) {
+      const pr = projectOnto(w, sh.points[i], sh.points[i + 1]);
+      if (pr.t < 0 || pr.t > 1) continue;
+      const d = pr.off;
+      if (d < bd - 1e-9 || (best && Math.abs(d - bd) <= 1e-9 && shapeArea(sh) < shapeArea(best.sh))) { bd = d; best = { sh, i }; }
+    }
+  });
+  return best;
+}
 svg.addEventListener('contextmenu', (ev) => {
   if (ev.defaultPrevented || !viewTransform) return;
-  const sh = shapeUnderPointer(screenToWorld(ev.clientX, ev.clientY));
+  const w = screenToWorld(ev.clientX, ev.clientY);
+  // Walk mode has no wall targets on the drawing; a right-click on a wall still opens its menu.
+  if (state.mode === 'walk' && state.segments.length === 0 && !state.traceStarted) {
+    const hit = wallUnderPointer(w);
+    if (hit) { openElementMenu(ev, 'wall', hit.sh, hit.i); return; }
+  }
+  const sh = shapeUnderPointer(w);
   if (sh) openElementMenu(ev, 'shape', sh);
 });
 function moveShapeToFloor(sh, f) {
@@ -5112,7 +5140,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner to delete or move that point. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
+  ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
   ['0.45.3', '2026-11-23', 'Measure no longer makes the pointer lag. Moving the mouse with Measure on used to redraw the whole sketch on every move; now only the measuring line and its length are redrawn, once per screen refresh. Measure also works in Fence mode now: measuring no longer wipes out what you fenced, and clicking a corner to measure can no longer drag that corner by accident. And with a fence selected, just type the move (e.g. 3 r for 3 ft right) and press Enter: no need to click into the box or press Move. Exports: wall lengths and area labels stay readable when the drawing is shrunk to fit a page, and each floor caption lists living area apart from carport, deck and other areas. The Label size slider now goes to 300%. Measurements: click one on the drawing to select it, then press Delete or its red × to remove it; pointing at a row in the Measurements list highlights it on the drawing, and Clear all now clears only the floor you are on. Export preview: a Text size slider updates the preview as you drag, and the preview window is bigger and resizable from its bottom-right corner. The preview also has a Subtitle box for the line under the title (empty prints the standard Not to scale note). Bigger labels no longer make area names overlap their square footage, and saved images use a sans-serif font. You can also drag wall lengths and area labels right on the preview page to tidy the layout before saving.'],
   ['0.45.2', '2026-11-23', 'Saving an image or sketch no longer leaves a blank file. If the file you picked could not be written (a synced folder such as OneDrive can hold a brand-new file for a moment), the app now tries again, and if it still fails it removes the empty file and tells you, instead of quietly downloading a second copy.'],
   ['0.45.1', '2026-10-13', 'The phone now keeps your sketch as you draw, open walk included, and brings it back after a reload or an update. When a newer version arrives while an older copy is showing (a slow connection), both pages offer to reload, and your sketch is kept.'],
