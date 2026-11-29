@@ -452,6 +452,30 @@ function moveVertexByVector(shape, vIdx, vx, vy) {
   rebuildSegments(shape);
 }
 
+// After a move: a corner that landed on its neighbour (leaving a 0'0" wall) is
+// merged into it, and when that leaves the corner on a straight run (the moved
+// wall now continues its neighbour), the corner goes too. Dimension nudges and
+// curves are re-keyed by deleteVertex. True when the outline changed, so callers
+// can drop selections that point at vertex or wall indices.
+function mergeRepeatedCorners(shape) {
+  let changed = false;
+  for (let guard = 0; guard < 200; guard++) {
+    const pts = shape.points, n = pts.length;
+    let i = -1;
+    for (let k = 0; k < n - 1; k++) if (samePt(pts[k], pts[k + 1])) { i = k; break; }
+    if (i < 0) break;
+    const keep = pts[i];
+    if (!deleteVertex(shape, i + 1)) break;
+    changed = true;
+    const r = shape.points, m = r.length - 1;
+    const j = r.indexOf(keep);
+    if (j < 0 || j === m) continue;
+    const pr = projectOnto(r[j], r[(j - 1 + m) % m], r[j + 1]);
+    if (pr.off < STRAIGHT_TOL && pr.t > 0 && pr.t < 1) deleteVertex(shape, j);
+  }
+  return changed;
+}
+
 function insertVertexOnWall(shape, wallIdx, t = 0.5) {
   const a = shape.points[wallIdx], b = shape.points[wallIdx+1];
   const newP = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };

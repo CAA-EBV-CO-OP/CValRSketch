@@ -1660,7 +1660,17 @@ function applyGroupMove() {
   });
   affectedShapes.forEach(id => {
     const sh = state.shapes.find(s => s.id === id);
-    if (sh) rebuildSegments(sh);
+    if (!sh) return;
+    rebuildSegments(sh);
+    const at = sel.shapeVerts.filter(v => v.shapeId === id).map(v => ({ ...sh.points[v.idx] }));
+    if (mergeRepeatedCorners(sh)) {
+      // Corners merged away shift the indices: keep the selection on the same spots.
+      const seen = new Set();
+      sel.shapeVerts = sel.shapeVerts.filter(v => v.shapeId !== id).concat(at.map(p => {
+        const k = sh.points.findIndex((q, i) => i < sh.points.length - 1 && Math.hypot(q.x - p.x, q.y - p.y) < 0.05);
+        return k < 0 || seen.has(k) ? null : (seen.add(k), { shapeId: id, idx: k });
+      }).filter(Boolean));
+    }
   });
   // In-progress walk: shift selected points, then rebuild segments from new positions
   if (sel.inProgVerts.length && state.segments.length) {
@@ -2124,7 +2134,13 @@ function vertexDragUp() {
   state.vertexDrag = null;
   svg.classList.remove('vertex-dragging');
   hideTraceLoupe();
-  if (vd.moved) { vertexDragEnded = Date.now(); render(); }
+  if (vd.moved) {
+    const ids = new Set([vd.shapeId, ...vd.linked.map(l => l.id)]);
+    let merged = false;
+    ids.forEach(id => { const sh = state.shapes.find(s => s.id === id); if (sh && mergeRepeatedCorners(sh)) merged = true; });
+    if (merged && state.selection && ids.has(state.selection.shapeId)) state.selection = null;
+    vertexDragEnded = Date.now(); render();
+  }
 }
 function renderVertexDrag(W) {
   const vd = state.vertexDrag;
@@ -3312,6 +3328,7 @@ function moveSelectedWall() {
     const seg = parseSegment(cmd);
     pushUndo();
     moveWallByVector(sh, sel.idx, seg.dx, seg.dy);
+    if (mergeRepeatedCorners(sh)) state.selection = null;   // walls merged: the index moved
     render();
   } catch (err) { alert(err.message); }
 }
@@ -3421,6 +3438,7 @@ function moveSelectedVertex() {
     const seg = parseSegment(cmd);
     pushUndo();
     moveVertexByVector(sh, sel.idx, seg.dx, seg.dy);
+    if (mergeRepeatedCorners(sh)) state.selection = null;
     render();
   } catch (err) { alert(err.message); }
 }

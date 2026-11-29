@@ -10,7 +10,7 @@ const vm = require('vm');
 const ctx = { console, Math };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8') +
-  ';this.api = { shapeWithPiece, snapPieceToShapes, polygonArea };', ctx);
+  ';this.api = { shapeWithPiece, snapPieceToShapes, polygonArea }; this.mergeRepeatedCorners = mergeRepeatedCorners;', ctx);
 const { shapeWithPiece, snapPieceToShapes, polygonArea } = ctx.api;
 
 const ring = pts => [...pts.map(([x, y]) => ({ x, y })), { x: pts[0][0], y: pts[0][1] }];
@@ -68,11 +68,39 @@ addAndCut('areas with an existing 0\'0" wall', [[30, 12], [36, 12], [36, 13], [3
   container: { points: ring([[0, 0], [30, 0], [30, 12], [30.0005, 12], [40, 12], [40, 30], [0, 30]]) },
 });
 // Corners in thirds of a foot, as a sketch measured in inches has.
-const t = 1 / 3, X = -8 / 3, Y = 29 / 6;
+const t = 1 / 3, X = -11 / 3, Y = 17 / 6;
 addAndCut('corners in thirds of a foot', [[X, Y], [X, Y + 2], [X - 3, Y + 2], [X - 3, Y]], 6, {
   target: { points: ring([[X - 8, Y - 10], [X, Y - 10], [X, Y], [X - 8, Y]]) },
   container: { points: ring([[-20, -10], [X - 8, -10], [X - 8, Y], [X, Y], [X, Y - 10], [10, Y - 10], [10, 20 + t], [-20, 20 + t]]) },
 });
+
+// After an add, moving the piece's far wall back onto the corner it was walked
+// from (in both areas, as a Fence move does) must not leave a 0'0" wall or a
+// corner on a straight run.
+{
+  // Mechanical has a 2 ft notch on top that belongs to the basement; the walk
+  // starts at the notch corner (0,0): up 1, right 2, down 3, closed along walls.
+  const T = { points: ring([[-10, 0], [0, 0], [0, 2], [15, 2], [15, 10], [-10, 10]]) };
+  const B = { points: ring([[-10, -10], [15, -10], [15, 2], [0, 2], [0, 0], [-10, 0]]) };
+  const piece = snapPieceToShapes(ring([[0, 0], [0, -1], [2, -1], [2, 2], [0, 2]]), [B, T]);
+  const tM = shapeWithPiece(T, piece, 'union'), tB = shapeWithPiece(B, piece, 'difference');
+  check('notch-corner piece adds 6 sf', !tM.error && !tB.error && Math.abs(polygonArea(tM.points) - polygonArea(T.points) - 6) < 1e-9, tM.error || tB.error);
+  T.points = tM.points; B.points = tB.points;
+  // Move the piece's top wall (y = -1) down 1 ft, in both areas, onto the start corner.
+  const before = probsOf(T, B);
+  [T, B].forEach(sh => sh.points.forEach(p => { if (Math.abs(p.y + 1) < 1e-9) p.y += 1; }));
+  const unmerged = probsOf(T, B);
+  [T, B].forEach(sh => ctx.mergeRepeatedCorners(sh));
+  const after = probsOf(T, B);
+  check('wall moved onto the start corner: 0\'0" walls appear, then are merged',
+    !before.length && unmerged.length && !after.length, `before [${before}] unmerged [${unmerged}] after [${after}]`);
+  // Mechanical 220 + 6 - 2 = 224, basement 280 - 6 + 2 = 276: the 2 sf the wall moved over goes back.
+  check('… and the moved strip goes back to the basement (224 / 276 sf)', Math.abs(polygonArea(T.points) - 224) < 1e-9 && Math.abs(polygonArea(B.points) - 276) < 1e-9,
+    `${polygonArea(T.points)} / ${polygonArea(B.points)}`);
+}
+function probsOf(T, B) {
+  return [...outlineProblems(T.points).map(s => 'mech ' + s), ...outlineProblems(B.points).map(s => 'basement ' + s)];
+}
 
 // Refusals: a cut that would leave a hole, an add that only touches at a corner.
 check('cut in the middle of a room is refused', !!shapeWithPiece(basement(), ring([[5, 5], [10, 5], [10, 10], [5, 10]]), 'difference').error, 'no error');
