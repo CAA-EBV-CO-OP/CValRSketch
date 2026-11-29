@@ -1352,6 +1352,7 @@ function render() {
   if (state.segments.length) renderInProgress(W);
   renderOverlaps(W);
   renderCornerCursor(W);
+  noteWalkProgress();
   if (state.segments.length && state.mode === 'walk') renderEnclose(W);
   if (state.segments.length && state.mode === 'walk') renderCloseOffer(W);
   else if (state.mode === 'walk') {
@@ -1381,14 +1382,15 @@ function render() {
       let a = W(at), b = W(end);
       const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
       if (legOnExistingWall(at, end)) { a = { x: a.x + nx * 6, y: a.y + ny * 6 }; b = { x: b.x + nx * 6, y: b.y + ny * 6 }; }
-      addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#ffb347', 'stroke-opacity': 0.35, 'stroke-width': 9, 'stroke-linecap': 'round', class: 'ui-overlay preview-glow' });
-      addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#ff8800', 'stroke-width': 3, 'stroke-dasharray': '8,5', class: 'ui-overlay' });
+      const drawing = walkDrawMode;   // green dashes: Enter draws walls; orange: Enter moves the pen
+      addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: drawing ? '#5fd08f' : '#ffb347', 'stroke-opacity': 0.35, 'stroke-width': 9, 'stroke-linecap': 'round', class: 'ui-overlay preview-glow' });
+      addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: drawing ? '#1e9e57' : '#ff8800', 'stroke-width': 3, 'stroke-dasharray': '8,5', class: 'ui-overlay' });
       const mx = (a.x+b.x)/2, my = (a.y+b.y)/2, vertical = Math.abs(b.x - a.x) < Math.abs(b.y - a.y);
-      addEl('text', { x: vertical ? mx + 12 : mx, y: vertical ? my : my - 12, 'text-anchor': vertical ? 'start' : 'middle', 'font-size':12, 'font-weight':'bold', fill: '#cc5500', stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke', class: 'ui-overlay' }, `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)} wall`);
+      addEl('text', { x: vertical ? mx + 12 : mx, y: vertical ? my : my - 12, 'text-anchor': vertical ? 'start' : 'middle', 'font-size':12, 'font-weight':'bold', fill: walkDrawMode ? '#1b7a43' : '#cc5500', stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke', class: 'ui-overlay' }, `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)} ${walkDrawMode ? 'wall' : 'move'}`);
       at = end;
     });
     const b = W(at);
-    addEl('circle', { cx: b.x, cy: b.y, r: 8, fill: '#ff8800', stroke: '#fff', 'stroke-width': 2, class: 'ui-overlay' });
+    addEl('circle', { cx: b.x, cy: b.y, r: 8, fill: walkDrawMode ? '#1e9e57' : '#ff8800', stroke: '#fff', 'stroke-width': 2, class: 'ui-overlay' });
   }
 
   // Split projection preview
@@ -3154,20 +3156,24 @@ function sidebarWalk() {
     </div>`;
     })()}
     ${state.preview ? (() => {
-      const bg = '#fff4e6', border = '#ff8800', color = '#cc5500';
+      const drawing = walkDrawMode;
+      const bg = drawing ? '#ecfdf3' : '#fff4e6', border = drawing ? '#1e9e57' : '#ff8800', color = drawing ? '#1f7a45' : '#cc5500';
+      const seg2 = (on, act, label) => `<button data-act="${act}" class="${on ? 'primary' : 'plain'}" style="${on ? (drawing ? '' : 'background:#e57c00;') : ''}">${label}</button>`;
       const pc = previewCand(), typed = !!state.preview.custom;
       const cycleHint = `Press the same arrow (or type <code>${state.preview.dir}</code>+Enter) again for the next lined-up corner; type a length to make it that long`;
       // With the enclosed-area offer also up, Enter belongs to it, so this box steps aside.
       const second = !!currentEnclose(), np = state.preview.candidates.length;
       return `
     <div class="section offer" style="background:${bg};border:2px solid ${border};">
-      ${offerHead('preview', `<span style="color:${color};">${previewLegs().map(sg => `${DIR_ARROW[sg.dir]} ${formatLength(sg.length)}`).join(' \u00b7 ')} ${previewLegs().length > 1 ? 'walls' : 'wall'}</span>${np > 1 && !typed ? ` <small style="font-weight:normal;font-size:12px;">(${state.preview.candIdx + 1} of ${np})</small>` : ''}`)}
+      ${offerHead('preview', `<span style="color:${color};">${drawing ? 'Draw' : 'Move'}: ${previewLegs().map(sg => `${DIR_ARROW[sg.dir]} ${formatLength(sg.length)}`).join(' \u00b7 ')}</span> <small style="font-weight:normal;font-size:12px;">Tab: ${drawing ? 'move instead' : 'draw walls'}</small>${np > 1 && !typed ? ` <small style="font-weight:normal;font-size:12px;">(${state.preview.candIdx + 1} of ${np})</small>` : ''}`)}
       <div class="row-buttons">
-        <button data-act="commitPreview" class="${second ? 'plain' : 'primary'}">&#10003; ${second ? 'Draw wall here instead' : (previewChain().length ? 'Draw walls' : 'Draw wall') + ' <kbd>Enter</kbd>'}</button>
-        <button data-act="jumpPreview" class="plain" title="Move the pen there without drawing a wall">Move pen only${second ? '' : ' <kbd>Shift+Enter</kbd>'}</button>
+        ${seg2(!drawing, 'previewMove', 'Move')}${seg2(drawing, 'previewDraw', 'Draw')}
+      </div>
+      <div class="row-buttons" style="margin-top:6px;">
+        <button data-act="commitPreview" class="${second ? 'plain' : 'primary'}" style="${second || drawing ? '' : 'background:#e57c00;'}">&#10003; ${drawing ? (previewChain().length ? 'Draw walls' : 'Draw wall') : (state.segments.length ? 'Move pen' : 'Move start')}${second ? ' here instead' : ' <kbd>Enter</kbd>'}</button>
         <button data-act="cancelPreview" class="plain">Cancel${second ? '' : ' <kbd>Esc</kbd>'}</button>
       </div>
-      ${offerHelp('preview', `${cycleHint}. ${second ? 'The enclosed area above takes Enter; click Draw wall here instead, or press Esc to drop that offer and then Enter.' : 'Enter draws the wall and lines up the next corner the same way, so Enter again keeps stepping. Shift+Enter moves the pen without a wall. Esc stops.'}`)}
+      ${offerHelp('preview', `${cycleHint}. <b>Move</b> (orange): Enter moves the pen there, no walls (before a walk starts, the start point moves). <b>Draw</b> (green): Enter draws the walls and the walk carries on. <b>Tab</b> switches; the choice stays for the rest of the walk. Esc drops the last leg.`)}
     </div>`;
     })() : ''}
     ${state.segments.length || state.rewalk ? `<div class="section">
@@ -3694,7 +3700,7 @@ function attachSidebarHandlers() {
     else if (e.key === 'Escape' && cmd.value === '' && clearCornerCursor()) { /* the corner cursor goes first */ }
     // Clear the box first: dismissing an offer or preview redraws the panel, which keeps the box's text.
     else if (e.key === 'Escape') { cmd.value = ''; if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview(); }
-    else if (e.key === 'Tab' && cmd.value === '' && currentCloseOffer()) { e.preventDefault(); closeOfferDismiss(); }
+    else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleWalkDrawMode(); }   // Move <-> Draw (Esc dismisses offers)
     else if ((e.key === 'n' || e.key === 'N') && cmd.value === '' && currentEnclose()) { e.preventDefault(); encloseNext(); }
     else if (e.key in ARROW_DIR && cmd.value === '') {
       // Empty input + arrow key → preview (or cycle) the wall to the next lined-up corner.
@@ -3843,6 +3849,8 @@ function sidebarAction(e) {
     case 'clearFenceSelection': clearFenceSelection(); break;
     case 'commitPreview': commitWalkPreview(); break;
     case 'jumpPreview': commitWalkPreview(false, true); break;
+    case 'previewMove': if (walkDrawMode) toggleWalkDrawMode(); focusWalkInput(); break;
+    case 'previewDraw': if (!walkDrawMode) toggleWalkDrawMode(); focusWalkInput(); break;
     case 'cancelPreview': cancelWalkPreview(); break;
     case 'selectLabel': state.selectedLabel = parseInt(id); render(); break;
     case 'editLabel': editLabel(parseInt(id)); break;
@@ -4544,6 +4552,12 @@ function renderCornerCursor(W) {
 function handleAutoExtendKey(dir) {
   // Before a walk has a start, a direction moves the corner cursor instead.
   if (state.mode === 'walk' && state.segments.length === 0 && state.startPoint === null && cornerCursorActive()) { moveCornerCursor(dir); return; }
+  if (state.preview && state.preview.dir === dir && state.preview.armed) {
+    // Lined up by itself after the last Enter: the first press adopts the corner shown.
+    state.preview.armed = false;
+    render();
+    return;
+  }
   if (state.preview && state.preview.dir === dir) {
     state.preview.candIdx = (state.preview.candIdx + 1) % state.preview.candidates.length;
     state.preview.custom = null;
@@ -4562,6 +4576,18 @@ function handleAutoExtendKey(dir) {
   if (!cands.length) { alert(`No corner lined up ${DIR_WORD[dir]} of ${chain.length ? 'the end of the preview' : 'the pen'}.`); return; }
   state.preview = { dir, candIdx: 0, candidates: cands, chain };
   render();
+}
+// Move or Draw for arrow previews. Tab toggles; it sticks for the rest of the walk and
+// goes back to Move when the walk closes, is cancelled or is emptied.
+let walkDrawMode = false, walkSegsSeen = 0;
+function toggleWalkDrawMode() {
+  walkDrawMode = !walkDrawMode;
+  render();
+  showWalkHint(walkDrawMode ? 'Draw \u2014 Enter draws walls (Tab: move)' : 'Move \u2014 Enter moves the pen (Tab: draw)');
+}
+function noteWalkProgress() {
+  if (walkSegsSeen > 0 && state.segments.length === 0) walkDrawMode = false;
+  walkSegsSeen = state.segments.length;
 }
 // The earlier legs of a chained preview (segments, not yet drawn).
 function previewChain() { return (state.preview && state.preview.chain) || []; }
@@ -4613,14 +4639,23 @@ function snapWalkToPoint(target) {
 
 // Enter draws the previewed wall; Shift+Enter (or "Move pen only") moves the pen
 // there without a wall.
-function commitWalkPreview(silent, asJump = false) {
+// Enter on a preview: in Move mode (the default) the pen goes to the end of the
+// preview with no walls (before a walk has begun, the start point moves there);
+// in Draw mode (Tab) the legs become walls. forceMove: Shift+Enter, always a move.
+function commitWalkPreview(silent, forceMove = false) {
   if (!state.preview) return;
   const { dir } = state.preview;
   const legs = previewLegs();
+  const move = forceMove || !walkDrawMode;
   pushUndo();   // one undo step for the whole chain
-  for (const seg of legs) {
-    if (asJump) state.segments.push({ ...seg, jump: true, raw: `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)} move pen (no wall)` });
-    else state.segments.push({ ...seg });
+  if (move && state.segments.length === 0) {
+    const end = legs.reduce((p, g) => ({ x: p.x + g.dx, y: p.y + g.dy }), getStart());
+    state.startPoint = { x: end.x, y: end.y };
+  } else {
+    for (const seg of legs) {
+      if (move) state.segments.push({ ...seg, jump: true, raw: `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)} move pen (no wall)` });
+      else state.segments.push({ ...seg });
+    }
   }
   state.preview = null;
   // Step-mode chaining: an explicit (non-silent) commit immediately re-arms the
@@ -6091,7 +6126,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk).'],
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
@@ -6359,8 +6394,8 @@ function openHelp() {
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
     <p><b>Compass:</b> type a length, then click a direction on the compass (or pick it in the list) — the wall goes that way. Directions are absolute: up is the top of the drawing. Pick the direction first and Enter adds the wall the same way; <code>&#8592; &#8593; &#8594; &#8595;</code> still work for the four cardinals. The bracketed command in the list is what you would type or say. <i>Steps</i> switches between 8 and 16 directions.</p>
     <p><b>Start point:</b> click a green vertex to start there, or a blank spot; Shift+Arrow then steps the start onto aligned vertices. <i>Offset</i> nudges the start along a wall (or any direction) by a typed distance.</p>
-    <p><b>Direction first:</b> with the box empty, an arrow key (<code>&#8592; &#8593; &#8594; &#8595;</code>), a compass direction, or just <code>r</code> + Enter <i>previews</i> the wall to the next lined-up corner; the same direction again goes to the next corner. Type a length and the preview becomes that long. <b>Enter draws the wall</b> — and lines up the next corner the same way, so <code>&#8594; ⏎ ⏎ ⏎</code> walks three corners right. Esc stops.</p>
-    <p><b>Move the pen without a wall:</b> with a preview showing, <b>Shift+Enter</b> (or <i>Move pen only</i>) moves the pen there without drawing. The step list shows it as a pen move; if it later stops a walk closing, you are asked whether to make it a wall.</p>
+    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); the same direction again goes to the next corner, another direction adds a leg from the end, and a typed length sets the last leg. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg.</p>
+    <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
     <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Land on an existing wall and the area you have fenced off is offered instead. <i>Dictate</i> takes the same commands by voice.</p>
     </section>
     <section data-topic="edit">
@@ -6418,7 +6453,7 @@ function openHelp() {
     <section data-topic="keys">
     <h4>Keyboard</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="undo">↶ Undo</a><a href="#" class="help-do" data-do="measure">📏 Measure</a></div>
-    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: arrows preview a wall to the next lined-up corner, Enter draws it, Shift+Enter moves the pen only; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
+    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: arrows preview to the next lined-up corner, Enter moves the pen there (Tab switches to Draw: Enter draws walls); Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
     </section>
     </div>`;
   document.body.appendChild(el);
@@ -7885,6 +7920,10 @@ window.addEventListener('keydown', (e) => {
   if (!mod && !e.altKey && !e.shiftKey && state.mode === 'walk' && LINEUP_KEYS[e.key] && !galleryActive() && !pointerOnDrawingTarget) {
     const cmd = document.getElementById('cmd');
     if (cmd) { e.preventDefault(); cmd.focus(); handleAutoExtendKey(LINEUP_KEYS[e.key]); return; }
+  }
+  if (!mod && !e.altKey && state.mode === 'walk' && e.key === 'Tab' && !galleryActive()) {
+    const cmd = document.getElementById('cmd');
+    if (cmd) { e.preventDefault(); cmd.focus(); toggleWalkDrawMode(); return; }
   }
   // ...and Enter / Shift+Enter as in the walk box: start at the corner cursor, draw the
   // preview (or move the pen), take a closing offer.
