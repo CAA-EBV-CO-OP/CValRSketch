@@ -932,8 +932,12 @@ try {
 // =============================================================================
 
 // Page-local wrapper around findAlignedCandidates that pulls start + shapes from `state`.
+// The spot a Move just took the start point away from (the walk's own path already
+// keeps earlier pen positions); a line-up candidate until the walk changes course.
+let lastLeftSpot = null;
 function findAlignedCandidatesHere(priorSegments, dir) {
-  return findAlignedCandidates(priorSegments, dir, getStart(), visibleShapes());
+  const extra = lastLeftSpot ? [{ points: [lastLeftSpot, lastLeftSpot] }] : [];
+  return findAlignedCandidates(priorSegments, dir, getStart(), visibleShapes().concat(extra));
 }
 
 // Cast a ray from `origin` in direction `dir` and return the closest forward hit on a wall of `shape`,
@@ -4586,7 +4590,7 @@ function toggleWalkDrawMode() {
   showWalkHint(walkDrawMode ? 'Draw \u2014 Enter draws walls (Tab: move)' : 'Move \u2014 Enter moves the pen (Tab: draw)');
 }
 function noteWalkProgress() {
-  if (walkSegsSeen > 0 && state.segments.length === 0) walkDrawMode = false;
+  if (walkSegsSeen > 0 && state.segments.length === 0) { walkDrawMode = false; lastLeftSpot = null; }
   walkSegsSeen = state.segments.length;
 }
 // The earlier legs of a chained preview (segments, not yet drawn).
@@ -4649,7 +4653,9 @@ function commitWalkPreview(silent, forceMove = false) {
   const move = forceMove || !walkDrawMode;
   pushUndo();   // one undo step for the whole chain
   if (move && state.segments.length === 0) {
-    const end = legs.reduce((p, g) => ({ x: p.x + g.dx, y: p.y + g.dy }), getStart());
+    const from = getStart();
+    lastLeftSpot = { x: from.x, y: from.y };   // so an arrow can line up with where it was
+    const end = legs.reduce((p, g) => ({ x: p.x + g.dx, y: p.y + g.dy }), from);
     state.startPoint = { x: end.x, y: end.y };
   } else {
     for (const seg of legs) {
@@ -4658,14 +4664,9 @@ function commitWalkPreview(silent, forceMove = false) {
     }
   }
   state.preview = null;
-  // Step-mode chaining: an explicit (non-silent) commit immediately re-arms the
-  // next aligned snap in the SAME direction from the new pen, so you can walk
-  // successive alignments with r⏎ … ⏎ ⏎ (then u⏎ ⏎) without retyping the direction.
-  if (!silent) {
-    const next = findAlignedCandidatesHere(state.segments, dir);
-    if (next.length) state.preview = { dir, candIdx: 0, candidates: next, armed: true };
-    render();
-  }
+  // No preview is lined up by itself afterwards: a preview only ever comes from an
+  // arrow, the compass or a typed direction, so the next Enter never acts on its own.
+  if (!silent) render();
 }
 // Turn the walk's pen moves into walls (the pop-up offers this when one is in the way).
 function jumpsToWalls() {
