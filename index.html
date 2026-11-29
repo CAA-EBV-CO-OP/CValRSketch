@@ -4583,6 +4583,12 @@ function openElementMenu(ev, kind, sh, idx) {
     attachLineUp(menu.querySelector('input'), () => ({ moving, fixed: lineUpFixed(keepFixed ? [] : moving) }));
     place();
   };
+  // With the shared-wall move (PR #54, moveWithJoined) present, a joined area's
+  // matching wall or corner moves too, following the sidebar's "Also move" tick.
+  const moveMenuTarget = (k, seg) => {
+    if (typeof moveWithJoined === 'function') { if (moveWithJoined(sh, k, idx, seg.dx, seg.dy)) state.selection = null; return; }
+    if (k === 'wall') moveWallByVector(sh, idx, seg.dx, seg.dy); else moveVertexByVector(sh, idx, seg.dx, seg.dy);
+  };
   const run = (act, k) => {
     title = titleOf(k);
     // An area item picked from a corner's menu acts on the area, not the corner.
@@ -4590,8 +4596,8 @@ function openElementMenu(ev, kind, sh, idx) {
     switch (act) {
       case 'moveOffset':
         if (k === 'shape') return offsetStep('Move shape by', seg => translateShape(sh, seg.dx, seg.dy), sh.points.slice(0, -1));
-        if (k === 'wall') return offsetStep('Move wall by', seg => { pushUndo(); moveWallByVector(sh, idx, seg.dx, seg.dy); }, [sh.points[idx], sh.points[idx + 1]]);
-        return offsetStep('Move point by', seg => { pushUndo(); moveVertexByVector(sh, idx, seg.dx, seg.dy); }, [sh.points[idx]]);
+        if (k === 'wall') return offsetStep('Move wall by', seg => { pushUndo(); moveMenuTarget('wall', seg); }, [sh.points[idx], sh.points[idx + 1]]);
+        return offsetStep('Move point by', seg => { pushUndo(); moveMenuTarget('vertex', seg); }, [sh.points[idx]]);
       case 'copyOffset':
         // The original stays put, so its own corners count as things to line up with.
         return offsetStep('Copy shape by', seg => { pushUndo(); duplicateShape(sh, seg.dx, seg.dy); }, sh.points.slice(0, -1), true);
