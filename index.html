@@ -935,6 +935,9 @@ try {
 // The spot a Move just took the start point away from (the walk's own path already
 // keeps earlier pen positions); a line-up candidate until the walk changes course.
 let lastLeftSpot = null;
+// Undo depth right after the last applied jump or wall: Backspace in the empty walk
+// box takes that back, and only that (never an older, unrelated edit).
+let lastApplyDepth = -1;
 function findAlignedCandidatesHere(priorSegments, dir) {
   const extra = lastLeftSpot ? [{ points: [lastLeftSpot, lastLeftSpot] }] : [];
   return findAlignedCandidates(priorSegments, dir, getStart(), visibleShapes().concat(extra));
@@ -3164,7 +3167,7 @@ function sidebarWalk() {
       const bg = drawing ? '#ecfdf3' : '#fff4e6', border = drawing ? '#1e9e57' : '#ff8800', color = drawing ? '#1f7a45' : '#cc5500';
       const seg2 = (on, act, label) => `<button data-act="${act}" class="${on ? 'primary' : 'plain'}" style="${on ? (drawing ? '' : 'background:#e57c00;') : ''}">${label}</button>`;
       const pc = previewCand(), typed = !!state.preview.custom;
-      const cycleHint = `Press the same arrow (or type <code>${state.preview.dir}</code>+Enter) again for the next lined-up corner; type a length to make it that long`;
+      const cycleHint = `Press the same direction again (arrow or <code>${state.preview.dir}</code>) to apply this and line up the next corner; type a length to set the distance instead`;
       // With the enclosed-area offer also up, Enter belongs to it, so this box steps aside.
       const second = !!currentEnclose(), np = state.preview.candidates.length;
       return `
@@ -3706,11 +3709,17 @@ function attachSidebarHandlers() {
     else if (e.key === 'Escape') { cmd.value = ''; if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview(); }
     else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleWalkDrawMode(); }   // Move <-> Draw (Esc dismisses offers)
     else if ((e.key === 'n' || e.key === 'N') && cmd.value === '' && currentEnclose()) { e.preventDefault(); encloseNext(); }
-    else if (e.key in ARROW_DIR && cmd.value === '') {
-      // Empty input + arrow key → preview (or cycle) the wall to the next lined-up corner.
-      // Nothing is drawn until Enter; Shift+Enter moves the pen only.
+    else if ((e.key in ARROW_DIR || /^[lrudLRUD]$/.test(e.key)) && cmd.value === '' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Nothing typed: an arrow and its letter are the same key (preview; again = apply).
       e.preventDefault();
-      handleAutoExtendKey(ARROW_DIR[e.key]);
+      handleAutoExtendKey(ARROW_DIR[e.key] || e.key.toLowerCase());
+    }
+    else if (e.key === 'Backspace' && cmd.value === '' && lastApplyDepth > 0 && state.undoStack.length === lastApplyDepth) {
+      // Nothing typed: take back the last jump or wall applied from a preview.
+      e.preventDefault();
+      state.preview = null;
+      undoHistory();
+      lastApplyDepth = -1;
     }
     else if (e.key in ARROW_DIR && isLengthOnly(cmd.value)) {
       // A length typed + arrow key → add that wall in the arrow's direction
@@ -4418,6 +4427,10 @@ function addCmd() {
   const input = document.getElementById('cmd');
   if (!input) return;
   // Direction first, then a length: the length goes the previewed way.
+  // ...also right after a repeat press applied a jump with nothing further lined up:
+  // the number goes on in the direction last pressed (r r 3 Enter = 3' more right).
+  if (!state.preview && armedDir && state.mode === 'walk' && isLengthOnly(input.value) && parseLength(input.value.trim()) > 0)
+    state.preview = { dir: armedDir, candIdx: 0, candidates: [], chain: [] };
   if (state.preview && isLengthOnly(input.value)) {
     const L = parseLength(input.value.trim());
     if (L > 0) { state.preview.custom = typedPreviewCand(state.preview.dir, L); input.value = ''; commitWalkPreview(); return; }
@@ -4553,20 +4566,20 @@ function renderCornerCursor(W) {
   addEl('text', { x: p.x + 16, y: p.y - 14, 'font-size': 12, 'font-weight': 'bold', fill: '#0a7c7f', stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke', class: 'ui-overlay', 'pointer-events': 'none' }, text);
 }
 
-function handleAutoExtendKey(dir) {
+// A direction (arrow, l/r/u/d with nothing typed, compass) arms a preview to the
+// first lined-up corner; nothing happens yet, since a distance may follow (r 3 Enter).
+// Pressing the SAME direction again applies what is shown (moves the pen, or draws in
+// Draw mode) and previews the next corner that way: r r = one jump, r r r = two.
+// A different direction adds a chained leg (see below). quiet: no alert when nothing
+// lines up (used for the onward preview after a repeat).
+let armedDir = null;   // the direction last pressed in this walk (for a typed distance)
+function handleAutoExtendKey(dir, quiet = false) {
+  if (state.mode === 'walk') armedDir = dir;
   // Before a walk has a start, a direction moves the corner cursor instead.
   if (state.mode === 'walk' && state.segments.length === 0 && state.startPoint === null && cornerCursorActive()) { moveCornerCursor(dir); return; }
-  if (state.preview && state.preview.dir === dir && state.preview.armed) {
-    // Lined up by itself after the last Enter: the first press adopts the corner shown.
-    state.preview.armed = false;
-    render();
-    return;
-  }
   if (state.preview && state.preview.dir === dir) {
-    state.preview.candIdx = (state.preview.candIdx + 1) % state.preview.candidates.length;
-    state.preview.custom = null;
-    state.preview.armed = false;   // user is now actively choosing this preview
-    render();
+    commitWalkPreview();
+    if (state.mode === 'walk') handleAutoExtendKey(dir, true);
     return;
   }
   // A different direction while a preview you chose is up adds a leg from the end
@@ -4577,7 +4590,7 @@ function handleAutoExtendKey(dir) {
   if (state.preview && !state.preview.armed && OPP[state.preview.dir] !== dir) chain = [...previewChain(), previewCand().segment];
   else if (state.preview && OPP[state.preview.dir] === dir) chain = previewChain();
   const cands = findAlignedCandidatesHere([...state.segments, ...chain], dir);
-  if (!cands.length) { alert(`No corner lined up ${DIR_WORD[dir]} of ${chain.length ? 'the end of the preview' : 'the pen'}.`); return; }
+  if (!cands.length) { if (!quiet) alert(`No corner lined up ${DIR_WORD[dir]} of ${chain.length ? 'the end of the preview' : 'the pen'}.`); return; }
   state.preview = { dir, candIdx: 0, candidates: cands, chain };
   render();
 }
@@ -4590,7 +4603,7 @@ function toggleWalkDrawMode() {
   showWalkHint(walkDrawMode ? 'Draw \u2014 Enter draws walls (Tab: move)' : 'Move \u2014 Enter moves the pen (Tab: draw)');
 }
 function noteWalkProgress() {
-  if (walkSegsSeen > 0 && state.segments.length === 0) { walkDrawMode = false; lastLeftSpot = null; }
+  if (walkSegsSeen > 0 && state.segments.length === 0) { walkDrawMode = false; lastLeftSpot = null; armedDir = null; }
   walkSegsSeen = state.segments.length;
 }
 // The earlier legs of a chained preview (segments, not yet drawn).
@@ -4664,6 +4677,7 @@ function commitWalkPreview(silent, forceMove = false) {
     }
   }
   state.preview = null;
+  lastApplyDepth = state.undoStack.length;
   // No preview is lined up by itself afterwards: a preview only ever comes from an
   // arrow, the compass or a typed direction, so the next Enter never acts on its own.
   if (!silent) render();
@@ -6127,7 +6141,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls.'],
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. Pressing the same direction again applies it: r r = one jump, r r r = two (letters and arrows alike); r 3 Enter = 3 feet; Backspace takes the last one back.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
@@ -6395,7 +6409,7 @@ function openHelp() {
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
     <p><b>Compass:</b> type a length, then click a direction on the compass (or pick it in the list) — the wall goes that way. Directions are absolute: up is the top of the drawing. Pick the direction first and Enter adds the wall the same way; <code>&#8592; &#8593; &#8594; &#8595;</code> still work for the four cardinals. The bracketed command in the list is what you would type or say. <i>Steps</i> switches between 8 and 16 directions.</p>
     <p><b>Start point:</b> click a green vertex to start there, or a blank spot; Shift+Arrow then steps the start onto aligned vertices. <i>Offset</i> nudges the start along a wall (or any direction) by a typed distance.</p>
-    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); the same direction again goes to the next corner, another direction adds a leg from the end, and a typed length sets the last leg. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg.</p>
+    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); pressing the <b>same direction again applies it</b> and lines up the next corner (<code>r r</code> = one jump, <code>r r r</code> = two; letters and arrows are the same), another direction adds a leg from the end, and a typed length sets the distance (<code>r 3</code> Enter = 3' right). Backspace in the empty box takes back the last jump. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg.</p>
     <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
     <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Land on an existing wall and the area you have fenced off is offered instead. <i>Dictate</i> takes the same commands by voice.</p>
     </section>
@@ -6454,7 +6468,7 @@ function openHelp() {
     <section data-topic="keys">
     <h4>Keyboard</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="undo">↶ Undo</a><a href="#" class="help-do" data-do="measure">📏 Measure</a></div>
-    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: arrows preview to the next lined-up corner, Enter moves the pen there (Tab switches to Draw: Enter draws walls); Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
+    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again (or Enter) applies it (Tab switches Move / Draw), Backspace takes back the last; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
     </section>
     </div>`;
   document.body.appendChild(el);
@@ -7945,6 +7959,11 @@ window.addEventListener('keydown', (e) => {
       else addCmd();
       return;
     }
+  }
+  // Walk mode, nothing focused: l/r/u/d are the arrows (the walk box is empty then).
+  if (!mod && !e.altKey && state.mode === 'walk' && /^[lrudLRUD]$/.test(e.key) && !galleryActive()) {
+    const cmd = document.getElementById('cmd');
+    if (cmd && cmd.value === '') { e.preventDefault(); cmd.focus(); handleAutoExtendKey(e.key.toLowerCase()); return; }
   }
   // Walk mode: a printable key with nothing focused starts typing in the segment box.
   if (!mod && !e.altKey && state.mode === 'walk' && e.key.length === 1 && !galleryActive()) {
