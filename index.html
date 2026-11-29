@@ -146,6 +146,18 @@
   .enclose-box { background: #fffbd6; border: 2px solid #e6b800; }
   .enclose-box h2 { color: #8a6d00; }
   .close-box { background: #e9f7ef; border: 2px solid #2e8b57; }
+  /* Walk offers (closed shape, enclosed area, snap preview): a readable headline and
+     big buttons; the explanation sits behind "?" so the obvious choice isn't a paragraph. */
+  .offer-head { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: bold; margin: 0 0 8px; }
+  .offer-head > span { flex: 1; }
+  .offer-head .offer-q { flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; border: 1px solid #8a96a3; background: #fff; color: #333; font-weight: bold; font-size: 13px; cursor: pointer; padding: 0; }
+  .offer .row-buttons { margin-top: 0; }
+  .offer .row-buttons button { font-size: 14px; padding: 9px 8px; }
+  .offer .row-buttons button kbd { font: inherit; font-size: 11px; opacity: .8; }
+  .offer .row-buttons button.primary { flex: 2; }
+  .offer .row-buttons button.plain { background: #fff; color: #333; border: 1px solid #9aa6b2; }
+  .offer .row-buttons button.plain:hover { background: #f1f4f7; }
+  .offer .offer-help { font-size: 12px; color: #444; line-height: 1.5; margin: 8px 0 0; }
   .close-box h2 { color: #1f6b43; }
   .type-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 6px 0 8px; }
   .type-btn { display: flex; align-items: center; gap: 7px; padding: 6px 8px; border: 1px solid #c9d3dc; border-radius: 5px; background: #fff; cursor: pointer; font-size: 12px; text-align: left; line-height: 1.2; }
@@ -2632,13 +2644,13 @@ function sidebarWalk() {
       const co = currentCloseOffer();
       if (!co) return '';
       return `
-    <div class="section close-box">
-      <h2>Shape is closed — ${Math.round(co.area)} sq ft</h2>
-      <div class="help">The pen is back at the start${co.gap > 0.01 ? ` (within ${formatLength(co.gap)})` : ''}. Press <b>Enter</b> with the box empty, or click below, to close it and name the area. <b>Esc</b> or <b>Tab</b> keeps walking and puts this away — <b>Close Shape</b> still works whenever you want it.</div>
+    <div class="section close-box offer">
+      ${offerHead('close', `Shape closed: ${Math.round(co.area)} sf`)}
       <div class="row-buttons">
-        <button data-act="closeShape" class="primary">&#10003; Close shape (Enter)</button>
-        <button data-act="closeOfferDismiss">Keep walking (Esc)</button>
+        <button data-act="closeShape" class="primary">&#10003; Close shape <kbd>Enter</kbd></button>
+        <button data-act="closeOfferDismiss" class="plain">Keep walking <kbd>Esc</kbd></button>
       </div>
+      ${offerHelp('close', `The pen is back at the start${co.gap > 0.01 ? ` (within ${formatLength(co.gap)})` : ''}. Close it to name the area. Esc or Tab keeps walking; Close Shape still works any time.`)}
     </div>`;
     })()}
     ${(() => {
@@ -2646,14 +2658,14 @@ function sidebarWalk() {
       if (!enc) return '';
       const c = enc.cands[enc.idx], n = enc.cands.length;
       return `
-    <div class="section enclose-box">
-      <h2>Enclosed area found — ${Math.round(c.area)} sq ft</h2>
-      <div class="help">The pen sits on an existing wall. Closing along the highlighted walls (${c.path.length - 1} of them) makes this area${n > 1 ? ` — option <b>${enc.idx + 1} of ${n}</b>, <b>N</b> shows the next` : ''}. Press <b>Enter</b> with the box empty (or the button) to take it — even while a snap preview is showing. Keep typing walls to ignore it. <b>Esc</b> drops the offer: Close Shape then uses a straight line, and Enter steps the snap preview again.</div>
+    <div class="section enclose-box offer">
+      ${offerHead('enclose', `Enclosed area: ${Math.round(c.area)} sf${n > 1 ? ` <small style="font-weight:normal;font-size:12px;">(${enc.idx + 1} of ${n})</small>` : ''}`)}
       <div class="row-buttons">
-        <button data-act="encloseAccept" class="primary">&#10003; Close along walls</button>
-        ${n > 1 ? '<button data-act="encloseNext">Next option</button>' : ''}
-        <button data-act="encloseDismiss">Ignore</button>
+        <button data-act="encloseAccept" class="primary">&#10003; Close along walls <kbd>Enter</kbd></button>
+        ${n > 1 ? '<button data-act="encloseNext" class="plain">Next <kbd>N</kbd></button>' : ''}
+        <button data-act="encloseDismiss" class="plain">Ignore <kbd>Esc</kbd></button>
       </div>
+      ${offerHelp('enclose', `The pen is on an existing wall. Closing along the highlighted walls (${c.path.length - 1}) makes the yellow area. Enter takes it, even while a snap preview shows. Keep typing walls to ignore it; Esc drops the offer, so Close Shape uses a straight line and Enter steps the preview again.`)}
     </div>`;
     })()}
     ${state.preview ? (() => {
@@ -2662,15 +2674,17 @@ function sidebarWalk() {
       const border = isJ ? '#888' : '#ff8800';
       const color = isJ ? '#555' : '#cc5500';
       const title = isJ ? 'Jump preview' : 'Preview';
-      const cycleHint = isJ ? `Press arrow again to cycle` : `Type <code>${state.preview.dir}</code>+Enter again to cycle`;
+      const cycleHint = isJ ? `Press the arrow again for the next snap point` : `Type <code>${state.preview.dir}</code>+Enter again for the next snap point`;
+      // With the enclosed-area offer also up, Enter belongs to it, so this box steps aside.
+      const second = !!currentEnclose(), np = state.preview.candidates.length;
       return `
-    <div class="section" style="background:${bg};border:2px solid ${border};">
-      <h2 style="color:${color};">${title} — ${formatLength(state.preview.candidates[state.preview.candIdx].along)} ${state.preview.dir}</h2>
-      <div class="help">Candidate <b>${state.preview.candIdx + 1} of ${state.preview.candidates.length}</b>. ${cycleHint}. ${currentEnclose() ? 'An <b>enclosed area is offered</b> (yellow), so Enter takes that. To step here instead, click <b>&#10003; Accept</b> below, or press Esc to drop the offer and then Enter.' : 'Press Enter with empty input (or click below) to accept — this also lines up the next snap in the same direction, so press Enter again to keep stepping. Esc stops.'}</div>
+    <div class="section offer" style="background:${bg};border:2px solid ${border};">
+      ${offerHead('preview', `<span style="color:${color};">${title}: ${formatLength(state.preview.candidates[state.preview.candIdx].along)} ${state.preview.dir}</span>${np > 1 ? ` <small style="font-weight:normal;font-size:12px;">(${state.preview.candIdx + 1} of ${np})</small>` : ''}`)}
       <div class="row-buttons">
-        <button data-act="commitPreview" class="primary">✓ Accept</button>
-        <button data-act="cancelPreview" class="danger">Cancel</button>
+        <button data-act="commitPreview" class="${second ? 'plain' : 'primary'}">&#10003; ${second ? 'Step here instead' : 'Accept <kbd>Enter</kbd>'}</button>
+        <button data-act="cancelPreview" class="plain">Cancel${second ? '' : ' <kbd>Esc</kbd>'}</button>
       </div>
+      ${offerHelp('preview', `${cycleHint}.${second ? 'The enclosed area above takes Enter; click Step here instead, or press Esc to drop that offer and then Enter.' : 'Enter accepts and lines up the next snap the same way, so Enter again keeps stepping. Esc stops.'}`)}
     </div>`;
     })() : ''}
     ${state.segments.length || state.rewalk ? `<div class="section">
@@ -2679,6 +2693,16 @@ function sidebarWalk() {
       <div id="seg-list">${segListHtml}</div>
     </div>` : ''}
   `;
+}
+
+// Headline + "?" for the walk offers; the explanation shows only when asked for.
+// Which ones are open is session UI state, not part of the sketch.
+const openOfferHelp = new Set();
+function offerHead(key, html) {
+  return `<div class="offer-head"><span>${html}</span><button class="offer-q" data-act="offerHelp" data-id="${key}" title="What is this?" aria-expanded="${openOfferHelp.has(key)}">?</button></div>`;
+}
+function offerHelp(key, text) {
+  return openOfferHelp.has(key) ? `<div class="offer-help">${text}</div>` : '';
 }
 
 // Basement vs main-floor outline, with the one-click match, where the basement is
@@ -3100,6 +3124,7 @@ function sidebarAction(e) {
     case 'addCmd': addCmd(); break;
     case 'undo': undoHistory(); break;
     case 'closeShape': closeShape(); break;
+    case 'offerHelp': if (!openOfferHelp.delete(id)) openOfferHelp.add(id); render(); focusWalkInput(); break;
     case 'deleteFenced': deleteFenced(); break;
     case 'moveFencedToFloor': moveFencedToFloor(); break;
     case 'encloseAccept': closeShape(); break;
@@ -4019,22 +4044,21 @@ function openPieceModal(po, newArea) {
   div.id = 'piece-modal';
   div.style.maxWidth = '520px';
   const sf = a => Math.round(a).toLocaleString() + ' sf';
-  const typeName = t => (TYPES[t] && TYPES[t].name) || t;
+  const row = 'display:flex;align-items:center;gap:8px;font-size:14px;padding:10px;width:100%;box-sizing:border-box;';
+  const note = 'margin-left:auto;font-size:12px;color:#555;white-space:nowrap;';
   div.innerHTML = `
-    <h3>Close this ${sf(po.area)} piece as…</h3>
+    <div class="offer-head"><span style="font-size:16px;">New piece: ${sf(po.area)}</span><button type="button" class="offer-q" id="pc-q" title="What is this?">?</button></div>
+    <div id="pc-help" class="help" style="display:none;font-size:12px;color:#444;margin:-2px 0 8px;">Add the piece to an area it touches instead of making a new one, and cut it out of an area it was walked inside so it isn't counted twice. Enter = OK, Esc = cancel and keep the walk. Undo puts everything back.</div>
     <div class="radio-group">
-      <label><input type="radio" name="pc-into" value="new" checked> <b>New area</b>
-        <br><span style="font-size:11px;color:#777;">Pick its type and label next.</span></label>
-      ${po.merges.map((g, i) => `<label><input type="radio" name="pc-into" value="${i}"> <b>Add to “${escapeHtml(g.sh.label)}”</b>
-        <br><span style="font-size:11px;color:#777;">${escapeHtml(typeName(g.sh.type))}: ${sf(shapeArea(g.sh))} → ${sf(polygonArea(g.res.points))}</span></label>`).join('')}
+      <label style="${row}"><input type="radio" name="pc-into" value="new" checked> <b>New area</b></label>
+      ${po.merges.map((g, i) => `<label style="${row}"><input type="radio" name="pc-into" value="${i}"> <b>Add to ${escapeHtml(g.sh.label)}</b>
+        <span style="${note}">${sf(shapeArea(g.sh))} → ${sf(polygonArea(g.res.points))}</span></label>`).join('')}
     </div>
-    ${po.cuts.length ? `<div style="font-size:12px;margin-top:8px;"><b>It lies over:</b></div>
-    ${po.cuts.map((c, i) => `<label style="display:block;font-size:13px;margin:3px 0;" data-cut-row="${i}"><input type="checkbox" data-cut="${i}" ${c.res.error ? 'disabled' : ''}>
-      Cut it out of “${escapeHtml(c.sh.label)}” <span style="font-size:11px;color:#777;">${c.res.error ? '— can’t: ' + escapeHtml(c.res.error) : `${sf(shapeArea(c.sh))} → ${sf(polygonArea(c.res.points))}`}</span></label>`).join('')}` : ''}
-    <div class="help" style="margin-top:6px;">Enter = OK, Esc = cancel and keep the walk. Undo puts everything back.</div>
+    ${po.cuts.map((c, i) => `<label style="${row}border:1px solid #ddd;border-radius:4px;margin-top:6px;${c.res.error ? 'color:#888;' : ''}" data-cut-row="${i}" ${c.res.error ? `title="Can’t: ${escapeHtml(c.res.error)}"` : ''}><input type="checkbox" data-cut="${i}" ${c.res.error ? 'disabled' : ''}>
+      Cut out of ${escapeHtml(c.sh.label)} <span style="${note}">${c.res.error ? 'can’t: ' + escapeHtml(c.res.error) : `${sf(shapeArea(c.sh))} → ${sf(polygonArea(c.res.points))}`}</span></label>`).join('')}
     <div class="modal-buttons">
-      <button type="button" onclick="closeModal()">Cancel</button>
-      <button type="button" class="primary" id="pc-ok">OK</button>
+      <button type="button" onclick="closeModal()">Cancel <kbd style="font:inherit;font-size:11px;opacity:.7;">Esc</kbd></button>
+      <button type="button" class="primary" id="pc-ok">OK <kbd style="font:inherit;font-size:11px;opacity:.8;">Enter</kbd></button>
     </div>`;
   m.appendChild(div);
   const radios = [...div.querySelectorAll('input[name="pc-into"]')];
@@ -4047,7 +4071,7 @@ function openPieceModal(po, newArea) {
     const v = radios.find(r => r.checked).value, target = v === 'new' ? null : po.merges[+v].sh;
     boxes.forEach(b => {
       const c = po.cuts[+b.dataset.cut], isTarget = c.sh === target;
-      div.querySelector(`[data-cut-row="${b.dataset.cut}"]`).style.display = isTarget ? 'none' : '';
+      div.querySelector(`[data-cut-row="${b.dataset.cut}"]`).style.display = isTarget ? 'none' : 'flex';
       if (!touched.has(b) && !c.res.error) b.checked = !!target && !isTarget;
     });
   };
@@ -4064,6 +4088,10 @@ function openPieceModal(po, newArea) {
     finishPieceWalk();
   };
   div.querySelector('#pc-ok').addEventListener('click', ok);
+  div.querySelector('#pc-q').addEventListener('click', () => {
+    const h = div.querySelector('#pc-help');
+    h.style.display = h.style.display === 'none' ? '' : 'none';
+  });
   div.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); ok(); }
     else if (e.key === 'Escape') { e.preventDefault(); closeModal(); }

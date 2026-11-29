@@ -22,6 +22,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The piece's corners are snapped onto nearby corners and walls of the areas around it before the edit, so walls that are off by rounding noise come out as a clean notch, never a hairline hole or sliver. Walls that survive whole keep their curve and moved dimension label; Undo restores the areas and the walk.
 - Shared geometry in `core.js`: `polygonBoolean` (union / difference / intersection of simple outlines), `shapeWithPiece`, `snapPieceToShapes`, `overlapArea`.
 
+### Changed
+- **Walk offers are short and readable.** The *Shape closed*, *Enclosed area* and *Preview* boxes in the sidebar now show a one-line headline (e.g. "Enclosed area: 40 sf") and big buttons labelled with their keys (Enter, Esc, N). The explanation that used to sit under each headline in small print moved behind a **?** button. When the enclosed-area offer and a snap preview show together, only the enclosed area has the green primary button, because that's what Enter does; the preview offers **Step here instead**. Keyboard behaviour is unchanged.
+
 ### Not yet
 - The phone page (`m/index.html`) still closes every walk as a new area.
 
