@@ -1663,8 +1663,7 @@ function applyGroupMove() {
   const raw = input.value.trim();
   if (!raw) return;
   let seg;
-  try { seg = parseSegment(raw); } catch (err) { alert(err.message); return; }
-  if (seg.autoExtend) { alert('Provide a length and direction (e.g. 3\'6 r).'); return; }
+  try { seg = moveBoxSegment(input); } catch (err) { alert(err.message); return; }
   pushUndo();
   // Shape vertices
   const affectedShapes = new Set();
@@ -1767,7 +1766,7 @@ function sidebarFence() {
   const delLabel = whole ? [whole.shapes.length ? `${whole.shapes.length} shape${whole.shapes.length === 1 ? '' : 's'}` : '', whole.walk ? 'the unfinished walk' : '', whole.anns.length ? `${whole.anns.length} offset${whole.anns.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') : '';
   const moveBlock = sel ? `
     <div class="input-row" style="margin-top:8px;">
-      <input id="group-move" placeholder="e.g. 3'6 r  or  6&quot; d">
+      <input id="group-move" placeholder="e.g. 3'6 r, or just r to line up">
       <button data-act="applyGroupMove" class="primary">Move</button>
     </div>
     <div class="row-buttons" style="margin-top:6px;">
@@ -2829,7 +2828,7 @@ function sidebarEdit() {
           <button data-act="applyLen" class="primary">Apply length</button>
         </div>
         <h2 style="margin-top:14px;">Move Wall</h2>
-        <div class="field"><label>By</label><input id="move-cmd" placeholder="e.g. 3'6 r  or  6&quot; d"></div>
+        <div class="field"><label>By</label><input id="move-cmd" placeholder="e.g. 3'6 r, or just r to line up"></div>
         <div class="row-buttons">
           <button data-act="moveWall" class="primary">Move wall</button>
         </div>
@@ -2863,7 +2862,7 @@ function sidebarEdit() {
         <h2>Vertex ${sel.idx+1} of "${escapeHtml(sh.label)}"</h2>
         <div class="help">Position: (${p.x.toFixed(2)}, ${p.y.toFixed(2)}) ft</div>
         <h2 style="margin-top:10px;">Move</h2>
-        <div class="field"><label>By</label><input id="move-cmd" placeholder="e.g. 3'6 r  or  6&quot; d"></div>
+        <div class="field"><label>By</label><input id="move-cmd" placeholder="e.g. 3'6 r, or just r to line up"></div>
         <div class="row-buttons">
           <button data-act="moveVertex" class="primary">Move vertex</button>
         </div>
@@ -2906,7 +2905,7 @@ function sidebarEdit() {
         <h2>Copy shape</h2>
         <div class="help">Duplicate this shape and place the copy at a typed offset from the original (e.g. <code>10' r</code> or <code>5'd 3'l</code>).</div>
         <div class="input-row" style="margin-top:6px;">
-          <input id="copy-offset" placeholder="offset, e.g. 10' r  or  5'd 3'l">
+          <input id="copy-offset" placeholder="e.g. 10' r, or just r to line up">
           <button data-act="copyShape" class="primary">Copy + place</button>
         </div>
       </div>
@@ -2914,7 +2913,7 @@ function sidebarEdit() {
         <h2>Move shape</h2>
         <div class="help">Slide the whole shape by a typed offset, or pick a vertex on it and then the point it should land on — a vertex on any floor (ghosts included) or a blank spot.</div>
         <div class="input-row" style="margin-top:6px;">
-          <input id="move-offset" placeholder="offset, e.g. 3' r  or  2'6 d 1' l">
+          <input id="move-offset" placeholder="e.g. 3' r, or just r to line up">
           <button data-act="moveShape" class="primary">Move</button>
         </div>
         ${sidebarShapeMovePick(sh)}
@@ -3194,12 +3193,45 @@ function attachSidebarHandlers() {
       compassDir(ARROW_DIR[e.key]);
     }
   });
+  // Edit sidebar's Move wall / Move vertex box: line-up with a bare direction, Enter applies.
+  const mcmd = document.getElementById('move-cmd');
+  if (mcmd) {
+    attachLineUp(mcmd, () => {
+      const sel = state.selection, sh = sel && state.shapes.find(s => s.id === sel.shapeId);
+      if (!sh) return null;
+      const moving = sel.kind === 'wall' ? [sh.points[sel.idx], sh.points[sel.idx + 1]] : [sh.points[sel.idx]];
+      return { moving, fixed: lineUpFixed(moving) };
+    });
+    mcmd.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      if (state.selection && state.selection.kind === 'wall') moveSelectedWall();
+      else if (state.selection && state.selection.kind === 'vertex') moveSelectedVertex();
+    });
+  }
+  // Edit sidebar's area Move / Copy offset boxes (a copy can line up with its original).
+  [['move-offset', false], ['copy-offset', true]].forEach(([id, keepFixed]) => {
+    const box = document.getElementById(id);
+    if (!box) return;
+    attachLineUp(box, () => {
+      const sel = state.selection, sh = sel && sel.kind === 'shape' && state.shapes.find(s => s.id === sel.shapeId);
+      if (!sh) return null;
+      const moving = sh.points.slice(0, -1);
+      return { moving, fixed: lineUpFixed(keepFixed ? [] : moving) };
+    });
+  });
   const off = document.getElementById('start-offset');
   if (off) off.addEventListener('keydown', e => { if (e.key === 'Enter') offsetStart(); });
   const rise = document.getElementById('arc-rise');
   if (rise) rise.addEventListener('keydown', e => { if (e.key === 'Enter') applyWallArc(); });
   // Fence move box: Enter moves the selection; Esc leaves the box (so Delete/Esc act on the fence again).
   const gmove = document.getElementById('group-move');
+  if (gmove) attachLineUp(gmove, () => {
+    const sel = state.fenceSelection;
+    if (!sel) return null;
+    const moving = sel.shapeVerts.map(({ shapeId, idx }) => { const s = state.shapes.find(x => x.id === shapeId); return s && s.points[idx]; }).filter(Boolean);
+    return { moving, fixed: lineUpFixed(moving) };
+  });
   if (gmove) gmove.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); applyGroupMove(); }
     else if (e.key === 'Escape') { e.preventDefault(); gmove.value = ''; gmove.blur(); }
@@ -3377,9 +3409,8 @@ function moveSelectedWall() {
   const sel = state.selection;
   if (!sel || sel.kind !== 'wall') return;
   const sh = state.shapes.find(s => s.id === sel.shapeId);
-  const cmd = document.getElementById('move-cmd').value;
   try {
-    const seg = parseSegment(cmd);
+    const seg = moveBoxSegment(document.getElementById('move-cmd'));
     pushUndo();
     moveWallByVector(sh, sel.idx, seg.dx, seg.dy);
     render();
@@ -3486,9 +3517,8 @@ function moveSelectedVertex() {
   const sel = state.selection;
   if (!sel || sel.kind !== 'vertex') return;
   const sh = state.shapes.find(s => s.id === sel.shapeId);
-  const cmd = document.getElementById('move-cmd').value;
   try {
-    const seg = parseSegment(cmd);
+    const seg = moveBoxSegment(document.getElementById('move-cmd'));
     pushUndo();
     moveVertexByVector(sh, sel.idx, seg.dx, seg.dy);
     render();
@@ -3547,8 +3577,7 @@ function moveSelectedShapeByOffset() {
   const raw = input.value.trim();
   if (!raw) { alert("Enter an offset like 3' r or 2'6 d 1' l"); return; }
   let seg;
-  try { seg = parseSegment(raw); } catch (err) { alert(err.message); return; }
-  if (seg.autoExtend) { alert("Provide a length and direction (e.g. 3' r)."); return; }
+  try { seg = moveBoxSegment(input); } catch (err) { alert(err.message); return; }
   translateShape(sh, seg.dx, seg.dy);
   render();
 }
@@ -3607,8 +3636,7 @@ function copySelectedShape() {
   const raw = input.value.trim();
   if (!raw) { alert('Enter an offset like 10\' r or 5\'d 3\'l'); return; }
   let seg;
-  try { seg = parseSegment(raw); } catch (err) { alert(err.message); return; }
-  if (seg.autoExtend) { alert('Provide a length and direction (e.g. 10\' r).'); return; }
+  try { seg = moveBoxSegment(input); } catch (err) { alert(err.message); return; }
   pushUndo();
   duplicateShape(sh, seg.dx, seg.dy);
   input.value = '';
@@ -4447,6 +4475,62 @@ function menuOffsetSegment(raw) {
   if (seg.autoExtend) throw new Error("Give a length and direction, e.g. 10 6 r or 3' d 2' l");
   return seg;
 }
+// Line up: a direction alone (r l u d, or an arrow key) in a move box moves to the
+// next corner lined up that way; the same direction again goes to the one after.
+// A note under the box shows the distance before Enter.
+const LINEUP_ARROW = { r: '\u2192', l: '\u2190', u: '\u2191', d: '\u2193' };
+const LINEUP_WORD = { r: 'to the right', l: 'to the left', u: 'above', d: 'below' };
+const LINEUP_UNIT = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] };
+const LINEUP_KEYS = { ArrowRight: 'r', ArrowLeft: 'l', ArrowUp: 'u', ArrowDown: 'd' };
+// Corners on the active floor that are not among `moving` (point objects).
+function lineUpFixed(moving) {
+  const skip = new Set(moving), out = [];
+  shapesOnFloor(state.activeFloor).forEach(sh => sh.points.slice(0, -1).forEach(p => { if (!skip.has(p)) out.push(p); }));
+  return out;
+}
+// getMoving() -> { moving: [points], fixed: [points] }, asked when a direction is typed.
+function attachLineUp(input, getMoving) {
+  const note = document.createElement('div');
+  note.className = 'lineup-note';
+  note.style.cssText = 'font-size:12px;font-weight:bold;color:#cc5500;margin:3px 0;min-height:0;';
+  (input.closest('.field, .input-row') || input).insertAdjacentElement('afterend', note);
+  const lu = input._lineUp = { dir: null, idx: 0, steps: [] };
+  const refresh = () => {
+    const v = input.value.trim().toLowerCase();
+    if (!/^[rlud]$/.test(v)) { lu.dir = null; note.textContent = ''; return; }
+    if (lu.dir !== v) {
+      const m = getMoving();
+      lu.dir = v; lu.idx = 0; lu.steps = m ? alignedMoveSteps(m.moving, v, m.fixed) : [];
+    }
+    if (!lu.steps.length) { note.textContent = `Nothing lines up ${LINEUP_WORD[v]}.`; return; }
+    lu.idx %= lu.steps.length;
+    note.textContent = `${LINEUP_ARROW[v]} ${formatLength(lu.steps[lu.idx])}` +
+      (lu.steps.length > 1 ? `  (${lu.idx + 1} of ${lu.steps.length}; ${v} again for the next)` : '');
+  };
+  input.addEventListener('input', refresh);
+  input.addEventListener('keydown', e => {
+    const v = input.value.trim().toLowerCase();
+    const arrow = LINEUP_KEYS[e.key];
+    if (arrow && v && !/^[rlud]$/.test(v)) return;            // a typed offset: arrows move the caret
+    const k = arrow || (e.key.length === 1 && e.key.toLowerCase() === v && /^[rlud]$/.test(v) ? v : null);
+    if (!k) return;
+    e.preventDefault();
+    if (lu.dir === k && v === k) lu.idx++;
+    else input.value = k;
+    refresh();
+  });
+}
+// The move a box asks for: the lined-up step for a bare direction, else the typed offset.
+function moveBoxSegment(input) {
+  const v = input.value.trim().toLowerCase();
+  if (/^[rlud]$/.test(v)) {
+    const lu = input._lineUp;
+    if (!lu || lu.dir !== v || !lu.steps.length) throw new Error(`Nothing lines up ${LINEUP_WORD[v]}.`);
+    const L = lu.steps[lu.idx % lu.steps.length], [ux, uy] = LINEUP_UNIT[v];
+    return { length: L, dir: v, angle: 0, dx: ux * L, dy: uy * L, raw: `${formatLength(L)} ${v}` };
+  }
+  return menuOffsetSegment(input.value);
+}
 function openElementMenu(ev, kind, sh, idx) {
   if (galleryActive() || state.shapeMovePick || state.shapeDrag) return;
   const idleWalk = state.mode === 'walk' && state.segments.length === 0 && !state.traceStarted;
@@ -4484,22 +4568,27 @@ function openElementMenu(ev, kind, sh, idx) {
       else closeFloorMenu();
     });
   };
-  const offsetStep = (label, move) => ask(label, '', "10 6 r", "Feet inches direction (r l u d); combine like 3' d 2' l. Enter moves, Esc closes.", v => {
-    let seg;
-    try { seg = menuOffsetSegment(v); } catch (err) { return err.message; }
-    move(seg); render();
-  });
+  const offsetStep = (label, move, moving, keepFixed) => {
+    ask(label, '', "10 6 r", 'Type a distance and direction (10 6 r), or just a direction to line up with the next corner.', () => {
+      let seg;
+      try { seg = moveBoxSegment(menu.querySelector('input')); } catch (err) { return err.message; }
+      move(seg); render();
+    });
+    attachLineUp(menu.querySelector('input'), () => ({ moving, fixed: lineUpFixed(keepFixed ? [] : moving) }));
+    place();
+  };
   const run = (act, k) => {
     title = titleOf(k);
     // An area item picked from a corner's menu acts on the area, not the corner.
     if (k === 'shape' && kind !== 'shape') state.selection = { kind: 'shape', shapeId: sh.id };
     switch (act) {
       case 'moveOffset':
-        if (k === 'shape') return offsetStep('Move shape by', seg => translateShape(sh, seg.dx, seg.dy));
-        if (k === 'wall') return offsetStep('Move wall by', seg => { pushUndo(); moveWallByVector(sh, idx, seg.dx, seg.dy); });
-        return offsetStep('Move point by', seg => { pushUndo(); moveVertexByVector(sh, idx, seg.dx, seg.dy); });
+        if (k === 'shape') return offsetStep('Move shape by', seg => translateShape(sh, seg.dx, seg.dy), sh.points.slice(0, -1));
+        if (k === 'wall') return offsetStep('Move wall by', seg => { pushUndo(); moveWallByVector(sh, idx, seg.dx, seg.dy); }, [sh.points[idx], sh.points[idx + 1]]);
+        return offsetStep('Move point by', seg => { pushUndo(); moveVertexByVector(sh, idx, seg.dx, seg.dy); }, [sh.points[idx]]);
       case 'copyOffset':
-        return offsetStep('Copy shape by', seg => { pushUndo(); duplicateShape(sh, seg.dx, seg.dy); });
+        // The original stays put, so its own corners count as things to line up with.
+        return offsetStep('Copy shape by', seg => { pushUndo(); duplicateShape(sh, seg.dx, seg.dy); }, sh.points.slice(0, -1), true);
       case 'rename':
         return ask('Rename area', sh.label || '', 'e.g. Living', 'Enter renames, Esc closes.', v => {
           const name = v.trim();
@@ -5011,7 +5100,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner to delete or move that point.'],
+  ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner to delete or move that point. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way.'],
   ['0.45.3', '2026-11-23', 'Measure no longer makes the pointer lag. Moving the mouse with Measure on used to redraw the whole sketch on every move; now only the measuring line and its length are redrawn, once per screen refresh. Measure also works in Fence mode now: measuring no longer wipes out what you fenced, and clicking a corner to measure can no longer drag that corner by accident. And with a fence selected, just type the move (e.g. 3 r for 3 ft right) and press Enter: no need to click into the box or press Move. Exports: wall lengths and area labels stay readable when the drawing is shrunk to fit a page, and each floor caption lists living area apart from carport, deck and other areas. The Label size slider now goes to 300%. Measurements: click one on the drawing to select it, then press Delete or its red × to remove it; pointing at a row in the Measurements list highlights it on the drawing, and Clear all now clears only the floor you are on. Export preview: a Text size slider updates the preview as you drag, and the preview window is bigger and resizable from its bottom-right corner. The preview also has a Subtitle box for the line under the title (empty prints the standard Not to scale note). Bigger labels no longer make area names overlap their square footage, and saved images use a sans-serif font. You can also drag wall lengths and area labels right on the preview page to tidy the layout before saving.'],
   ['0.45.2', '2026-11-23', 'Saving an image or sketch no longer leaves a blank file. If the file you picked could not be written (a synced folder such as OneDrive can hold a brand-new file for a moment), the app now tries again, and if it still fails it removes the empty file and tells you, instead of quietly downloading a second copy.'],
   ['0.45.1', '2026-10-13', 'The phone now keeps your sketch as you draw, open walk included, and brings it back after a reload or an update. When a newer version arrives while an older copy is showing (a slow connection), both pages offer to reload, and your sketch is kept.'],

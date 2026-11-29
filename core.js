@@ -678,3 +678,17 @@ function findAlignedCandidates(priorSegments, dir, start, shapes) {
   out.sort((a, b) => a.along - b.along);
   return out;
 }
+
+// Distances (ascending) that moving the points `moving` in direction `dir`
+// (r l u d) would take one of them into line with a corner in `fixed`: on the
+// same line, or level with it across. Uses the walk's aligned-corner search.
+function alignedMoveSteps(moving, dir, fixed) {
+  if (!fixed.length) return [];
+  const shape = { points: [...fixed, fixed[0]] };
+  const alongs = [];
+  for (const p of moving) for (const c of findAlignedCandidates([], dir, p, [shape])) alongs.push(c.along);
+  alongs.sort((a, b) => a - b);
+  const out = [];
+  for (const a of alongs) if (!out.length || a - out[out.length - 1] > 0.01) out.push(a);
+  return out;
+}
