@@ -887,7 +887,7 @@ function offsetStart() {
     state.startPoint = { x: cur.x + seg.dx, y: cur.y + seg.dy };
     input.value = '';
     render();
-  } catch (err) { alert(err.message); }
+  } catch (err) { boxNote(input, err.message); }
 }
 
 // --- Start-point alignment (walk mode) ---------------------------------------
@@ -2039,13 +2039,13 @@ function applyGroupMove() {
   if (!sel) return;
   const on = fenceOn();
   const total = on.shapeVerts.length + on.inProgVerts.length + on.annEnds.length;
-  if (!total) { alert(sel.shapeVerts.length + sel.inProgVerts.length + sel.annEnds.length ? 'Nothing ticked to move. Tick a group in the Fence panel.' : 'Fence selection is empty.'); return; }
+  if (!total) { boxNote(document.getElementById('group-move'), sel.shapeVerts.length + sel.inProgVerts.length + sel.annEnds.length ? 'Nothing ticked to move. Tick a group above.' : 'The fence caught nothing.'); return; }
   const input = document.getElementById('group-move');
   if (!input) return;
   const raw = input.value.trim();
   if (!raw) return;
   let seg;
-  try { seg = moveBoxSegment(input); } catch (err) { alert(err.message); return; }
+  try { seg = moveBoxSegment(input); } catch (err) { boxNote(input, err.message); return; }
   pushUndo();
   // Shape vertices
   const affectedShapes = new Set();
@@ -3996,7 +3996,7 @@ function moveSelectedWall() {
     pushUndo();
     if (moveWithJoined(sh, 'wall', sel.idx, seg.dx, seg.dy)) state.selection = null;   // walls merged: the index moved   // walls merged: the index moved
     render();
-  } catch (err) { alert(err.message); }
+  } catch (err) { boxNote(document.getElementById('move-cmd'), err.message); }
 }
 
 function insertVertexAction() {
@@ -4104,7 +4104,7 @@ function moveSelectedVertex() {
     pushUndo();
     if (moveWithJoined(sh, 'vertex', sel.idx, seg.dx, seg.dy)) state.selection = null;
     render();
-  } catch (err) { alert(err.message); }
+  } catch (err) { boxNote(document.getElementById('move-cmd'), err.message); }
 }
 
 function deleteSelectedVertex() {
@@ -4157,9 +4157,9 @@ function moveSelectedShapeByOffset() {
   const input = document.getElementById('move-offset');
   if (!input) return;
   const raw = input.value.trim();
-  if (!raw) { alert("Enter an offset like 3' r or 2'6 d 1' l"); return; }
+  if (!raw) { boxNote(input, "Type a distance and direction, e.g. r 3 or 2'6 d 1' l"); return; }
   let seg;
-  try { seg = moveBoxSegment(input); } catch (err) { alert(err.message); return; }
+  try { seg = moveBoxSegment(input); } catch (err) { boxNote(input, err.message); return; }
   translateShape(sh, seg.dx, seg.dy);
   render();
 }
@@ -4216,9 +4216,9 @@ function copySelectedShape() {
   const input = document.getElementById('copy-offset');
   if (!input) return;
   const raw = input.value.trim();
-  if (!raw) { alert('Enter an offset like 10\' r or 5\'d 3\'l'); return; }
+  if (!raw) { boxNote(input, "Type a distance and direction, e.g. r 10 or 5'd 3'l"); return; }
   let seg;
-  try { seg = moveBoxSegment(input); } catch (err) { alert(err.message); return; }
+  try { seg = moveBoxSegment(input); } catch (err) { boxNote(input, err.message); return; }
   pushUndo();
   duplicateShape(sh, seg.dx, seg.dy);
   input.value = '';
@@ -4252,12 +4252,12 @@ function splitProject() {
   const raw = input.value.trim().toLowerCase();
   if (!raw) return;
   if (!(raw in DIR_BASE)) { alert('Direction must be r, l, u, or d.'); return; }
-  if (!state.splitSelection) { alert('Click the first vertex before projecting.'); return; }
+  if (!state.splitSelection) { boxNote(document.getElementById('split-dir'), 'Click the first corner, then type a direction.'); return; }
   const sh = state.shapes.find(s => s.id === state.splitSelection.shapeId);
   if (!sh) return;
   const origin = sh.points[state.splitSelection.idx];
   const hit = rayHitsWall(origin, raw, sh, state.splitSelection.idx);
-  if (!hit) { alert(`No wall hit by ray in direction "${raw}".`); return; }
+  if (!hit) { boxNote(document.getElementById('split-dir'), `No wall that way (${raw}).`); return; }
   state.splitPreview = { shapeId: sh.id, originIdx: state.splitSelection.idx, dir: raw, hit };
   input.value = '';
   render();
@@ -4486,7 +4486,7 @@ function addCmd() {
     render();
     const cmdEl = document.getElementById('cmd');
     if (cmdEl) { cmdEl.focus(); }
-  } catch (err) { alert(err.message); }
+  } catch (err) { boxNote(document.getElementById('cmd'), err.message); }
 }
 
 // A direction alone previews the wall to the next lined-up corner; the same
@@ -4597,7 +4597,7 @@ function handleAutoExtendKey(dir, quiet = false) {
   if (state.preview && !state.preview.armed && !state.preview.soft && OPP[state.preview.dir] !== dir) chain = [...previewChain(), previewCand().segment];
   else if (state.preview && !state.preview.soft && OPP[state.preview.dir] === dir) chain = previewChain();
   const cands = findAlignedCandidatesHere([...state.segments, ...chain], dir);
-  if (!cands.length) { if (!quiet) alert(`No corner lined up ${DIR_WORD[dir]} of ${chain.length ? 'the end of the preview' : 'the pen'}.`); return; }
+  if (!cands.length) { if (!quiet) boxNote(document.getElementById('cmd'), `Nothing lines up ${DIR_WORD[dir]} of ${chain.length ? 'the end of the preview' : 'the pen'}.`, false); return; }
   state.preview = { dir, candIdx: 0, candidates: cands, chain };
   render();
 }
@@ -5452,11 +5452,34 @@ function elementMenuItems(kind) {
   return [['moveOffset', 'Move point by offset…'], ['deleteVertex', 'Delete point']];
 }
 // "10 6 r" is 10'6" right: a bare feet-and-inches pair becomes 10'6 before parsing.
+// The one offset parser for every move box (corner/wall, area move/copy, fence) and the
+// right-click menu. Accepts length first (10 r, 10r, 10 6 r, 10'6 r) and direction first
+// (r10, r 10, r 10 6, r 10'6); a bare direction is a line-up, handled by moveBoxSegment.
 function menuOffsetSegment(raw) {
-  const text = raw.trim().replace(/(^|[\s,])(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?=\s*[rlud]\b)/gi, "$1$2'$3");
-  const seg = parseSegment(text);
-  if (seg.autoExtend) throw new Error("Give a length and direction, e.g. 10 6 r or 3' d 2' l");
+  let t = raw.trim();
+  const m = /^([rlud])\s*(\d[\d'".\s\/+\-]*)$/i.exec(t);
+  if (m) t = m[2].trim() + ' ' + m[1].toLowerCase();
+  const text = t.replace(/(^|[\s,])(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?=\s*[rlud]\b)/gi, "$1$2'$3");
+  let seg;
+  try { seg = parseSegment(text); } catch (e) { throw new Error("Type a distance and direction, e.g. r 10, 10 6 r or 3' d 2' l"); }
+  if (seg.autoExtend) throw new Error("Type a distance and direction, e.g. r 10, 10 6 r or 3' d 2' l");
   return seg;
+}
+// A short note under a typing box instead of a blocking alert: red for an error,
+// muted otherwise (e.g. nothing lines up). The next keystroke in the box clears it.
+function boxNote(input, text, isError = true) {
+  if (!input || !input.isConnected) { if (isError) alert(text); return; }
+  let n = input._note;
+  if (!n || !n.isConnected) {
+    n = document.createElement('div');
+    n.className = 'box-note';
+    (input.closest('.field, .input-row') || input).insertAdjacentElement('afterend', n);
+    input._note = n;
+    input.addEventListener('input', () => { if (n.dataset.msg) { n.textContent = ''; delete n.dataset.msg; } });
+  }
+  n.textContent = text;
+  n.dataset.msg = '1';
+  n.style.cssText = 'font-size:12px;margin:3px 0;' + (isError ? 'color:#c62828;font-weight:bold;' : 'color:#6b7785;');
 }
 // Line up: a direction alone (r l u d, or an arrow key) in a move box moves to the
 // next corner lined up that way; the same direction again goes to the one after.
@@ -5477,6 +5500,7 @@ function attachLineUp(input, getMoving) {
   note.className = 'lineup-note';
   note.style.cssText = 'font-size:12px;font-weight:bold;color:#cc5500;margin:3px 0;min-height:0;';
   (input.closest('.field, .input-row') || input).insertAdjacentElement('afterend', note);
+  input._note = note;
   const lu = input._lineUp = { dir: null, idx: 0, steps: [] };
   const refresh = () => {
     const v = input.value.trim().toLowerCase();
