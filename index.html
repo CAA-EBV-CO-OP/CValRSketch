@@ -5267,6 +5267,33 @@ function focusWalkInput() {
   const el = document.getElementById('cmd');
   if (el && document.activeElement !== el) el.focus();
 }
+// Esc with nothing left to clear: back to Walk with the walk box focused, and a
+// short hint so it's clear where typing goes.
+function escapeToWalk() {
+  if (state.mode !== 'walk') document.querySelector('#mode-tabs button[data-mode="walk"]').click();
+  setTimeout(focusWalkInput, 0);
+  showWalkHint(state.segments.length ? 'Walk \u2014 carry on: type a wall or use the arrows' : 'Walk \u2014 type a wall or use the arrows');
+}
+function showWalkHint(text) {
+  const wrap = document.getElementById('canvas-wrap');
+  if (!wrap) return;
+  let h = document.getElementById('walk-hint');
+  if (!h) {
+    h = document.createElement('div');
+    h.id = 'walk-hint';
+    h.style.cssText = 'position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:7;padding:6px 12px;border-radius:14px;font-size:13px;font-weight:bold;background:var(--panel);color:var(--text);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:none;transition:opacity .4s;';
+    wrap.appendChild(h);
+  }
+  h.textContent = text;
+  h.style.opacity = '1';
+  clearTimeout(showWalkHint._t);
+  showWalkHint._t = setTimeout(() => { h.style.opacity = '0'; }, 1800);
+}
+// In Walk, a click on the drawing (picking a start, dragging a label, panning, Measure)
+// or closing a menu hands the keyboard back to the walk box, so typing never goes nowhere.
+svg.addEventListener('mouseup', () => {
+  if (state.mode === 'walk' && !document.getElementById('modal-host').children.length && !document.getElementById('floor-menu')) setTimeout(focusWalkInput, 0);
+});
 document.querySelectorAll('#mode-tabs button').forEach(b => {
   b.addEventListener('click', () => { if (b.dataset.mode === 'walk') setTimeout(focusWalkInput, 0); });
 });
@@ -5292,7 +5319,13 @@ document.querySelectorAll('#mode-tabs button').forEach(b => {
 // cycle floors from the keyboard. A double-click's two single clicks would have
 // dropped a Walk start point, so that is put back first.
 let _startBeforeClick = undefined;
-function closeFloorMenu() { const m = document.getElementById('floor-menu'); if (m) m.remove(); }
+function closeFloorMenu() {
+  const m = document.getElementById('floor-menu');
+  if (!m) return;
+  m.remove();
+  // Back to the walk box (unless a dialog or a menu step's input took over).
+  setTimeout(() => { if (!document.getElementById('modal-host').children.length && !document.getElementById('floor-menu')) focusWalkInput(); }, 0);
+}
 function openFloorMenu(clientX, clientY) {
   closeFloorMenu();
   const menu = document.createElement('div');
@@ -6058,7 +6091,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size.'],
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk).'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
@@ -7853,6 +7886,18 @@ window.addEventListener('keydown', (e) => {
     const cmd = document.getElementById('cmd');
     if (cmd) { e.preventDefault(); cmd.focus(); handleAutoExtendKey(LINEUP_KEYS[e.key]); return; }
   }
+  // ...and Enter / Shift+Enter as in the walk box: start at the corner cursor, draw the
+  // preview (or move the pen), take a closing offer.
+  if (!mod && !e.altKey && state.mode === 'walk' && e.key === 'Enter' && !galleryActive() && !currentWallRemoval()) {
+    const cmd = document.getElementById('cmd');
+    if (cmd) {
+      e.preventDefault(); cmd.focus();
+      if (e.shiftKey) { if (state.preview) commitWalkPreview(false, true); }
+      else if (kbCursor && state.segments.length === 0 && state.startPoint === null) startWalkAtCursor();
+      else addCmd();
+      return;
+    }
+  }
   // Walk mode: a printable key with nothing focused starts typing in the segment box.
   if (!mod && !e.altKey && state.mode === 'walk' && e.key.length === 1 && !galleryActive()) {
     const cmd = document.getElementById('cmd');
@@ -7913,6 +7958,15 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'ArrowUp') stepStartAlign('y', -1);
     else if (e.key === 'ArrowDown') stepStartAlign('y', 1);
   }
+  // Last rung of the Esc ladder: nothing open, selected or half-done is left, so Esc
+  // takes you back to drawing (Walk, walk box focused). A walk in progress is only
+  // refocused, never cancelled.
+  else if (e.key === 'Escape' && state.mode === 'walk' && (state.preview || currentEnclose() || currentCloseOffer())) {
+    // As in the walk box: an offer first, then the last preview leg.
+    if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview();
+    focusWalkInput();
+  }
+  else if (e.key === 'Escape' && !mod) { escapeToWalk(); }
 });
 
 applyTheme();           // header toggle label; data-theme itself was set in <head>
