@@ -10,7 +10,7 @@ const vm = require('vm');
 const ctx = { console, Math };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8') +
-  ';this.api = { shapeWithPiece, snapPieceToShapes, polygonArea }; this.mergeRepeatedCorners = mergeRepeatedCorners; this.joined = { joinedMoveTargets, moveJoinedTargets, moveWallByVector, moveVertexByVector, overlapArea };', ctx);
+  ';this.api = { shapeWithPiece, snapPieceToShapes, polygonArea }; this.mergeRepeatedCorners = mergeRepeatedCorners; this.joined = { joinedMoveTargets, moveJoinedTargets, moveWallByVector, moveVertexByVector, overlapArea }; this.findOverlaps = findOverlaps;', ctx);
 const { shapeWithPiece, snapPieceToShapes, polygonArea } = ctx.api;
 
 const ring = pts => [...pts.map(([x, y]) => ({ x, y })), { x: pts[0][0], y: pts[0][1] }];
@@ -138,6 +138,21 @@ joinedWallMove('longer wall moved: neighbour corners on it follow',
   J.moveVertexByVector(A, 2, 1, 0); J.moveJoinedTargets(t, 1, 0);
   check('shared corner moves in both areas', JSON.stringify(A.points[2]) === JSON.stringify(B.points[3]) && J.overlapArea(A.points, B.points) < 1e-9
     && Math.abs(polygonArea(A.points) + polygonArea(B.points) - 200) < 1e-9, JSON.stringify([A.points[2], B.points[3]]));
+}
+
+// Overlap warnings: a real double count is found; touching areas, open types and
+// other floors are not.
+{
+  const sh = (type, pts, floor = 'basement') => ({ type, floor, building: 'Dwelling 1', points: ring(pts) });
+  const base = sh('finished', [[0, 0], [30, 0], [30, 12], [40, 12], [40, 30], [0, 30]]);
+  const over = sh('unfinished', [[30, 0], [40, 0], [40, 12.2], [30, 12.2]]);
+  const touch = sh('unfinished', [[30, 0], [40, 0], [40, 12], [30, 12]]);
+  const f = ctx.findOverlaps;
+  const o = f([base, over]);
+  check('overlap of 2 sf is found', o.length === 1 && Math.abs(o[0].area - 2) < 1e-6, JSON.stringify(o.map(x => x.area)));
+  check('touching areas are not an overlap', f([base, touch]).length === 0, 'found one');
+  check('a deck over an area is not flagged', f([base, { ...over, type: 'deck' }]).length === 0, 'found one');
+  check('areas on different floors are not compared', f([base, { ...over, floor: 'main' }]).length === 0, 'found one');
 }
 
 // Refusals: a cut that would leave a hole, an add that only touches at a corner.

@@ -961,3 +961,31 @@ function moveJoinedTargets(targets, dx, dy) {
     mergeRepeatedCorners(shape);
   }
 }
+
+// ----- Overlapping areas -------------------------------------------------------
+// Pairs of areas on the same floor and building that cover the same ground by
+// more than `minArea` sq ft (a real double count, not rounding). Open types drawn
+// dashed (porch, deck, carport) may sit over or under other areas and are skipped.
+// Walls are taken as straight (curves ignored). Returns
+// [{ a, b, area, rings }] with `rings` the overlap outline(s).
+function findOverlaps(shapes, minArea = 0.5) {
+  const solid = shapes.filter(sh => !(TYPES[sh.type] && TYPES[sh.type].dashed) && sh.points.length >= 4);
+  const out = [];
+  for (let i = 0; i < solid.length; i++) {
+    for (let j = i + 1; j < solid.length; j++) {
+      const a = solid[i], b = solid[j];
+      if (a.floor !== b.floor || (a.building || '') !== (b.building || '')) continue;
+      if (!bboxesOverlap(a.points, b.points)) continue;
+      const rings = polygonBoolean(a.points, b.points, 'intersection').rings;
+      const area = rings.reduce((s, r) => s + polygonArea(r), 0);
+      if (area > minArea) out.push({ a, b, area, rings });
+    }
+  }
+  return out;
+}
+function bboxesOverlap(p, q) {
+  const box = pts => pts.reduce((m, v) => ({ x0: Math.min(m.x0, v.x), y0: Math.min(m.y0, v.y), x1: Math.max(m.x1, v.x), y1: Math.max(m.y1, v.y) }),
+    { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  const A = box(p), B = box(q);
+  return A.x0 < B.x1 - 1e-9 && B.x0 < A.x1 - 1e-9 && A.y0 < B.y1 - 1e-9 && B.y0 < A.y1 - 1e-9;
+}
