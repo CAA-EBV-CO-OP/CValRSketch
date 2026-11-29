@@ -21,6 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Exports stay light.** SVG, PNG, print and the export preview always use the light, print-ready colours, whatever the theme: the drawing keeps its light colours in the file, and the dark look is only a stylesheet over the live screen.
 - The theme is kept per browser (like the branding), not in sketch files, so opening someone else's sketch keeps your choice.
 
+### Fixed
+- **No more whole-page scroll bar.** The page assumed the header and floor bar were 90 px tall; on a wide screen where the header wraps (or a narrower one) the page overflowed, scrolled as a whole, and the zoom buttons at the bottom of the drawing sat half off-screen. The page is now a full-height column: the bars take the room they need (the floor bar wraps instead of squeezing its hint into a tall narrow column), the drawing and sidebar fill the rest, and only the sidebar scrolls. The drawing re-fits when the bars change height.
+
 ### Changed
 - Settings → Your branding: the Firm name example now reads "Example Appraisals Ltd." instead of a real firm's name.
 

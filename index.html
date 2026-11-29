@@ -92,7 +92,17 @@
   .mode-tabs { display: flex; gap: 0; border: 1px solid #4a6377; border-radius: 4px; overflow: hidden; }
   .mode-tabs button { background: #3a4d61; border-radius: 0; padding: 6px 14px; }
   .mode-tabs button.active { background: #2b6cb0; }
-  main { display: flex; height: calc(100vh - 90px); }
+  /* The page is a full-height column: header and floor bar take their natural height
+     (they wrap on narrow windows), the drawing + sidebar get the rest. No page scroll;
+     the sidebar scrolls on its own. */
+  html, body { height: 100%; }
+  body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  header, #floor-bar { flex: 0 0 auto; }
+  /* The floor bar wraps instead of squeezing: squeezed, its hint became a narrow column
+     hundreds of pixels tall and the row ran wider than the window. */
+  #floor-bar { flex-wrap: wrap; row-gap: 6px; }
+  #floor-bar #floor-help { flex: 1 1 320px; min-width: 0; line-height: 1.35; }
+  main { display: flex; flex: 1 1 auto; min-height: 0; }
   #canvas-wrap { flex: 1; background: #fff; position: relative; overflow: hidden; }
   #canvas { display: block; width: 100%; height: 100%; cursor: default; }
   #canvas.split-mode { cursor: crosshair; }
@@ -7474,6 +7484,17 @@ async function saveBlob(blob, filename, mime) {
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 window.addEventListener('resize', render);
+// The drawing area also changes size when the header or floor bar wraps (or the
+// sidebar's width changes) without a window resize: redraw to fit it then too.
+if (window.ResizeObserver) {
+  let lastW = 0, lastH = 0, raf = 0;
+  new ResizeObserver(entries => {
+    const r = entries[0].contentRect;
+    if (Math.round(r.width) === lastW && Math.round(r.height) === lastH) return;
+    lastW = Math.round(r.width); lastH = Math.round(r.height);
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(() => render());
+  }).observe(document.getElementById('canvas-wrap'));
+}
 // Touching the shape's colour/pattern controls means "own style" — untick "type default" for the user.
 document.addEventListener('input', (e) => {
   if (e.target && (e.target.id === 'sh-color' || e.target.id === 'sh-pattern')) {
