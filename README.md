@@ -94,6 +94,7 @@ Everything runs in the browser: plain HTML, CSS and vanilla JavaScript, nothing 
 - **Split mode** — divide a shape with a projected wall
 - **Fence (group stretch)** — drag a selection rectangle; enclosed vertices translate, crossing walls stretch
 - **Copy shape with offset** — duplicate a selected shape at a typed offset (e.g. `10' r`)
+- **Right-click menu** — on an area, wall or corner: move or copy by offset or by drag, rename, change floor, insert or delete corners
 
 ### Measurement Annotations
 - **Measure tool** — 📏 Measure (or M), then click any two points: corners and walls snap, Alt for a free point, Shift for level/plumb; labeled measurements belong to their floor and persist across save/load

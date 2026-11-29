@@ -39,6 +39,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Not yet
 - The phone page (`m/index.html`) still closes every walk as a new area.
+## [0.46.0] — 2026-11-27
+
+### Added
+- **Right-click menu** on an area, a wall or a corner (Edit mode; areas also in Walk mode between walks). An area: Move or Copy by a typed offset (`10 6 r` is 10'6" right), by dragging (it lines up with other areas' corners and edges), or by picking two points; Rename; Change floor; Edit; Delete. A wall: Move by offset, Insert vertex, Remove. A corner: Move point by offset, Delete point. In Walk mode between walks, right-clicking a corner opens its point actions first, then its area's actions under the area's name. A wall works the same way in Walk mode (Move wall by offset, Insert point, Remove wall); where two areas share a wall, the smaller one's is used. Wall and corner menus outside Edit mode start with **Edit wall** / **Edit point**, which opens it in Edit mode with its sidebar tools. Every action can be undone.
+- **Line up by direction.** In any move-by-offset box (the right-click menu's point, wall, area and copy moves, the Edit sidebar's Move boxes, and the Fence move box), a direction alone (`r` `l` `u` `d`, or an arrow key) moves to the next corner lined up that way, on the same line or level with it across, for example to straighten a slanted wall. The distance shows under the box before Enter ("→ 2'0\""); the same direction again goes to the next corner; "Nothing lines up to the right." when there is none. A distance plus a direction works as before.
+- **Just type with something selected (Edit mode).** With a corner, wall or area selected and no box focused, typing goes straight into its Move box, as it already did in Fence mode: `r` Enter lines a corner up, `3 r` Enter moves it 3'. An arrow key starts a line-up that way. Esc in the box clears it and leaves it; M, ?, Esc to deselect and the wall-removal keys work as before. The area Move and Copy boxes now also apply on Enter.
+- The menu's Move wall / Move point use the shared-wall move from 0.47.0 when it is present, so a wall or corner shared with another area moves in both (per the sidebar's *Also move* tick).
+- Right-clicking inside an overlap of two areas (0.47.0's red strip, when present) puts **Add to “A”** / **Add to “B”** at the top of the menu under "Overlap: N sf", above the area's own items. Built in the OSASI-Web copy of the app (its `feature/9`) and brought back here.
+
+### Fixed
+- Cancelling the phone share sheet when saving no longer falls through to a second download.
+
+---
+
+## [0.45.3] — 2026-11-23
+
+### Fixed
+- **Measure no longer makes the pointer lag.** With Measure on, every mouse move that changed the snapped point redrew the whole sketch (every shape, fill pattern and label), rebuilt the sidebar and restarted autosave — about 5 ms each on a small sketch, and much more zoomed in or with a scan loaded, so the pointer could feel like it was wading through molasses. Mouse moves now redraw only the measuring line, its length and the snap cue, at most once per screen refresh (about 50× less work per move). Clicks still do a full redraw.
+- **Measure works in Fence mode.** With Fence active, each Measure click also started a new fence, so the slightest mouse movement during the click replaced what you had fenced with a tiny, usually empty, selection. While Measure is on, clicks now only pick measure points; the fence selection stays, and fencing works again once you click Done measuring. Clicks on a corner or wall now take the point in Fence mode too (a press used to reach the fence drag, whose redraw removed the clicked element before the click arrived), and the same holds for click-tracing a scan in Walk mode. This folds in the fix from PR #49, which is closed in favour of this release.
+- **Measure clicks on a corner no longer drag the corner.** In Edit mode, pressing on a corner with Measure on also started a corner drag, so a mouse wobble of 4 px during the click moved (and selected) that corner. With Measure on, corners and labels no longer drag; the click only picks the measure point.
+### Changed
+- **Readable labels on exports.** The drawing is captured at screen size and then shrunk to fit the page, and its wall lengths and area labels shrank with it: on a Letter page with two floors stacked, captured from a wide screen, they printed at about 4 px. When the drawing has to shrink, the export now re-runs with the labels enlarged by the shrink factor (up to 3x), so they print at about their on-screen size (about 11 px in the same test). The on-screen label size is unchanged.
+- **Floor captions no longer mix living area with carports and decks.** A floor's caption on a multi-floor export showed one total of every shape on it (e.g. "Main floor — 1500 sq ft" was finished area + carport + storage). It now lists each area type with its own total, interior areas first: "Basement — Finished basement 981 sq ft · Carport 320 sq ft · Misc / other 44 sq ft".
+- **Label size slider goes to 300%** (was 200%).
+- **Remove a measurement by clicking it.** Click a pink measurement (its line or its length) on the drawing to select it; it gets an orange highlight and a red ×. Press Delete or click the × to remove it (Undo brings it back); Esc or a click elsewhere deselects. Pointing at a row in the Measurements list lights that measurement up on the drawing, and clicking the row selects it. None of this appears on exports.
+- **Subtitle can be edited.** The line under the title on exports came from the saved file and had no box to change it. The Export preview now has a Subtitle box; leave it empty for the standard "Not to scale — dimensions as labeled" note. It is saved with the sketch.
+- **Area names no longer overlap their square footage at larger label sizes.** The gap between an area's name and its "sq ft" line was fixed in pixels; it now grows with the label size.
+- **Saved images use a sans-serif font.** The sketch's labels had no font set, so a saved PNG fell back to a serif font; exports now set Arial / Helvetica / sans-serif.
+- **Drag labels on the export preview.** Wall lengths and area labels can be dragged right on the previewed page; on release the move is stored exactly as a drag on the canvas would store it (per-wall nudge / area-label offset, in feet), so the canvas and every later export match. Undo (after closing the preview) reverses it. A label dragged outside the drawing makes the page refit around it, so it can land slightly off the drop point.
+- **Clear all clears only the floor you are on.** It sits under that floor's list but used to wipe the measurements on every floor.
+- **Export preview: Text size slider and a resizable window.** The preview has its own Text size slider (the same setting as Label size on the toolbar) that rebuilds the preview as you drag. The window opens larger, can be resized from its bottom-right corner, and the page refits to it. Releasing a drag outside a dialog no longer closes it.
+- **Move a fence by typing.** With a fence selected, typing an offset (e.g. `3'6 r`) goes straight into the move box, and Enter moves the selection — no clicking into the box or pressing Move. The cursor stays in the box for the next move; Esc there clears the box and leaves it, so Delete and Esc act on the fence again. With the box empty, Ctrl+Z / Ctrl+Y undo and redo the move (not just the box's text).
+
+---
+
+## [0.45.2] — 2026-11-23
+
+### Fixed
+- **No more blank file plus a second copy when saving.** Save As opens the save window, which creates the file straight away; if writing into it then failed (seen in OneDrive-synced folders, which can hold a brand-new file for a moment), the error was swallowed and the app downloaded a second copy, leaving a 0-byte file beside it. Now the write is retried once; if it still fails, the empty file is removed and a message says the save did not work. An empty image (the browser could not draw it) is reported instead of saved. Desktop and phone pages.
 
 ---
 

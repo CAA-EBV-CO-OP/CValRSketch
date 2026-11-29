@@ -892,6 +892,20 @@ function snapPieceToShapes(piecePts, shapes) {
   return tidyOutline([...r, { ...r[0] }]);
 }
 
+// Distances (ascending) that moving the points `moving` in direction `dir`
+// (r l u d) would take one of them into line with a corner in `fixed`: on the
+// same line, or level with it across. Uses the walk's aligned-corner search.
+function alignedMoveSteps(moving, dir, fixed) {
+  if (!fixed.length) return [];
+  const shape = { points: [...fixed, fixed[0]] };
+  const alongs = [];
+  for (const p of moving) for (const c of findAlignedCandidates([], dir, p, [shape])) alongs.push(c.along);
+  alongs.sort((a, b) => a - b);
+  const out = [];
+  for (const a of alongs) if (!out.length || a - out[out.length - 1] > 0.01) out.push(a);
+  return out;
+}
+
 // ----- Moving a wall or corner together with the areas joined to it -----------
 // Other areas that share the moved wall or corner of `shape`, with the corners of
 // theirs that should move by the same vector: for a corner, their corners at the
