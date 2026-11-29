@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.48.0] — 2026-11-29
 
 ### Added
-- **Dark mode.** Settings → Theme offers **Auto** (follow the computer's light/dark setting), **Light** or **Dark**, and the header has a quick **☾ Dark / ☀ Light** switch. Dark covers the header, floor bar, sidebar, menus, dialogs, Help and the drawing: walls and labels go light, each area type gets a dark version of its own colour (hatches and deck boards stay visible), a traced scan is inverted so it doesn't glare, and the selection, overlap red, Measure and Walk-preview colours stay easy to see. Sidebar text keeps a high contrast.
+- **Dark mode.** Settings → Theme offers **Auto** (follow the computer's light/dark setting), **Light** or **Dark**, and the header has a quick **☾ Dark / ☀ Light** switch. Dark covers the header, floor bar, sidebar, menus, dialogs, Help and the drawing: walls and labels go light, each area type gets a dark version of its own colour (hatches and deck boards stay visible), unfinished (mech) areas show their hatch on a mid-grey ground rather than black, a traced scan is inverted so it doesn't glare, and the selection, overlap red, Measure and Walk-preview colours stay easy to see. Sidebar text keeps a high contrast.
 - **Exports stay light.** SVG, PNG, print and the export preview always use the light, print-ready colours, whatever the theme: the drawing keeps its light colours in the file, and the dark look is only a stylesheet over the live screen.
 - The theme is kept per browser (like the branding), not in sketch files, so opening someone else's sketch keeps your choice.
 

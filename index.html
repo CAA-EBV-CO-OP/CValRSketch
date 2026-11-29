@@ -419,8 +419,12 @@
   html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#d6e0e8"] { fill: #2b3c4b; }
   html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e6ddec"] { fill: #3f334b; }
   html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#ededed"] { fill: #3b3b3b; }
-  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill:not([fill="#f4f0e6"], [fill="#eaf4ea"], [fill="#e3e4e6"], [fill="#e8dcc8"], [fill="#f0e6f4"], [fill="#e6e0d4"], [fill="#e9d3c4"], [fill="#dfe6d2"], [fill="#d6e0e8"], [fill="#e6ddec"], [fill="#ededed"]):not([fill^="url(#unfinishedHatch"]):not([fill^="url(#porchHatch"]) { filter: invert(1) hue-rotate(180deg) brightness(1.5); }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill:not([fill="#f4f0e6"], [fill="#eaf4ea"], [fill="#e3e4e6"], [fill="#e8dcc8"], [fill="#f0e6f4"], [fill="#e6e0d4"], [fill="#e9d3c4"], [fill="#dfe6d2"], [fill="#d6e0e8"], [fill="#e6ddec"], [fill="#ededed"]):not([fill^="url(#unfinishedHatch"]):not([fill^="url(#porchHatch"]):not([fill^="url(#fp-hatch-"]) { filter: invert(1) hue-rotate(180deg) brightness(1.5); }
   html[data-theme="dark"] #canvas-wrap #canvas :is(#unfinishedHatch, #porchHatch) [stroke] { stroke: #8f9ba7; }
+  /* Hatched fills (unfinished/mech by default: white ground, grey lines) take a partial
+     invert, giving a mid-grey ground with lighter lines: clearly "unfinished", not a
+     black hole. Dark screen only; exports keep the light pattern. */
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill^="url(#fp-hatch-"] { filter: invert(0.8) hue-rotate(180deg) brightness(1.15); }
   /* A traced scan (white paper) is inverted so it doesn't glare; lines read light on dark. */
   html[data-theme="dark"] #canvas-wrap #canvas image { filter: invert(1) hue-rotate(180deg) brightness(0.9); }
   html[data-theme="dark"] #canvas-wrap #canvas .gallery-frame { fill: #1b2026; stroke: #46515c; }
