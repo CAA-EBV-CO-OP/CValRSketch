@@ -1162,6 +1162,7 @@ function render() {
 
   renderSidebar();
   scheduleAutosave();
+  maybePopPieceChoice();
 }
 
 // Global sketch-area label scale (dimension + area labels). Header/legend on
@@ -4009,7 +4010,12 @@ function closeShape() {
   // Cancel / Esc in the pickers keeps the walk intact.
   const po = pieceOptions(pointsToUse);
   if (!po) { newArea([]); return; }
-  openPieceModal(po, newArea);
+  openPieceModal(po, newArea, enc && enc.cands.length > 1 ? () => {
+    encloseNext();   // the next outline pops its own choice from render() when it has one
+    if (document.getElementById('modal-host').children.length) return;
+    const e2 = currentEnclose();
+    if (e2 && pieceOptions(e2.cands[e2.idx].polygon)) closeShape();
+  } : null);
 }
 
 // ----- What the closed piece is: a new area, or part of an existing one -------
@@ -4037,48 +4043,34 @@ function applyPieceEdit({ sh, res }) {
   if (!sh.dimOffsets) delete sh.dimOffsets;
   rebuildSegments(sh);
 }
-function openPieceModal(po, newArea) {
+// Big buttons, one per outcome: a click (or Enter on the focused one) acts at once.
+// "Also cut out of" boxes start ticked wherever the cut is possible.
+function openPieceModal(po, newArea, nextOutline) {
   const m = createModal();
   const div = document.createElement('div');
   div.className = 'modal';
   div.id = 'piece-modal';
-  div.style.maxWidth = '520px';
+  div.style.maxWidth = '480px';
   const sf = a => Math.round(a).toLocaleString() + ' sf';
-  const row = 'display:flex;align-items:center;gap:8px;font-size:14px;padding:10px;width:100%;box-sizing:border-box;';
-  const note = 'margin-left:auto;font-size:12px;color:#555;white-space:nowrap;';
+  const big = 'display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;font-size:15px;padding:12px 14px;margin:0 0 8px;border-radius:6px;cursor:pointer;text-align:left;';
+  const note = 'margin-left:auto;font-size:12px;font-weight:normal;opacity:.85;white-space:nowrap;';
+  const kbd = '<kbd style="font:inherit;font-size:11px;opacity:.75;margin-left:6px;">';
   div.innerHTML = `
     <div class="offer-head"><span style="font-size:16px;">New piece: ${sf(po.area)}</span><button type="button" class="offer-q" id="pc-q" title="What is this?">?</button></div>
-    <div id="pc-help" class="help" style="display:none;font-size:12px;color:#444;margin:-2px 0 8px;">Add the piece to an area it touches instead of making a new one, and cut it out of an area it was walked inside so it isn't counted twice. Enter = OK, Esc = cancel and keep the walk. Undo puts everything back.</div>
-    <div class="radio-group">
-      <label style="${row}"><input type="radio" name="pc-into" value="new" checked> <b>New area</b></label>
-      ${po.merges.map((g, i) => `<label style="${row}"><input type="radio" name="pc-into" value="${i}"> <b>Add to ${escapeHtml(g.sh.label)}</b>
-        <span style="${note}">${sf(shapeArea(g.sh))} → ${sf(polygonArea(g.res.points))}</span></label>`).join('')}
-    </div>
-    ${po.cuts.map((c, i) => `<label style="${row}border:1px solid #ddd;border-radius:4px;margin-top:6px;${c.res.error ? 'color:#888;' : ''}" data-cut-row="${i}" ${c.res.error ? `title="Can’t: ${escapeHtml(c.res.error)}"` : ''}><input type="checkbox" data-cut="${i}" ${c.res.error ? 'disabled' : ''}>
-      Cut out of ${escapeHtml(c.sh.label)} <span style="${note}">${c.res.error ? 'can’t: ' + escapeHtml(c.res.error) : `${sf(shapeArea(c.sh))} → ${sf(polygonArea(c.res.points))}`}</span></label>`).join('')}
+    <div id="pc-help" style="display:none;font-size:12px;color:#444;line-height:1.5;margin:-2px 0 8px;">Make the piece its own area, or add it to an area it touches. Ticked boxes also cut it out of the area it was walked inside, so it isn't counted twice. Enter takes the highlighted button; Esc keeps walking. Undo puts everything back.</div>
+    <button type="button" data-into="new" style="${big}background:#2e8b57;color:#fff;border:none;font-weight:bold;">New area${kbd}Enter</kbd></button>
+    ${po.merges.map((g, i) => `<button type="button" data-into="${i}" style="${big}background:#2b6cb0;color:#fff;border:none;font-weight:bold;">Add to ${escapeHtml(g.sh.label)}<span style="${note}">${sf(shapeArea(g.sh))} → ${sf(polygonArea(g.res.points))}</span></button>`).join('')}
+    ${po.cuts.map((c, i) => `<label data-cut-row="${i}" style="display:flex;align-items:center;gap:8px;font-size:14px;padding:6px 4px;${c.res.error ? 'color:#888;' : ''}"><input type="checkbox" data-cut="${i}" ${c.res.error ? 'disabled' : 'checked'}>
+      Also cut out of ${escapeHtml(c.sh.label)}<span style="${note}">${c.res.error ? 'can’t: ' + escapeHtml(c.res.error) : `${sf(shapeArea(c.sh))} → ${sf(polygonArea(c.res.points))}`}</span></label>`).join('')}
     <div class="modal-buttons">
-      <button type="button" onclick="closeModal()">Cancel <kbd style="font:inherit;font-size:11px;opacity:.7;">Esc</kbd></button>
-      <button type="button" class="primary" id="pc-ok">OK <kbd style="font:inherit;font-size:11px;opacity:.8;">Enter</kbd></button>
+      ${nextOutline ? `<button type="button" id="pc-next">Other outline${kbd}N</kbd></button>` : ''}
+      <button type="button" id="pc-keep">Keep walking${kbd}Esc</kbd></button>
     </div>`;
   m.appendChild(div);
-  const radios = [...div.querySelectorAll('input[name="pc-into"]')];
   const boxes = [...div.querySelectorAll('input[data-cut]')];
-  const touched = new Set();
-  boxes.forEach(b => b.addEventListener('change', () => touched.add(b)));
-  // Adding to an area: cut it out of whatever else it lies over, unless the user said otherwise.
-  // The area it is added to is never also cut.
-  const sync = () => {
-    const v = radios.find(r => r.checked).value, target = v === 'new' ? null : po.merges[+v].sh;
-    boxes.forEach(b => {
-      const c = po.cuts[+b.dataset.cut], isTarget = c.sh === target;
-      div.querySelector(`[data-cut-row="${b.dataset.cut}"]`).style.display = isTarget ? 'none' : 'flex';
-      if (!touched.has(b) && !c.res.error) b.checked = !!target && !isTarget;
-    });
-  };
-  radios.forEach(r => r.addEventListener('change', sync));
-  sync();
-  const ok = () => {
-    const v = radios.find(r => r.checked).value, target = v === 'new' ? null : po.merges[+v];
+  const act = into => {
+    const target = into === 'new' ? null : po.merges[+into];
+    // The area it is added to is never also cut.
     const cuts = boxes.filter(b => b.checked && !b.disabled).map(b => po.cuts[+b.dataset.cut]).filter(c => !target || c.sh !== target.sh);
     closeModal();
     if (!target) { newArea(cuts, po.piece); return; }
@@ -4087,17 +4079,52 @@ function openPieceModal(po, newArea) {
     cuts.forEach(applyPieceEdit);
     finishPieceWalk();
   };
-  div.querySelector('#pc-ok').addEventListener('click', ok);
+  const keep = () => { closeModal(); focusWalkInput(); };
+  div.querySelectorAll('button[data-into]').forEach(b => b.addEventListener('click', () => act(b.dataset.into)));
+  div.querySelector('#pc-keep').addEventListener('click', keep);
+  if (nextOutline) div.querySelector('#pc-next').addEventListener('click', () => { closeModal(); nextOutline(); });
   div.querySelector('#pc-q').addEventListener('click', () => {
     const h = div.querySelector('#pc-help');
     h.style.display = h.style.display === 'none' ? '' : 'none';
   });
   div.addEventListener('keydown', e => {
-    if (e.key === 'Enter') { e.preventDefault(); ok(); }
-    else if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const b = e.target.closest && e.target.closest('button');
+      if (b && b.dataset.into != null) act(b.dataset.into);
+      else if (b) b.click();
+      else act('new');
+    } else if (e.key === 'Escape') { e.preventDefault(); keep(); }
+    else if ((e.key === 'n' || e.key === 'N') && nextOutline) { e.preventDefault(); closeModal(); nextOutline(); }
   });
-  (radios.find(r => r.checked) || radios[0]).focus();
+  div.querySelector('button[data-into="new"]').focus();
 }
+
+// Pop the choice up by itself when the pen reaches a spot where the walk can close
+// and the piece touches or overlaps an area, so the add/cut options aren't hidden
+// behind the sidebar offer. Keep walking (Esc) sticks for that pen position (and
+// outline); it pops again only once the pen reaches another closable spot.
+let piecePopKey = null;
+function maybePopPieceChoice() {
+  if (state.mode !== 'walk' || !state.segments.length || state.rewalk || state.segments.some(sg => sg.jump)) return;
+  if (document.getElementById('modal-host').children.length) return;
+  const enc = currentEnclose();
+  let key, points;
+  if (enc) {
+    key = 'e|' + state.enclose.key + '|' + enc.idx;
+    points = enc.cands[enc.idx].polygon;
+  } else {
+    const co = currentCloseOffer();
+    if (!co) return;
+    key = 'c|' + state.closeOffer.key;
+    const pts = co.polygon;
+    points = pts.map((p, i) => i === pts.length - 1 ? { ...pts[0] } : p);
+  }
+  if (key === piecePopKey) return;
+  piecePopKey = key;
+  if (pieceOptions(points)) closeShape();
+}
+
 function finishPieceWalk() {
   state.segments = [];
   state.startPoint = null;
@@ -4756,7 +4783,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.47.0', '2026-11-28', 'Closing a walk next to an area now asks what the new piece is: a new area as before, or added to the area it touches (a corner added to a mechanical room). It can also be cut out of the area it was walked inside, so the basement does not count it twice. Undo puts it all back.'],
+  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. Undo puts it all back.'],
   ['0.45.1', '2026-10-13', 'The phone now keeps your sketch as you draw, open walk included, and brings it back after a reload or an update. When a newer version arrives while an older copy is showing (a slow connection), both pages offer to reload, and your sketch is kept.'],
   ['0.45.0', '2026-10-07', 'Area and dimension labels can now be dragged in Walk mode too (between walks), not only in Edit mode — so a label that lands in the wrong spot after closing an area can be moved straight away. In Fence mode, Set floor moves every shape the fence captured whole to another floor. On the phone, a walk continued from its start now describes its diagonal walls correctly.'],
   ['0.44.2', '2026-10-04', 'On the phone, tap the green start of an open walk to carry on from there, the other way round, when you can\'t walk back to the start. Tap it again to switch back.'],
