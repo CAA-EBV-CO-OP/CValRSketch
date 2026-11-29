@@ -1129,18 +1129,12 @@ function render() {
   if (state.preview && state.mode === 'walk') {
     const pts = pathPointsHere(state.segments);
     const pen = pts[pts.length - 1];
-    const cand = state.preview.candidates[state.preview.candIdx];
+    const cand = previewCand();
     const a = W(pen), b = W(cand.point);
-    const isJump = !!state.preview.jump;
-    const stroke = isJump ? '#888' : '#ff8800';
-    const dash = isJump ? '2,4' : '6,4';
-    const fill = isJump ? '#888' : '#ff8800';
-    const textFill = isJump ? '#555' : '#cc5500';
-    const prefix = isJump ? '↷ ' : '';
-    addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke, 'stroke-width': 2, 'stroke-dasharray': dash });
-    addEl('circle', { cx: b.x, cy: b.y, r: 8, fill, stroke: '#fff', 'stroke-width': 2 });
+    addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#ff8800', 'stroke-width': 2, 'stroke-dasharray': '6,4', class: 'ui-overlay' });
+    addEl('circle', { cx: b.x, cy: b.y, r: 8, fill: '#ff8800', stroke: '#fff', 'stroke-width': 2, class: 'ui-overlay' });
     const mx = (a.x+b.x)/2, my = (a.y+b.y)/2;
-    addEl('text', { x: mx, y: my - 10, 'text-anchor':'middle', 'font-size':12, 'font-weight':'bold', fill: textFill }, `${prefix}${formatLength(cand.along)} ${state.preview.dir}`);
+    addEl('text', { x: mx, y: my - 10, 'text-anchor':'middle', 'font-size':12, 'font-weight':'bold', fill: '#cc5500', class: 'ui-overlay' }, `${DIR_ARROW[state.preview.dir]} ${formatLength(cand.along)} wall`);
   }
 
   // Split projection preview
@@ -1493,6 +1487,8 @@ function renderSidebar() {
   // e.g. the walk input keeps the caret through a preview/accept/undo cycle.
   const active = document.activeElement;
   const refocusId = (active && active.id && aside.contains(active)) ? active.id : null;
+  // ...and what is typed in the walk box (a length typed into a preview redraws it live).
+  const cmdOld = document.getElementById('cmd'), cmdVal = cmdOld ? cmdOld.value : '';
   let html = '';
   if (galleryActive()) {
     html += sidebarGallery();
@@ -1507,6 +1503,8 @@ function renderSidebar() {
   }
   html += sidebarShapes() + sidebarBasement() + sidebarTotals();
   aside.innerHTML = html;
+  const cmdNew = document.getElementById('cmd');
+  if (cmdNew && cmdVal) cmdNew.value = cmdVal;
   attachSidebarHandlers();
   if (refocusId) {
     const el = document.getElementById(refocusId);
@@ -2686,22 +2684,20 @@ function sidebarWalk() {
     </div>`;
     })()}
     ${state.preview ? (() => {
-      const isJ = !!state.preview.jump;
-      const bg = isJ ? '#f0f0f0' : '#fff4e6';
-      const border = isJ ? '#888' : '#ff8800';
-      const color = isJ ? '#555' : '#cc5500';
-      const title = isJ ? 'Jump preview' : 'Preview';
-      const cycleHint = isJ ? `Press the arrow again for the next snap point` : `Type <code>${state.preview.dir}</code>+Enter again for the next snap point`;
+      const bg = '#fff4e6', border = '#ff8800', color = '#cc5500';
+      const pc = previewCand(), typed = !!state.preview.custom;
+      const cycleHint = `Press the same arrow (or type <code>${state.preview.dir}</code>+Enter) again for the next lined-up corner; type a length to make it that long`;
       // With the enclosed-area offer also up, Enter belongs to it, so this box steps aside.
       const second = !!currentEnclose(), np = state.preview.candidates.length;
       return `
     <div class="section offer" style="background:${bg};border:2px solid ${border};">
-      ${offerHead('preview', `<span style="color:${color};">${title}: ${formatLength(state.preview.candidates[state.preview.candIdx].along)} ${state.preview.dir}</span>${np > 1 ? ` <small style="font-weight:normal;font-size:12px;">(${state.preview.candIdx + 1} of ${np})</small>` : ''}`)}
+      ${offerHead('preview', `<span style="color:${color};">${DIR_ARROW[state.preview.dir]} ${formatLength(pc.along)} wall</span>${np > 1 && !typed ? ` <small style="font-weight:normal;font-size:12px;">(${state.preview.candIdx + 1} of ${np})</small>` : ''}`)}
       <div class="row-buttons">
-        <button data-act="commitPreview" class="${second ? 'plain' : 'primary'}">&#10003; ${second ? 'Step here instead' : 'Accept <kbd>Enter</kbd>'}</button>
+        <button data-act="commitPreview" class="${second ? 'plain' : 'primary'}">&#10003; ${second ? 'Draw wall here instead' : 'Draw wall <kbd>Enter</kbd>'}</button>
+        <button data-act="jumpPreview" class="plain" title="Move the pen there without drawing a wall">Move pen only${second ? '' : ' <kbd>Shift+Enter</kbd>'}</button>
         <button data-act="cancelPreview" class="plain">Cancel${second ? '' : ' <kbd>Esc</kbd>'}</button>
       </div>
-      ${offerHelp('preview', `${cycleHint}.${second ? 'The enclosed area above takes Enter; click Step here instead, or press Esc to drop that offer and then Enter.' : 'Enter accepts and lines up the next snap the same way, so Enter again keeps stepping. Esc stops.'}`)}
+      ${offerHelp('preview', `${cycleHint}. ${second ? 'The enclosed area above takes Enter; click Draw wall here instead, or press Esc to drop that offer and then Enter.' : 'Enter draws the wall and lines up the next corner the same way, so Enter again keeps stepping. Shift+Enter moves the pen without a wall. Esc stops.'}`)}
     </div>`;
     })() : ''}
     ${state.segments.length || state.rewalk ? `<div class="section">
@@ -3138,20 +3134,31 @@ function attachSidebarHandlers() {
   const cmd = document.getElementById('cmd');
   const ARROW_DIR = { ArrowRight: 'r', ArrowLeft: 'l', ArrowUp: 'u', ArrowDown: 'd' };
   if (cmd) cmd.addEventListener('keydown', e => {
-    if (e.key === 'Enter') addCmd();
+    if (e.key === 'Enter' && e.shiftKey && state.preview) { e.preventDefault(); commitWalkPreview(false, /*asJump=*/true); }
+    else if (e.key === 'Enter') addCmd();
     else if (e.key === 'Escape') { if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview(); cmd.value = ''; }
     else if (e.key === 'Tab' && cmd.value === '' && currentCloseOffer()) { e.preventDefault(); closeOfferDismiss(); }
     else if ((e.key === 'n' || e.key === 'N') && cmd.value === '' && currentEnclose()) { e.preventDefault(); encloseNext(); }
     else if (e.key in ARROW_DIR && cmd.value === '') {
-      // Empty input + arrow key → preview/cycle next aligned vertex as a pen-jump (no wall)
+      // Empty input + arrow key → preview (or cycle) the wall to the next lined-up corner.
+      // Nothing is drawn until Enter; Shift+Enter moves the pen only.
       e.preventDefault();
-      handleAutoExtendKey(ARROW_DIR[e.key], /*asJump=*/true);
+      handleAutoExtendKey(ARROW_DIR[e.key]);
     }
     else if (e.key in ARROW_DIR && isLengthOnly(cmd.value)) {
       // A length typed + arrow key → add that wall in the arrow's direction
       e.preventDefault();
       compassDir(ARROW_DIR[e.key]);
     }
+  });
+  // A length typed while a direction is previewed resizes the preview as you type.
+  if (cmd) cmd.addEventListener('input', () => {
+    if (!state.preview) return;
+    const v = cmd.value.trim();
+    const L = isLengthOnly(v) ? parseLength(v) : NaN;
+    const had = !!state.preview.custom;
+    state.preview.custom = L > 0 ? typedPreviewCand(state.preview.dir, L) : null;
+    if (state.preview.custom || had) { state.preview.armed = false; render(); }
   });
   const off = document.getElementById('start-offset');
   if (off) off.addEventListener('keydown', e => { if (e.key === 'Enter') offsetStart(); });
@@ -3222,6 +3229,7 @@ function sidebarAction(e) {
     case 'applyGroupMove': applyGroupMove(); break;
     case 'clearFenceSelection': clearFenceSelection(); break;
     case 'commitPreview': commitWalkPreview(); break;
+    case 'jumpPreview': commitWalkPreview(false, true); break;
     case 'cancelPreview': cancelWalkPreview(); break;
     case 'selectLabel': state.selectedLabel = parseInt(id); render(); break;
     case 'editLabel': editLabel(parseInt(id)); break;
@@ -3740,19 +3748,19 @@ function roseClick(deg) {
   const input = document.getElementById('cmd');
   const v = input ? input.value.trim() : '';
   if (v && isLengthOnly(v)) { input.value = v + ' ' + headingToCmd(deg); addCmd(); }
-  else if (!v && deg % 90 === 0) { handleAutoExtendKey(headingToCmd(deg), /*asJump=*/true); focusWalkInput(); }
+  else if (!v && deg % 90 === 0) { handleAutoExtendKey(headingToCmd(deg)); focusWalkInput(); }
   else roseRerender();
 }
 // A "length only" entry: digits, feet/inch marks, dot, dash, slash — no direction yet.
 function isLengthOnly(v) { return /^[\d'"\s.\-\/]+$/.test(v.trim()) && /\d/.test(v); }
-// Arrow keys: the four cardinals, with a length typed -> add the wall; empty -> pen-jump.
+// Arrow keys: the four cardinals, with a length typed -> add the wall; empty -> preview the wall to the next lined-up corner.
 function compassDir(dir) {
   if (state.mode !== 'walk') return;
   const input = document.getElementById('cmd');
   if (!input) return;
   const v = input.value.trim();
   roseHeading = { u: 0, r: 90, d: 180, l: 270 }[dir];
-  if (v === '') { handleAutoExtendKey(dir, /*asJump=*/true); input.focus(); return; }
+  if (v === '') { handleAutoExtendKey(dir); input.focus(); return; }
   if (!isLengthOnly(v)) { input.focus(); return; }
   input.value = v + ' ' + dir;
   addCmd();
@@ -3762,6 +3770,11 @@ function compassDir(dir) {
 function addCmd() {
   const input = document.getElementById('cmd');
   if (!input) return;
+  // Direction first, then a length: the length goes the previewed way.
+  if (state.preview && isLengthOnly(input.value)) {
+    const L = parseLength(input.value.trim());
+    if (L > 0) { state.preview.custom = typedPreviewCand(state.preview.dir, L); input.value = ''; commitWalkPreview(); return; }
+  }
   if (roseHeading !== null && isLengthOnly(input.value)) input.value = input.value.trim() + ' ' + headingToCmd(roseHeading);
   const raw = input.value.trim();
 
@@ -3785,13 +3798,9 @@ function addCmd() {
       return;
     }
 
-    // Any other input — resolve a pending preview first. A preview the user is
-    // actively cycling gets committed (don't lose it); an auto-armed step
-    // suggestion gets discarded so explicit input doesn't inject a phantom wall.
-    if (state.preview) {
-      if (state.preview.armed) state.preview = null;
-      else commitWalkPreview(/*silent=*/true);
-    }
+    // Any other typed wall replaces a preview: a preview is only drawn by Enter on
+    // an empty box (or a length typed into it), never as a side effect.
+    state.preview = null;
 
     let priorHeading = state.segments.length > 0
       ? headingDeg(state.segments[state.segments.length - 1])
@@ -3819,19 +3828,33 @@ function addCmd() {
   } catch (err) { alert(err.message); }
 }
 
-function handleAutoExtendKey(dir, asJump = false) {
-  // Cycle if we already have a preview in same direction AND same mode (jump vs extend)
-  if (state.preview && state.preview.dir === dir && !!state.preview.jump === asJump) {
+// A direction alone previews the wall to the next lined-up corner; the same
+// direction again cycles further corners. Nothing is drawn until Enter.
+function handleAutoExtendKey(dir) {
+  if (state.preview && state.preview.dir === dir) {
     state.preview.candIdx = (state.preview.candIdx + 1) % state.preview.candidates.length;
+    state.preview.custom = null;
     state.preview.armed = false;   // user is now actively choosing this preview
     render();
     return;
   }
-  // New preview (possibly switching direction or mode)
   const cands = findAlignedCandidatesHere(state.segments, dir);
-  if (!cands.length) { alert(`No vertex aligned to "${dir}" of the current pen position.`); return; }
-  state.preview = { dir, candIdx: 0, candidates: cands, jump: asJump };
+  if (!cands.length) { alert(`No corner lined up ${DIR_WORD[dir]} of the pen.`); return; }
+  state.preview = { dir, candIdx: 0, candidates: cands };
   render();
+}
+const DIR_ARROW = { r: '\u2192', l: '\u2190', u: '\u2191', d: '\u2193' };
+const DIR_WORD = { r: 'to the right', l: 'to the left', u: 'above', d: 'below' };
+const DIR_UNIT = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] };
+// The previewed step: a length typed into the preview, else the lined-up corner.
+function previewCand() {
+  return state.preview.custom || state.preview.candidates[state.preview.candIdx];
+}
+function typedPreviewCand(dir, L) {
+  const pts = pathPointsHere(state.segments), pen = pts[pts.length - 1];
+  const [ux, uy] = DIR_UNIT[dir];
+  return { along: L, point: { x: pen.x + ux * L, y: pen.y + uy * L },
+    segment: { length: L, dir, angle: 0, dx: ux * L, dy: uy * L, raw: `${formatLength(L)} ${dir}` } };
 }
 
 // Click-to-snap: draw one straight segment from the pen to a clicked point
@@ -3851,30 +3874,37 @@ function snapWalkToPoint(target) {
   render();
 }
 
-function commitWalkPreview(silent) {
+// Enter draws the previewed wall; Shift+Enter (or "Move pen only") moves the pen
+// there without a wall.
+function commitWalkPreview(silent, asJump = false) {
   if (!state.preview) return;
-  const { dir, jump } = state.preview;
-  const cand = state.preview.candidates[state.preview.candIdx];
+  const { dir } = state.preview;
+  const cand = previewCand();
   pushUndo();
-  if (jump) {
-    state.segments.push({
-      ...cand.segment,
-      jump: true,
-      raw: `↷ ${formatLength(cand.along)} ${dir} (jump)`
-    });
+  if (asJump) {
+    state.segments.push({ ...cand.segment, jump: true, raw: `${DIR_ARROW[dir]} ${formatLength(cand.along)} move pen (no wall)` });
   } else {
     state.segments.push(cand.segment);
   }
   state.preview = null;
   // Step-mode chaining: an explicit (non-silent) commit immediately re-arms the
-  // next aligned snap in the SAME direction/mode from the new pen, so you can walk
+  // next aligned snap in the SAME direction from the new pen, so you can walk
   // successive alignments with r⏎ … ⏎ ⏎ (then u⏎ ⏎) without retyping the direction.
-  // A silent pre-commit (made before processing other input) does not re-arm.
   if (!silent) {
     const next = findAlignedCandidatesHere(state.segments, dir);
-    if (next.length) state.preview = { dir, candIdx: 0, candidates: next, jump, armed: true };
+    if (next.length) state.preview = { dir, candIdx: 0, candidates: next, armed: true };
     render();
   }
+}
+// Turn the walk's pen moves into walls (the pop-up offers this when one is in the way).
+function jumpsToWalls() {
+  pushUndo();
+  state.segments.forEach(s => {
+    if (!s.jump) return;
+    delete s.jump;
+    s.raw = `${formatLength(s.length)} ${s.dir}`;
+  });
+  render();
 }
 
 function cancelWalkPreview() {
@@ -4152,27 +4182,71 @@ function openPieceModal(po, newArea, nextOutline) {
 
 // Pop the choice up by itself when the pen reaches a spot where the walk can close
 // and the piece touches or overlaps an area, so the add/cut options aren't hidden
-// behind the sidebar offer. Keep walking (Esc) sticks for that pen position (and
-// outline); it pops again only once the pen reaches another closable spot.
-let piecePopKey = null;
+// behind the sidebar offer. Each walk (start point + steps + outline) is offered
+// once: Keep walking (Esc) or a choice sticks, also through Undo; it pops again
+// only when the walk reaches another closable spot.
+const piecePopSeen = new Set();
+function walkPopKey(kind, extra = '') {
+  const sp = state.startPoint ? encPointKey(state.startPoint) : '';
+  return kind + '|' + sp + '|' + state.segments.map(sg => sg.dx.toFixed(3) + ',' + sg.dy.toFixed(3) + (sg.jump ? 'j' : '')).join(';') + '|' + extra;
+}
 function maybePopPieceChoice() {
-  if (state.mode !== 'walk' || !state.segments.length || state.rewalk || state.segments.some(sg => sg.jump)) return;
+  if (state.mode !== 'walk' || !state.segments.length || state.rewalk) return;
   if (document.getElementById('modal-host').children.length) return;
+  if (state.segments.some(sg => sg.jump)) { maybeAskJumpsToWalls(); return; }
   const enc = currentEnclose();
   let key, points;
   if (enc) {
-    key = 'e|' + state.enclose.key + '|' + enc.idx;
+    key = walkPopKey('e', enc.idx);
     points = enc.cands[enc.idx].polygon;
   } else {
     const co = currentCloseOffer();
     if (!co) return;
-    key = 'c|' + state.closeOffer.key;
+    key = walkPopKey('c');
     const pts = co.polygon;
     points = pts.map((p, i) => i === pts.length - 1 ? { ...pts[0] } : p);
   }
-  if (key === piecePopKey) return;
-  piecePopKey = key;
+  if (piecePopSeen.has(key)) return;
+  piecePopSeen.add(key);
   if (pieceOptions(points)) closeShape();
+}
+
+// A walk with a pen move (no wall) in it can't close along walls. When it would
+// close if those moves were walls, say so rather than quietly offering nothing.
+function maybeAskJumpsToWalls() {
+  const steps = state.segments.map((sg, i) => sg.jump ? i + 1 : 0).filter(Boolean);
+  const pts = pathPointsHere(state.segments), pen = pts[pts.length - 1];
+  const key = walkPopKey('j');
+  if (piecePopSeen.has(key)) return;
+  const saved = state.segments;
+  let closable;
+  try {
+    state.segments = saved.map(sg => { const c = { ...sg }; delete c.jump; return c; });
+    closable = encCandidates().length > 0
+      || (saved.length >= 3 && Math.hypot(pen.x - pts[0].x, pen.y - pts[0].y) <= state.settings.autoCloseFeet);
+  } finally { state.segments = saved; }
+  if (!closable) return;
+  piecePopSeen.add(key);
+  const m = createModal();
+  const div = document.createElement('div');
+  div.className = 'modal';
+  div.id = 'jump-modal';
+  div.style.maxWidth = '440px';
+  const big = 'display:block;width:100%;box-sizing:border-box;font-size:15px;padding:12px 14px;margin:0 0 8px;border-radius:6px;cursor:pointer;text-align:left;font-weight:bold;';
+  const what = steps.length === 1 ? `Step ${steps[0]} is a pen move` : `Steps ${steps.slice(0, -1).join(', ')} and ${steps[steps.length - 1]} are pen moves`;
+  div.innerHTML = `
+    <div class="offer-head"><span style="font-size:16px;">${what}, not ${steps.length === 1 ? 'a wall' : 'walls'}</span></div>
+    <button type="button" id="jm-wall" style="${big}background:#2e8b57;color:#fff;border:none;">Make ${steps.length === 1 ? 'it a wall' : 'them walls'} <kbd style="font:inherit;font-size:11px;opacity:.75;">Enter</kbd></button>
+    <div class="modal-buttons"><button type="button" id="jm-keep">Keep walking <kbd style="font:inherit;font-size:11px;opacity:.75;">Esc</kbd></button></div>`;
+  m.appendChild(div);
+  const keep = () => { closeModal(); focusWalkInput(); };
+  div.querySelector('#jm-wall').addEventListener('click', () => { closeModal(); jumpsToWalls(); });
+  div.querySelector('#jm-keep').addEventListener('click', keep);
+  div.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); keep(); }
+    else if (e.key === 'Enter' && e.target.id !== 'jm-keep') { e.preventDefault(); closeModal(); jumpsToWalls(); }
+  });
+  div.querySelector('#jm-wall').focus();
 }
 
 function finishPieceWalk() {
@@ -4833,7 +4907,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Undo puts it all back.'],
+  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Undo puts it all back.'],
   ['0.45.1', '2026-10-13', 'The phone now keeps your sketch as you draw, open walk included, and brings it back after a reload or an update. When a newer version arrives while an older copy is showing (a slow connection), both pages offer to reload, and your sketch is kept.'],
   ['0.45.0', '2026-10-07', 'Area and dimension labels can now be dragged in Walk mode too (between walks), not only in Edit mode — so a label that lands in the wrong spot after closing an area can be moved straight away. In Fence mode, Set floor moves every shape the fence captured whole to another floor. On the phone, a walk continued from its start now describes its diagonal walls correctly.'],
   ['0.44.2', '2026-10-04', 'On the phone, tap the green start of an open walk to carry on from there, the other way round, when you can\'t walk back to the start. Tap it again to switch back.'],
@@ -5096,8 +5170,8 @@ function openHelp() {
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
     <p><b>Compass:</b> type a length, then click a direction on the compass (or pick it in the list) — the wall goes that way. Directions are absolute: up is the top of the drawing. Pick the direction first and Enter adds the wall the same way; <code>&#8592; &#8593; &#8594; &#8595;</code> still work for the four cardinals. The bracketed command in the list is what you would type or say. <i>Steps</i> switches between 8 and 16 directions.</p>
     <p><b>Start point:</b> click a green vertex to start there, or a blank spot; Shift+Arrow then steps the start onto aligned vertices. <i>Offset</i> nudges the start along a wall (or any direction) by a typed distance.</p>
-    <p><b>Snap-to-vertex:</b> type just <code>r</code> (no length) + Enter to <i>preview</i> the next aligned vertex; <code>r</code>+Enter again cycles. Enter on an empty box accepts — and lines up the next snap in that direction, so <code>r⏎ ⏎ ⏎</code> walks three alignments right, then <code>u⏎ ⏎</code> two up. Esc stops stepping.</p>
-    <p><b>Pen-jump:</b> with the box empty, <code>&#8592; &#8593; &#8594; &#8595;</code> <i>jumps</i> the pen to the next aligned vertex without drawing a wall; the same arrow again skips further. Enter accepts (and arms the next jump), Esc cancels.</p>
+    <p><b>Direction first:</b> with the box empty, an arrow key (<code>&#8592; &#8593; &#8594; &#8595;</code>), a compass direction, or just <code>r</code> + Enter <i>previews</i> the wall to the next lined-up corner; the same direction again goes to the next corner. Type a length and the preview becomes that long. <b>Enter draws the wall</b> — and lines up the next corner the same way, so <code>&#8594; ⏎ ⏎ ⏎</code> walks three corners right. Esc stops.</p>
+    <p><b>Move the pen without a wall:</b> with a preview showing, <b>Shift+Enter</b> (or <i>Move pen only</i>) moves the pen there without drawing. The step list shows it as a pen move; if it later stops a walk closing, you are asked whether to make it a wall.</p>
     <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Land on an existing wall and the area you have fenced off is offered instead. <i>Dictate</i> takes the same commands by voice.</p>
     </section>
     <section data-topic="edit">
@@ -5153,7 +5227,7 @@ function openHelp() {
     <section data-topic="keys">
     <h4>Keyboard</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="undo">↶ Undo</a><a href="#" class="help-do" data-do="measure">📏 Measure</a></div>
-    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: arrows jump the pen; Shift+arrows step the start point.</p>
+    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: arrows preview a wall to the next lined-up corner, Enter draws it, Shift+Enter moves the pen only; Shift+arrows step the start point.</p>
     </section>
     </div>`;
   document.body.appendChild(el);
