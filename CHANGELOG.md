@@ -31,6 +31,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Fence: choose what moves.** When a fence catches more than one thing, the Fence panel lists it as tick boxes, one per group: "Unfinished walk — 4 points", "Basement — 1 corner", "Mechanical — whole", "Measurements — 1". Move, line-up (`r`), Delete fenced and Set floor act only on the ticked groups, and unticked groups' rings go faint. When the fence holds an unfinished walk whole, areas it only partly caught (a corner the walk ends on, say) start **unticked**, so moving the walk no longer drags that area's corner; areas caught whole and everything else start ticked. The longer Fence explanation sits behind a "?". Still one Undo step per move or delete.
 
 ### Fixed
+- **Arrow keys work in every mode that has a use for them.** With a fence selection and nothing focused, an arrow did nothing; it now starts a line-up in that direction in the fence Move box, as typing `r` / `l` / `u` / `d` does (the same arrow again steps, Enter moves). Mid-walk with nothing focused (after clicking the drawing), arrows now preview walls as they do from the walk box.
 - **Esc clears the walk box.** With a wall preview or a closing offer showing, Esc dropped the preview or offer but left a typed distance in the box. It now clears the box too.
 
 ---

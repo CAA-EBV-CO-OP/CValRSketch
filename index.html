@@ -7847,6 +7847,12 @@ window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (!mod && !e.altKey && (e.key === 'm' || e.key === 'M') && !galleryActive()) { e.preventDefault(); toggleMeasure(); return; }
   if (e.key === 'F1' || (!mod && !e.altKey && e.key === '?')) { e.preventDefault(); openHelp(); return; }
+  // Walk mode: an arrow with nothing focused acts as it does in the walk box (preview a
+  // wall, or move the corner cursor before a start); Shift+Arrow keeps stepping the start.
+  if (!mod && !e.altKey && !e.shiftKey && state.mode === 'walk' && LINEUP_KEYS[e.key] && !galleryActive() && !pointerOnDrawingTarget) {
+    const cmd = document.getElementById('cmd');
+    if (cmd) { e.preventDefault(); cmd.focus(); handleAutoExtendKey(LINEUP_KEYS[e.key]); return; }
+  }
   // Walk mode: a printable key with nothing focused starts typing in the segment box.
   if (!mod && !e.altKey && state.mode === 'walk' && e.key.length === 1 && !galleryActive()) {
     const cmd = document.getElementById('cmd');
@@ -7854,9 +7860,11 @@ window.addEventListener('keydown', (e) => {
   }
   // Fence mode with a selection: typing an offset (e.g. 3'6 r) goes straight into the
   // move box, and Enter there moves the fence. Delete/Backspace/Esc keep their fence meaning.
-  if (!mod && !e.altKey && state.mode === 'fence' && state.fenceSelection && e.key.length === 1 && e.key !== ' ' && !galleryActive()) {
-    const gm = document.getElementById('group-move');
-    if (gm) { gm.focus(); return; }
+  // An arrow key does the same as typing its direction: a line-up preview that way.
+  if (!mod && !e.altKey && state.mode === 'fence' && state.fenceSelection && !galleryActive()) {
+    const gm = document.getElementById('group-move'), arrow = LINEUP_KEYS[e.key];
+    if (gm && arrow) { e.preventDefault(); gm.focus(); gm.value = arrow; gm.dispatchEvent(new Event('input')); return; }
+    if (gm && e.key.length === 1 && e.key !== ' ') { gm.focus(); return; }
   }
   // Keyboard corner cursor (see moveCornerCursor): arrows, or l/r/u/d in Edit with
   // nothing selected, step it; Enter starts a walk there; Esc clears it.
