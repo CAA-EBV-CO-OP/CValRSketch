@@ -7910,6 +7910,14 @@ window.addEventListener('keydown', (e) => {
   const t = e.target;
   if (e.key === 'Escape' && document.getElementById('floor-menu')) { closeFloorMenu(); return; }   // the open menu wins even if a field kept focus
   if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '\\' || e.code === 'Backslash')) { e.preventDefault(); runUiAction('toggleSidebar'); return; }
+  // In an empty command box (walk, Move, area Move/Copy, fence), Ctrl+Z / Ctrl+Y act on the
+  // sketch, as the fence box already did: the box has the keyboard most of the time now.
+  // With text in the box, the browser's own text undo is left alone.
+  if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.altKey && t && t.matches && t.matches('#cmd, #move-cmd, #move-offset, #copy-offset, #group-move') && t.value === '') {
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoHistory(); return; }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redoHistory(); return; }
+  }
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (document.getElementById('modal-host')?.childElementCount) return;   // a dialog owns the keyboard; never pull typing into the walk box
   if (state.shapeDrag) { if (e.key === 'Escape') endShapeDrag(true); return; }   // a shape on the move owns the keyboard until it drops
