@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.49.0] — 2026-11-29
+
+### Added
+- **Hide the side panel.** The **⟩** tab at the top-right of the drawing, or **Ctrl+\**, folds the whole side panel away and the drawing takes its width; **⟨ Panel** (or Ctrl+\ again) brings it back. The choice is remembered in this browser.
+- **Typing still works with the panel hidden.** A slim bar floats at the bottom of the drawing with the active mode's command box: the walk box in Walk, the Move box for a selected corner, wall or area in Edit, the fence Move box in Fence. Typing goes there as before, with the same line-up and length previews, Walk-preview card, Enter / Shift+Enter, closing offers and the overlap **Add to** buttons. The new-piece choice still pops up as before.
+- **Fold the general sections.** In the panel, **Areas**, **Measurements**, **Basement** and **Totals** fold and unfold with a click on their heading (▾ / ▸), remembered in this browser; an overlap warning stays visible in a folded Areas section. Mode-specific sections already show only in their own mode.
+- Groundwork for a configurable icon bar (not built yet): the common commands are listed once (`UI_ACTIONS`: id, label, icon, shortcut, action), for the panel, the keyboard and a future icon bar to share.
+
+---
+
 ## [0.48.0] — 2026-11-29
 
 ### Added

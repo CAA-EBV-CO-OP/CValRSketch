@@ -35,8 +35,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.48.0"></script>
-<script src="dictation.js?v=0.48.0"></script>
+<script src="core.js?v=0.49.0"></script>
+<script src="dictation.js?v=0.49.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -103,6 +103,29 @@
   #floor-bar { flex-wrap: wrap; row-gap: 6px; }
   #floor-bar #floor-help { flex: 1 1 320px; min-width: 0; line-height: 1.35; }
   main { display: flex; flex: 1 1 auto; min-height: 0; }
+  /* Collapsible side panel. Collapsed: the panel is hidden, the drawing takes its width,
+     and the active mode's command box (plus any offer) floats at the bottom of the drawing. */
+  body.sidebar-collapsed aside#sidebar { display: none; }
+  #sidebar-tab { position: absolute; top: 8px; right: 0; z-index: 6; border: 1px solid #c9d3dd; border-right: none; border-radius: 6px 0 0 6px;
+    background: #fff; color: #2b3a4a; font-size: 13px; padding: 6px 8px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+  #sidebar-tab:hover { background: #eef3f8; }
+  #quickbar { display: none; }
+  body.sidebar-collapsed #quickbar { display: block; position: absolute; left: 50%; transform: translateX(-50%); bottom: 46px; z-index: 6;
+    width: min(560px, calc(100% - 24px)); max-height: 55%; overflow-y: auto; }
+  body.sidebar-collapsed #quickbar.empty { display: none; }
+  #quickbar .section { display: none; margin-bottom: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  #quickbar :is(.section.offer, .section:has(#cmd), .section:has(#move-cmd), .section:has(#move-offset), .section:has(#group-move), .section.qb-overlaps) { display: block; }
+  #quickbar .section:has(#cmd) > :not(.input-row:has(#cmd)) { display: none; }
+  #quickbar .section:has(#move-cmd) > :not(.field:has(#move-cmd), .lineup-note, label:has(input[type=checkbox])) { display: none; }
+  #quickbar .section:has(#move-offset) > :not(.input-row:has(#move-offset), .lineup-note) { display: none; }
+  #quickbar .section:has(#group-move) > :not(.input-row:has(#group-move), .lineup-note) { display: none; }
+  /* Foldable general sections in the side panel (Areas, Measurements, Basement, Totals). */
+  .section[data-fold] > h2:first-child { cursor: pointer; user-select: none; }
+  .section[data-fold] > h2:first-child::before { content: '\25BE'; display: inline-block; width: 14px; font-size: 13px; color: #4a5a6a; }
+  .section[data-fold].folded > h2:first-child::before { content: '\25B8'; }
+  html[data-theme="dark"] .section[data-fold] > h2:first-child::before { color: #c3ccd5; }
+  .section[data-fold].folded > h2:first-child { margin-bottom: 0; }
+  .section[data-fold].folded > :not(h2:first-child):not(.overlap-note) { display: none; }
   #canvas-wrap { flex: 1; background: #fff; position: relative; overflow: hidden; }
   #canvas { display: block; width: 100%; height: 100%; cursor: default; }
   #canvas.split-mode { cursor: crosshair; }
@@ -375,17 +398,17 @@
   html[data-theme="dark"] #zoom-bar .zb-pct { color: #dbe3ea; }
 
   /* Inline colours written by the sidebar and dialogs (light greys, pale tints). */
-  html[data-theme="dark"] :is(aside, .modal, .floor-menu, .help-panel, #floor-bar) :is([style*="color:#555"], [style*="color: #555"], [style*="color:#666"], [style*="color: #666"], [style*="color:#444"], [style*="color: #444"], [style*="color:#333"], [style*="color:#777"], [style*="color: #777"], [style*="color:#888"], [style*="color: #888"], [style*="color:#999"], [style*="color: #999"], [style*="color:#2b3a4a"]) { color: var(--muted) !important; }
-  html[data-theme="dark"] :is(aside, .modal) :is([style*="background:#fff;"], [style*="background: #fff;"], [style*="background:#f6f7f9"], [style*="background:#f4f7fa"], [style*="background:#e9edf1"], [style*="background:#eaf2fb"]) { background: var(--panel-2) !important; }
-  html[data-theme="dark"] :is(aside, .modal) [style*="background:#fff4e6"] { background: #33230f !important; }
-  html[data-theme="dark"] :is(aside, .modal) :is([style*="background:#fdecea"], [style*="background:#fff;color:#b71c1c"]) { background: var(--warn-bg) !important; }
-  html[data-theme="dark"] :is(aside, .modal) [style*="color:#b71c1c"] { color: var(--warn-text) !important; }
-  html[data-theme="dark"] :is(aside, .modal) [style*="background:#fdf0f7"] { background: #351428 !important; }
-  html[data-theme="dark"] :is(aside, .modal) [style*="background:#ecfdf3"] { background: #13291d !important; }
-  html[data-theme="dark"] :is(aside, .modal) [style*="background:#fff3d6"] { background: #33290f !important; }
-  html[data-theme="dark"] :is(aside, .modal) :is([style*="color:#cc5500"], [style*="color:#c05621"]) { color: #ffa04d !important; }
-  html[data-theme="dark"] :is(aside, .modal) [style*="color:#2b6cb0"] { color: var(--accent-text) !important; }
-  html[data-theme="dark"] :is(aside, .modal) [style*="color:#1f7a45"] { color: #6fd39b !important; }
+  html[data-theme="dark"] :is(aside, .modal, .floor-menu, .help-panel, #floor-bar, #quickbar) :is([style*="color:#555"], [style*="color: #555"], [style*="color:#666"], [style*="color: #666"], [style*="color:#444"], [style*="color: #444"], [style*="color:#333"], [style*="color:#777"], [style*="color: #777"], [style*="color:#888"], [style*="color: #888"], [style*="color:#999"], [style*="color: #999"], [style*="color:#2b3a4a"]) { color: var(--muted) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) :is([style*="background:#fff;"], [style*="background: #fff;"], [style*="background:#f6f7f9"], [style*="background:#f4f7fa"], [style*="background:#e9edf1"], [style*="background:#eaf2fb"]) { background: var(--panel-2) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="background:#fff4e6"] { background: #33230f !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) :is([style*="background:#fdecea"], [style*="background:#fff;color:#b71c1c"]) { background: var(--warn-bg) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="color:#b71c1c"] { color: var(--warn-text) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="background:#fdf0f7"] { background: #351428 !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="background:#ecfdf3"] { background: #13291d !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="background:#fff3d6"] { background: #33290f !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) :is([style*="color:#cc5500"], [style*="color:#c05621"]) { color: #ffa04d !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="color:#2b6cb0"] { color: var(--accent-text) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="color:#1f7a45"] { color: #6fd39b !important; }
 
   /* The live drawing only (an export preview's copy is not inside #canvas-wrap). */
   html[data-theme="dark"] #canvas-wrap { background: #14181d; }
@@ -430,12 +453,14 @@
   html[data-theme="dark"] #canvas-wrap #canvas .gallery-frame { fill: #1b2026; stroke: #46515c; }
   html[data-theme="dark"] #canvas-wrap #canvas .gallery-caption { fill: #dbe3ea; }
   html[data-theme="dark"] #theme-toggle { background: #34465a; }
+  html[data-theme="dark"] #sidebar-tab { background: var(--panel); color: var(--text); border-color: var(--line); }
+  html[data-theme="dark"] #sidebar-tab:hover { background: var(--panel-2); }
 </style>
 </head>
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.48.0</span>
+  <span class="version-chip" id="app-version">v0.49.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -501,6 +526,8 @@
 <main>
   <div id="canvas-wrap">
     <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+    <button type="button" id="sidebar-tab" onclick="runUiAction('toggleSidebar')" title="Hide the side panel (Ctrl+\)">&#10217;</button>
+    <div id="quickbar"></div>
     <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: drag with the middle button, or turn on ✋ and drag.">
       <button type="button" onclick="zoomAt(1/ZOOM_STEP)" title="Zoom out">−</button>
       <span class="zb-pct">Fit</span>
@@ -1684,13 +1711,69 @@ function renderInProgress(W) {
 // =============================================================================
 // SIDEBAR
 // =============================================================================
+// ----- Side panel: collapse, foldable sections, and the UI action list -----
+// Per browser, like the theme: whether the panel is collapsed, and which general
+// sections are folded.
+function sidebarCollapsed() { try { return localStorage.getItem('cvalrSidebar') === 'collapsed'; } catch (e) { return false; } }
+function setSidebarCollapsed(on) {
+  try { if (on) localStorage.setItem('cvalrSidebar', 'collapsed'); else localStorage.removeItem('cvalrSidebar'); } catch (e) {}
+  document.body.classList.toggle('sidebar-collapsed', on);
+  render();   // the drawing refits to the new width (the ResizeObserver also catches it)
+  if (state.mode === 'walk') focusWalkInput();
+}
+function toggleSidebar() { setSidebarCollapsed(!sidebarCollapsed()); }
+function updateSidebarTab() {
+  const on = sidebarCollapsed(), t = document.getElementById('sidebar-tab');
+  document.body.classList.toggle('sidebar-collapsed', on);
+  if (t) { t.innerHTML = on ? '&#10216; Panel' : '&#10217;'; t.title = on ? 'Show the side panel (Ctrl+\\)' : 'Hide the side panel (Ctrl+\\)'; }
+}
+// General sections fold by a click on their heading; keyed by the heading's first word.
+const FOLDABLE = { areas: 'areas', measurements: 'measurements', basement: 'basement', totals: 'totals' };
+function foldedSections() { try { return new Set(JSON.parse(localStorage.getItem('cvalrFolds') || '[]')); } catch (e) { return new Set(); } }
+function applySectionFolds(root) {
+  const folded = foldedSections();
+  root.querySelectorAll('.section > h2:first-child').forEach(h => {
+    const key = FOLDABLE[(h.textContent.trim().split(/\s+/)[0] || '').toLowerCase()];
+    if (!key) return;
+    const sec = h.parentElement;
+    sec.dataset.fold = key;
+    sec.classList.toggle('folded', folded.has(key));
+    h.title = 'Click to fold or unfold';
+    h.addEventListener('click', () => {
+      const f = foldedSections();
+      if (!f.delete(key)) f.add(key);
+      try { localStorage.setItem('cvalrFolds', JSON.stringify([...f])); } catch (e) {}
+      sec.classList.toggle('folded', f.has(key));
+    });
+  });
+}
+// Commands the panel, the keyboard and (later) a configurable icon bar can share:
+// id, label, shortcut and what it does. Only the panel toggle is bound from here
+// for now; a future icon bar would list and run these by id.
+const UI_ACTIONS = [
+  { id: 'toggleSidebar', label: 'Show / hide the side panel', icon: '\u27E9', keys: 'Ctrl+\\', run: () => toggleSidebar() },
+  { id: 'toggleTheme',   label: 'Light / dark',              icon: '\u263E', run: () => toggleTheme() },
+  { id: 'measure',       label: 'Measure',                   icon: '\uD83D\uDCCF', keys: 'M', run: () => toggleMeasure() },
+  { id: 'undo',          label: 'Undo',                      icon: '\u21B6', keys: 'Ctrl+Z', run: () => undoHistory() },
+  { id: 'redo',          label: 'Redo',                      icon: '\u21B7', keys: 'Ctrl+Y', run: () => redoHistory() },
+  { id: 'save',          label: 'Save',                      icon: '\uD83D\uDCBE', keys: 'Ctrl+S', run: () => saveJSON() },
+  { id: 'export',        label: 'Export / Preview',          icon: '\uD83D\uDDA8', run: () => openExportPreview() },
+  { id: 'settings',      label: 'Settings',                  icon: '\u2699', run: () => openSettings() },
+  { id: 'help',          label: 'Help',                      icon: '?', keys: 'F1', run: () => openHelp() },
+];
+function runUiAction(id) { const a = UI_ACTIONS.find(x => x.id === id); if (a) a.run(); }
+
 function renderSidebar() {
-  const aside = document.getElementById('sidebar');
+  const collapsed = sidebarCollapsed();
+  const aside = document.getElementById('sidebar'), qb = document.getElementById('quickbar');
+  // Collapsed, the same panel HTML (same ids) goes into the floating bar instead, so
+  // typing, previews and offers work unchanged; CSS shows just the command box and offers.
+  const host = collapsed ? qb : aside;
   // The sidebar is rebuilt from scratch on every render, which replaces the
   // element that had keyboard focus. Remember it by id and hand focus back, so
   // e.g. the walk input keeps the caret through a preview/accept/undo cycle.
   const active = document.activeElement;
-  const refocusId = (active && active.id && aside.contains(active)) ? active.id : null;
+  const refocusId = (active && active.id && (aside.contains(active) || qb.contains(active))) ? active.id : null;
   // ...and what is typed in the walk box (a length typed into a preview redraws it live).
   const cmdOld = document.getElementById('cmd'), cmdVal = cmdOld ? cmdOld.value : '';
   let html = '';
@@ -1705,8 +1788,19 @@ function renderSidebar() {
     if (state.mode === 'text') html += sidebarText();
     html += sidebarOffsets();
   }
-  html += sidebarShapes() + sidebarBasement() + sidebarTotals();
-  aside.innerHTML = html;
+  if (collapsed) {
+    const notes = galleryActive() ? '' : overlapNotes();
+    if (notes) html += `<div class="section qb-overlaps">${notes}</div>`;
+    aside.innerHTML = '';
+    qb.innerHTML = html;
+    qb.classList.toggle('empty', !qb.querySelector('.section.offer, #cmd, #move-cmd, #move-offset, #group-move, .section.qb-overlaps'));
+  } else {
+    html += sidebarShapes() + sidebarBasement() + sidebarTotals();
+    qb.innerHTML = '';
+    aside.innerHTML = html;
+    applySectionFolds(aside);
+  }
+  updateSidebarTab();
   const cmdNew = document.getElementById('cmd');
   if (cmdNew && cmdVal) cmdNew.value = cmdVal;
   attachSidebarHandlers();
@@ -3240,7 +3334,7 @@ function overlapNotes() {
         ? `<button disabled title="Can't: ${escapeHtml(res.error)}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;opacity:.55;">Add to &ldquo;${name}&rdquo;<br><small>can't: ${escapeHtml(res.error)}</small></button>`
         : `<button data-act="overlapGive" data-id="${i}:${side}" title="${name} keeps the overlap; it is cut out of ${escapeHtml(lose.label || 'the other area')}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;background:#fff;color:#b71c1c;border:1px solid #e57373;border-radius:4px;cursor:pointer;">Add to &ldquo;${name}&rdquo;</button>`;
     };
-    return `<div style="margin:0 0 8px;padding:6px 8px;background:#fdecea;border:1px solid #e57373;border-radius:4px;">
+    return `<div class="overlap-note" style="margin:0 0 8px;padding:6px 8px;background:#fdecea;border:1px solid #e57373;border-radius:4px;">
       <button data-act="overlapZoom" data-id="${i}" title="Zoom to the overlap" style="display:block;width:100%;text-align:left;padding:0;margin:0 0 6px;font-size:13px;background:none;border:none;color:#b71c1c;cursor:pointer;">&#9888; ${escapeHtml(o.a.label || 'Area')} and ${escapeHtml(o.b.label || 'Area')} overlap: ${Math.max(1, Math.round(o.area))} sf</button>
       <div style="display:flex;gap:6px;">${give(o.a, o.b, 'toA')}${give(o.b, o.a, 'toB')}</div>
     </div>`;
@@ -3491,7 +3585,7 @@ function sidebarTotals() {
 // SIDEBAR HANDLERS
 // =============================================================================
 function attachSidebarHandlers() {
-  document.querySelectorAll('#sidebar [data-act]').forEach(el => {
+  document.querySelectorAll('#sidebar [data-act], #quickbar [data-act]').forEach(el => {
     el.addEventListener('click', sidebarAction);
   });
   document.querySelectorAll('#sidebar [data-ann-row]').forEach(row => {
@@ -5728,6 +5822,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
@@ -6054,7 +6149,7 @@ function openHelp() {
     <section data-topic="keys">
     <h4>Keyboard</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="undo">↶ Undo</a><a href="#" class="help-do" data-do="measure">📏 Measure</a></div>
-    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: arrows preview a wall to the next lined-up corner, Enter draws it, Shift+Enter moves the pen only; Shift+arrows step the start point.</p>
+    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: arrows preview a wall to the next lined-up corner, Enter draws it, Shift+Enter moves the pen only; Shift+arrows step the start point.</p>
     </section>
     </div>`;
   document.body.appendChild(el);
@@ -7509,6 +7604,7 @@ document.addEventListener('input', (e) => {
 window.addEventListener('keydown', (e) => {
   const t = e.target;
   if (e.key === 'Escape' && document.getElementById('floor-menu')) { closeFloorMenu(); return; }   // the open menu wins even if a field kept focus
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '\\' || e.code === 'Backslash')) { e.preventDefault(); runUiAction('toggleSidebar'); return; }
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (document.getElementById('modal-host')?.childElementCount) return;   // a dialog owns the keyboard; never pull typing into the walk box
   if (state.shapeDrag) { if (e.key === 'Escape') endShapeDrag(true); return; }   // a shape on the move owns the keyboard until it drops
