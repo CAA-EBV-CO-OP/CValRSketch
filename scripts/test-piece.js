@@ -172,7 +172,7 @@ joinedWallMove('longer wall moved: neighbour corners on it follow',
     const after = ctx.findOverlaps([base, mech]);
     const dLose = (keep === 1 ? areas[0] : areas[1]) - polygonArea(lose.points);
     const dKept = polygonArea(kept.points) - (keep === 1 ? areas[1] : areas[0]);
-    check(`give the 7'2" x 2' overlap to ${name}`, !res.error && !after.length && Math.abs(dLose - W * 2) < 1e-6 && Math.abs(dKept) < 1e-9
+    check(`add the 7'2" x 2' overlap to ${name}`, !res.error && !after.length && Math.abs(dLose - W * 2) < 1e-6 && Math.abs(dKept) < 1e-9
       && !outlineProblems(lose.points).length, res.error || `lost ${dLose}, kept changed ${dKept}, overlaps left ${after.length}`);
   }
   // A cut that would split the other area in two is refused.

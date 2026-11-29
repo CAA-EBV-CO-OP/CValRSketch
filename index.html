@@ -2954,8 +2954,8 @@ function overlapNotes() {
       const res = o[side] || (o[side] = cutOverlapFrom(lose, o.rings));
       const name = escapeHtml(keep.label || 'Area');
       return res.error
-        ? `<button disabled title="Can't: ${escapeHtml(res.error)}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;opacity:.55;">Give it to &ldquo;${name}&rdquo;<br><small>can't: ${escapeHtml(res.error)}</small></button>`
-        : `<button data-act="overlapGive" data-id="${i}:${side}" title="${name} keeps the overlap; it is cut out of ${escapeHtml(lose.label || 'the other area')}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;background:#fff;color:#b71c1c;border:1px solid #e57373;border-radius:4px;cursor:pointer;">Give it to &ldquo;${name}&rdquo;</button>`;
+        ? `<button disabled title="Can't: ${escapeHtml(res.error)}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;opacity:.55;">Add to &ldquo;${name}&rdquo;<br><small>can't: ${escapeHtml(res.error)}</small></button>`
+        : `<button data-act="overlapGive" data-id="${i}:${side}" title="${name} keeps the overlap; it is cut out of ${escapeHtml(lose.label || 'the other area')}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;background:#fff;color:#b71c1c;border:1px solid #e57373;border-radius:4px;cursor:pointer;">Add to &ldquo;${name}&rdquo;</button>`;
     };
     return `<div style="margin:0 0 8px;padding:6px 8px;background:#fdecea;border:1px solid #e57373;border-radius:4px;">
       <button data-act="overlapZoom" data-id="${i}" title="Zoom to the overlap" style="display:block;width:100%;text-align:left;padding:0;margin:0 0 6px;font-size:13px;background:none;border:none;color:#b71c1c;cursor:pointer;">&#9888; ${escapeHtml(o.a.label || 'Area')} and ${escapeHtml(o.b.label || 'Area')} overlap: ${Math.max(1, Math.round(o.area))} sf</button>
@@ -2963,7 +2963,20 @@ function overlapNotes() {
     </div>`;
   }).join('');
 }
-// The chosen area keeps the overlap; it is cut out of the other one. One undo step.
+// For the right-click menu (PR #50 calls it when present): the overlap under world
+// point `w`, as { title, items: [{ text, disabled, reason, run }] }, or null.
+function overlapMenuActions(w) {
+  const list = overlapsHere();
+  const i = list.findIndex(o => o.rings.some(r => ptInRing(w, r.slice(0, -1))));
+  if (i < 0) return null;
+  const o = list[i];
+  const item = (keep, lose, side) => {
+    const res = o[side] || (o[side] = cutOverlapFrom(lose, o.rings));
+    return { text: `Add to \u201c${keep.label || 'Area'}\u201d`, disabled: !!res.error, reason: res.error || '', run: () => giveOverlap(i, side) };
+  };
+  return { title: `Overlap: ${Math.max(1, Math.round(o.area))} sf`, items: [item(o.a, o.b, 'toA'), item(o.b, o.a, 'toB')] };
+}
+// "Add to A": A keeps the overlap; it is cut out of the other area. One undo step.
 function giveOverlap(i, side) {
   const o = overlapsHere()[i];
   if (!o) return;
@@ -4999,7 +5012,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Give it to buttons that settle which area keeps the overlap. Undo puts it all back.'],
+  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.45.1', '2026-10-13', 'The phone now keeps your sketch as you draw, open walk included, and brings it back after a reload or an update. When a newer version arrives while an older copy is showing (a slow connection), both pages offer to reload, and your sketch is kept.'],
   ['0.45.0', '2026-10-07', 'Area and dimension labels can now be dragged in Walk mode too (between walks), not only in Edit mode — so a label that lands in the wrong spot after closing an area can be moved straight away. In Fence mode, Set floor moves every shape the fence captured whole to another floor. On the phone, a walk continued from its start now describes its diagonal walls correctly.'],
   ['0.44.2', '2026-10-04', 'On the phone, tap the green start of an open walk to carry on from there, the other way round, when you can\'t walk back to the start. Tap it again to switch back.'],
@@ -5299,6 +5312,7 @@ function openHelp() {
     <section data-topic="floors">
     <h4>Floors and buildings</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="floors">Floor tabs</a><a href="#" class="help-do" data-do="addfloor">+ Floor</a><a href="#" class="help-do" data-do="building">Building list</a><a href="#" class="help-do" data-do="addfiles">➕ Add files…</a></div>
+    <p><b>Overlaps:</b> two areas on the same floor that cover the same ground are outlined in dashed red and listed above the areas. <i>Add to &ldquo;A&rdquo;</i> (there, or by right-clicking the red strip) keeps the strip in A and cuts it out of the other area.</p>
     <p>The floor tabs switch floors (PageUp / PageDown cycle them; double-click a blank spot for a floor menu). Other floors show faded under the one you are on (Settings). The <i>Building</i> list shows one building or <i>All</i>, a gallery of every building; <i>Add files…</i> merges other sketches in as buildings.</p>
     </section>
     <section data-topic="basement">
