@@ -116,6 +116,9 @@
   #quickbar .section { display: none; margin-bottom: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
   #quickbar :is(.section.offer, .section:has(#cmd), .section:has(#move-cmd), .section:has(#move-offset), .section:has(#group-move), .section.qb-overlaps) { display: block; }
   #quickbar .section:has(#cmd) > :not(.input-row:has(#cmd)) { display: none; }
+  /* With a walk under way, its Undo / Close Shape / Cancel and the gap line come along. */
+  #quickbar.walking .section:has(#cmd) > .row-buttons:has([data-act="cancelShape"]):not(#cmd) { display: flex; }
+  #quickbar.walking .section:has(#cmd) > .pen-indicator:not(#cmd) { display: block; }
   #quickbar .section:has(#move-cmd) > :not(.field:has(#move-cmd), .lineup-note, label:has(input[type=checkbox])) { display: none; }
   #quickbar .section:has(#move-offset) > :not(.input-row:has(#move-offset), .lineup-note) { display: none; }
   #quickbar .section:has(#group-move) > :not(.input-row:has(#group-move), .lineup-note) { display: none; }
@@ -1796,6 +1799,7 @@ function renderSidebar() {
     if (notes) html += `<div class="section qb-overlaps">${notes}</div>`;
     aside.innerHTML = '';
     qb.innerHTML = html;
+    qb.classList.toggle('walking', state.mode === 'walk' && state.segments.length > 0);
     qb.classList.toggle('empty', !qb.querySelector('.section.offer, #cmd, #move-cmd, #move-offset, #group-move, .section.qb-overlaps'));
   } else {
     html += sidebarShapes() + sidebarBasement() + sidebarTotals();
@@ -3603,7 +3607,8 @@ function attachSidebarHandlers() {
     else if (e.key === 'Enter' && cmd.value.trim() === '' && kbCursor && state.segments.length === 0 && state.startPoint === null) { e.preventDefault(); startWalkAtCursor(); }
     else if (e.key === 'Enter') addCmd();
     else if (e.key === 'Escape' && cmd.value === '' && clearCornerCursor()) { /* the corner cursor goes first */ }
-    else if (e.key === 'Escape') { if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview(); cmd.value = ''; }
+    // Clear the box first: dismissing an offer or preview redraws the panel, which keeps the box's text.
+    else if (e.key === 'Escape') { cmd.value = ''; if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview(); }
     else if (e.key === 'Tab' && cmd.value === '' && currentCloseOffer()) { e.preventDefault(); closeOfferDismiss(); }
     else if ((e.key === 'n' || e.key === 'N') && cmd.value === '' && currentEnclose()) { e.preventDefault(); encloseNext(); }
     else if (e.key in ARROW_DIR && cmd.value === '') {
