@@ -1390,8 +1390,9 @@ function render() {
       const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
       if (legOnExistingWall(at, end)) { a = { x: a.x + nx * 6, y: a.y + ny * 6 }; b = { x: b.x + nx * 6, y: b.y + ny * 6 }; }
       const drawing = walkDrawMode;   // green dashes: Enter draws walls; orange: Enter moves the pen
+      const faint = state.preview.soft ? 0.5 : 1;   // a soft onward preview is only a suggestion
       addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: drawing ? '#5fd08f' : '#ffb347', 'stroke-opacity': 0.35, 'stroke-width': 9, 'stroke-linecap': 'round', class: 'ui-overlay preview-glow' });
-      addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: drawing ? '#1e9e57' : '#ff8800', 'stroke-width': 3, 'stroke-dasharray': '8,5', class: 'ui-overlay' });
+      addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: drawing ? '#1e9e57' : '#ff8800', 'stroke-width': 3, 'stroke-dasharray': '8,5', opacity: faint, class: 'ui-overlay' });
       const mx = (a.x+b.x)/2, my = (a.y+b.y)/2, vertical = Math.abs(b.x - a.x) < Math.abs(b.y - a.y);
       addEl('text', { x: vertical ? mx + 12 : mx, y: vertical ? my : my - 12, 'text-anchor': vertical ? 'start' : 'middle', 'font-size':12, 'font-weight':'bold', fill: walkDrawMode ? '#1b7a43' : '#cc5500', stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke', class: 'ui-overlay' }, `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)} ${walkDrawMode ? 'wall' : 'move'}`);
       at = end;
@@ -3701,7 +3702,7 @@ function attachSidebarHandlers() {
   const cmd = document.getElementById('cmd');
   const ARROW_DIR = { ArrowRight: 'r', ArrowLeft: 'l', ArrowUp: 'u', ArrowDown: 'd' };
   if (cmd) cmd.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.shiftKey && state.preview) { e.preventDefault(); commitWalkPreview(false, /*asJump=*/true); }
+    if (e.key === 'Enter' && e.shiftKey && state.preview) { e.preventDefault(); if (!state.preview.soft) commitWalkPreview(false, /*asJump=*/true); }
     else if (e.key === 'Enter' && cmd.value.trim() === '' && kbCursor && state.segments.length === 0 && state.startPoint === null) { e.preventDefault(); startWalkAtCursor(); }
     else if (e.key === 'Enter') addCmd();
     else if (e.key === 'Escape' && cmd.value === '' && clearCornerCursor()) { /* the corner cursor goes first */ }
@@ -4443,7 +4444,7 @@ function addCmd() {
   if (!raw) {
     if (currentEnclose()) { closeShape(); return; }
     if (currentCloseOffer()) { closeShape(); return; }
-    if (state.preview) commitWalkPreview();
+    if (state.preview && !state.preview.soft) commitWalkPreview();   // a soft onward preview waits for a repeat press
     return;
   }
 
@@ -4579,7 +4580,13 @@ function handleAutoExtendKey(dir, quiet = false) {
   if (state.mode === 'walk' && state.segments.length === 0 && state.startPoint === null && cornerCursorActive()) { moveCornerCursor(dir); return; }
   if (state.preview && state.preview.dir === dir) {
     commitWalkPreview();
-    if (state.mode === 'walk') handleAutoExtendKey(dir, true);
+    if (state.mode === 'walk') {
+      handleAutoExtendKey(dir, true);
+      // The onward preview is soft: a suggestion for the next repeat only. Another
+      // direction replaces it (from the pen), and Enter does not apply it.
+      if (state.preview) state.preview.soft = true;
+      render();
+    }
     return;
   }
   // A different direction while a preview you chose is up adds a leg from the end
@@ -4587,8 +4594,8 @@ function handleAutoExtendKey(dir, quiet = false) {
   // direction, or a preview the app lined up by itself, is replaced instead.
   const OPP = { r: 'l', l: 'r', u: 'd', d: 'u' };
   let chain = [];
-  if (state.preview && !state.preview.armed && OPP[state.preview.dir] !== dir) chain = [...previewChain(), previewCand().segment];
-  else if (state.preview && OPP[state.preview.dir] === dir) chain = previewChain();
+  if (state.preview && !state.preview.armed && !state.preview.soft && OPP[state.preview.dir] !== dir) chain = [...previewChain(), previewCand().segment];
+  else if (state.preview && !state.preview.soft && OPP[state.preview.dir] === dir) chain = previewChain();
   const cands = findAlignedCandidatesHere([...state.segments, ...chain], dir);
   if (!cands.length) { if (!quiet) alert(`No corner lined up ${DIR_WORD[dir]} of ${chain.length ? 'the end of the preview' : 'the pen'}.`); return; }
   state.preview = { dir, candIdx: 0, candidates: cands, chain };
@@ -7954,7 +7961,7 @@ window.addEventListener('keydown', (e) => {
     const cmd = document.getElementById('cmd');
     if (cmd) {
       e.preventDefault(); cmd.focus();
-      if (e.shiftKey) { if (state.preview) commitWalkPreview(false, true); }
+      if (e.shiftKey) { if (state.preview && !state.preview.soft) commitWalkPreview(false, true); }
       else if (kbCursor && state.segments.length === 0 && state.startPoint === null) startWalkAtCursor();
       else addCmd();
       return;
