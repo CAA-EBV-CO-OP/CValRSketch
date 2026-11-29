@@ -989,3 +989,16 @@ function bboxesOverlap(p, q) {
   const A = box(p), B = box(q);
   return A.x0 < B.x1 - 1e-9 && B.x0 < A.x1 - 1e-9 && A.y0 < B.y1 - 1e-9 && B.y0 < A.y1 - 1e-9;
 }
+
+// Settle an overlap: `loser` gives up the overlap rings (from findOverlaps) to the
+// area that keeps them. Returns the loser's new { points, arcs, dimOffsets }, or
+// { error } when the cut would split it, leave a hole or cut a curved wall.
+function cutOverlapFrom(loser, rings) {
+  let cur = { points: loser.points, arcs: loser.arcs, dimOffsets: loser.dimOffsets };
+  for (const r of rings) {
+    const res = shapeWithPiece(cur, r, 'difference');
+    if (res.error) return res;
+    cur = res;
+  }
+  return cur;
+}

@@ -2948,8 +2948,32 @@ function renderOverlaps(W) {
   }));
 }
 function overlapNotes() {
-  return overlapsHere().map((o, i) =>
-    `<button data-act="overlapZoom" data-id="${i}" title="Zoom to the overlap" style="display:block;width:100%;text-align:left;margin:0 0 6px;padding:6px 8px;font-size:13px;background:#fdecea;color:#b71c1c;border:1px solid #e57373;border-radius:4px;cursor:pointer;">&#9888; ${escapeHtml(o.a.label || 'Area')} and ${escapeHtml(o.b.label || 'Area')} overlap: ${Math.max(1, Math.round(o.area))} sf</button>`).join('');
+  return overlapsHere().map((o, i) => {
+    const give = (keep, lose, side) => {
+      // Worked out once per overlap list (the list is cached until an outline changes).
+      const res = o[side] || (o[side] = cutOverlapFrom(lose, o.rings));
+      const name = escapeHtml(keep.label || 'Area');
+      return res.error
+        ? `<button disabled title="Can't: ${escapeHtml(res.error)}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;opacity:.55;">Give it to &ldquo;${name}&rdquo;<br><small>can't: ${escapeHtml(res.error)}</small></button>`
+        : `<button data-act="overlapGive" data-id="${i}:${side}" title="${name} keeps the overlap; it is cut out of ${escapeHtml(lose.label || 'the other area')}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;background:#fff;color:#b71c1c;border:1px solid #e57373;border-radius:4px;cursor:pointer;">Give it to &ldquo;${name}&rdquo;</button>`;
+    };
+    return `<div style="margin:0 0 8px;padding:6px 8px;background:#fdecea;border:1px solid #e57373;border-radius:4px;">
+      <button data-act="overlapZoom" data-id="${i}" title="Zoom to the overlap" style="display:block;width:100%;text-align:left;padding:0;margin:0 0 6px;font-size:13px;background:none;border:none;color:#b71c1c;cursor:pointer;">&#9888; ${escapeHtml(o.a.label || 'Area')} and ${escapeHtml(o.b.label || 'Area')} overlap: ${Math.max(1, Math.round(o.area))} sf</button>
+      <div style="display:flex;gap:6px;">${give(o.a, o.b, 'toA')}${give(o.b, o.a, 'toB')}</div>
+    </div>`;
+  }).join('');
+}
+// The chosen area keeps the overlap; it is cut out of the other one. One undo step.
+function giveOverlap(i, side) {
+  const o = overlapsHere()[i];
+  if (!o) return;
+  const lose = side === 'toA' ? o.b : o.a;
+  const res = o[side] || cutOverlapFrom(lose, o.rings);
+  if (res.error) { alert(`Can't: ${res.error}.`); return; }
+  pushUndo();
+  applyPieceEdit({ sh: lose, res });
+  if (state.selection && state.selection.shapeId === lose.id && state.selection.kind !== 'shape') state.selection = null;
+  render();
 }
 // Zoom so the overlap fills about a third of the drawing.
 function zoomToOverlap(i) {
@@ -3224,6 +3248,7 @@ function sidebarAction(e) {
     case 'undo': undoHistory(); break;
     case 'closeShape': closeShape(); break;
     case 'overlapZoom': zoomToOverlap(+id); break;
+    case 'overlapGive': { const [oi, side] = String(id).split(':'); giveOverlap(+oi, side); break; }
     case 'offerHelp': if (!openOfferHelp.delete(id)) openOfferHelp.add(id); render(); focusWalkInput(); break;
     case 'deleteFenced': deleteFenced(); break;
     case 'moveFencedToFloor': moveFencedToFloor(); break;
@@ -4974,7 +4999,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas. Undo puts it all back.'],
+  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Give it to buttons that settle which area keeps the overlap. Undo puts it all back.'],
   ['0.45.1', '2026-10-13', 'The phone now keeps your sketch as you draw, open walk included, and brings it back after a reload or an update. When a newer version arrives while an older copy is showing (a slow connection), both pages offer to reload, and your sketch is kept.'],
   ['0.45.0', '2026-10-07', 'Area and dimension labels can now be dragged in Walk mode too (between walks), not only in Edit mode — so a label that lands in the wrong spot after closing an area can be moved straight away. In Fence mode, Set floor moves every shape the fence captured whole to another floor. On the phone, a walk continued from its start now describes its diagonal walls correctly.'],
   ['0.44.2', '2026-10-04', 'On the phone, tap the green start of an open walk to carry on from there, the other way round, when you can\'t walk back to the start. Tap it again to switch back.'],

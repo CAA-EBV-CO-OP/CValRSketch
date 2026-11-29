@@ -10,7 +10,7 @@ const vm = require('vm');
 const ctx = { console, Math };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8') +
-  ';this.api = { shapeWithPiece, snapPieceToShapes, polygonArea }; this.mergeRepeatedCorners = mergeRepeatedCorners; this.joined = { joinedMoveTargets, moveJoinedTargets, moveWallByVector, moveVertexByVector, overlapArea }; this.findOverlaps = findOverlaps;', ctx);
+  ';this.api = { shapeWithPiece, snapPieceToShapes, polygonArea }; this.mergeRepeatedCorners = mergeRepeatedCorners; this.joined = { joinedMoveTargets, moveJoinedTargets, moveWallByVector, moveVertexByVector, overlapArea }; this.findOverlaps = findOverlaps; this.cutOverlapFrom = cutOverlapFrom;', ctx);
 const { shapeWithPiece, snapPieceToShapes, polygonArea } = ctx.api;
 
 const ring = pts => [...pts.map(([x, y]) => ({ x, y })), { x: pts[0][0], y: pts[0][1] }];
@@ -153,6 +153,32 @@ joinedWallMove('longer wall moved: neighbour corners on it follow',
   check('touching areas are not an overlap', f([base, touch]).length === 0, 'found one');
   check('a deck over an area is not flagged', f([base, { ...over, type: 'deck' }]).length === 0, 'found one');
   check('areas on different floors are not compared', f([base, { ...over, floor: 'main' }]).length === 0, 'found one');
+}
+
+// Settling an overlap: the chosen area keeps the strip, the other gives it up.
+{
+  const W = 7 + 2 / 12;   // a 7'2" x 2' strip
+  const sh = (type, pts) => ({ type, floor: 'basement', building: 'Dwelling 1', points: ring(pts) });
+  const make = () => [
+    sh('finished', [[0, 0], [30, 0], [30, 12], [30 + W, 12], [30 + W, 0], [45, 0], [45, 30], [0, 30]]),
+    sh('unfinished', [[30, 0], [30 + W, 0], [30 + W, 14], [30, 14]]),
+  ];
+  for (const [keep, name] of [[1, 'Mechanical'], [0, 'Basement']]) {
+    const [base, mech] = make(), areas = [polygonArea(base.points), polygonArea(mech.points)];
+    const o = ctx.findOverlaps([base, mech])[0];
+    const lose = keep === 1 ? base : mech, kept = keep === 1 ? mech : base;
+    const res = ctx.cutOverlapFrom(lose, o.rings);
+    if (!res.error) lose.points = res.points;
+    const after = ctx.findOverlaps([base, mech]);
+    const dLose = (keep === 1 ? areas[0] : areas[1]) - polygonArea(lose.points);
+    const dKept = polygonArea(kept.points) - (keep === 1 ? areas[1] : areas[0]);
+    check(`give the 7'2" x 2' overlap to ${name}`, !res.error && !after.length && Math.abs(dLose - W * 2) < 1e-6 && Math.abs(dKept) < 1e-9
+      && !outlineProblems(lose.points).length, res.error || `lost ${dLose}, kept changed ${dKept}, overlaps left ${after.length}`);
+  }
+  // A cut that would split the other area in two is refused.
+  const long = sh('finished', [[0, 0], [10, 0], [10, 30], [0, 30]]), bar = sh('unfinished', [[-2, 10], [12, 10], [12, 12], [-2, 12]]);
+  const o = ctx.findOverlaps([long, bar])[0];
+  check('giving a strip that splits the other area is refused', !!ctx.cutOverlapFrom(long, o.rings).error, 'no error');
 }
 
 // Refusals: a cut that would leave a hole, an add that only touches at a corner.
