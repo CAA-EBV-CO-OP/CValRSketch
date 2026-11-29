@@ -4630,10 +4630,17 @@ function openElementMenu(ev, kind, sh, idx) {
   };
   // Outside Edit mode a wall or corner can be opened in Edit mode, with its sidebar tools.
   const items = k => (k !== 'shape' && state.mode !== 'edit' ? [['editHere', k === 'wall' ? 'Edit wall' : 'Edit point']] : []).concat(elementMenuItems(k)).map(([act, text]) => '<button data-elmenu="' + act + '" data-elkind="' + k + '"><span>' + escapeHtml(text) + '</span></button>').join('');
-  menu.innerHTML = title + items(kind) + (withArea ? '<h4 class="elmenu-sub">' + escapeHtml(sh.label || 'Area') + '</h4>' + items('shape') : '');
+  // Inside an overlap of two areas (PR #54's overlapMenuActions, when present), its
+  // "Add to A / Add to B" choices come first, then the area's own items.
+  const ov = kind === 'shape' && typeof overlapMenuActions === 'function' && viewTransform ? overlapMenuActions(screenToWorld(ev.clientX, ev.clientY)) : null;
+  const ovHtml = ov ? '<h4>' + escapeHtml(ov.title) + '</h4>' + ov.items.map((it, k) => '<button data-ovmenu="' + k + '"' +
+    (it.disabled ? ' disabled style="opacity:.55;cursor:default;" title="' + escapeHtml("Can't: " + it.reason) + '"' : '') + '><span>' + escapeHtml(it.text) + '</span>' +
+    (it.disabled ? '<span class="area">can&rsquo;t</span>' : '') + '</button>').join('') : '';
+  menu.innerHTML = ovHtml + (ov ? title.replace('<h4>', '<h4 class="elmenu-sub">') : title) + items(kind) + (withArea ? '<h4 class="elmenu-sub">' + escapeHtml(sh.label || 'Area') + '</h4>' + items('shape') : '');
   document.body.appendChild(menu);
   place();
   menu.querySelectorAll('button[data-elmenu]').forEach(btn => btn.addEventListener('click', () => run(btn.dataset.elmenu, btn.dataset.elkind)));
+  if (ov) menu.querySelectorAll('button[data-ovmenu]:not([disabled])').forEach(btn => btn.addEventListener('click', () => { closeFloorMenu(); ov.items[+btn.dataset.ovmenu].run(); }));
   const away = e => { if (!menu.contains(e.target)) { closeFloorMenu(); window.removeEventListener('mousedown', away, true); } };
   setTimeout(() => window.addEventListener('mousedown', away, true), 0);
 }
