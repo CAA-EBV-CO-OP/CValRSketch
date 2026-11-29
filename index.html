@@ -939,7 +939,8 @@ let lastLeftSpot = null;
 // box takes that back, and only that (never an older, unrelated edit).
 let lastApplyDepth = -1;
 function findAlignedCandidatesHere(priorSegments, dir) {
-  const extra = lastLeftSpot ? [{ points: [lastLeftSpot, lastLeftSpot] }] : [];
+  const back = { r: 'l', l: 'r', u: 'd', d: 'u' }[lastLeftSpot && lastLeftSpot.dir];
+  const extra = lastLeftSpot && (!lastLeftSpot.dir || dir === back) ? [{ points: [lastLeftSpot, lastLeftSpot] }] : [];
   return findAlignedCandidates(priorSegments, dir, getStart(), visibleShapes().concat(extra));
 }
 
@@ -1390,11 +1391,18 @@ function render() {
       const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
       if (legOnExistingWall(at, end)) { a = { x: a.x + nx * 6, y: a.y + ny * 6 }; b = { x: b.x + nx * 6, y: b.y + ny * 6 }; }
       const drawing = walkDrawMode;   // green dashes: Enter draws walls; orange: Enter moves the pen
-      const faint = state.preview.soft ? 0.5 : 1;   // a soft onward preview is only a suggestion
+      const faint = 1;
       addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: drawing ? '#5fd08f' : '#ffb347', 'stroke-opacity': 0.35, 'stroke-width': 9, 'stroke-linecap': 'round', class: 'ui-overlay preview-glow' });
       addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: drawing ? '#1e9e57' : '#ff8800', 'stroke-width': 3, 'stroke-dasharray': '8,5', opacity: faint, class: 'ui-overlay' });
       const mx = (a.x+b.x)/2, my = (a.y+b.y)/2, vertical = Math.abs(b.x - a.x) < Math.abs(b.y - a.y);
-      addEl('text', { x: vertical ? mx + 12 : mx, y: vertical ? my : my - 12, 'text-anchor': vertical ? 'start' : 'middle', 'font-size':12, 'font-weight':'bold', fill: walkDrawMode ? '#1b7a43' : '#cc5500', stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke', class: 'ui-overlay' }, `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)} ${walkDrawMode ? 'wall' : 'move'}`);
+      // A tick across the line at each intermediate stop of the leg.
+      const st = legStepsOf(seg), ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, sc = len / (seg.length || 1);
+      st.slice(0, -1).forEach(v => {
+        const tx = a.x + ux * v * sc, ty = a.y + uy * v * sc;
+        addEl('line', { x1: tx + nx * 7, y1: ty + ny * 7, x2: tx - nx * 7, y2: ty - ny * 7, stroke: drawing ? '#1e9e57' : '#ff8800', 'stroke-width': 2.5, class: 'ui-overlay' });
+      });
+      // Below a horizontal leg and right of a vertical one: clear of the START tag above the start.
+      addEl('text', { x: vertical ? mx + 12 : mx, y: vertical ? my : my + 20, 'text-anchor': vertical ? 'start' : 'middle', 'font-size':12, 'font-weight':'bold', fill: walkDrawMode ? '#1b7a43' : '#cc5500', stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke', class: 'ui-overlay' }, `${legText(seg)} ${walkDrawMode ? 'wall' : 'move'}`);
       at = end;
     });
     const b = W(at);
@@ -3175,12 +3183,12 @@ function sidebarWalk() {
       const bg = drawing ? '#ecfdf3' : '#fff4e6', border = drawing ? '#1e9e57' : '#ff8800', color = drawing ? '#1f7a45' : '#cc5500';
       const seg2 = (on, act, label) => `<button data-act="${act}" class="${on ? 'primary' : 'plain'}" style="${on ? (drawing ? '' : 'background:#e57c00;') : ''}">${label}</button>`;
       const pc = previewCand(), typed = !!state.preview.custom;
-      const cycleHint = `Press the same direction again (arrow or <code>${state.preview.dir}</code>) to apply this and line up the next corner; type a length to set the distance instead`;
+      const cycleHint = `Nothing counts until Enter. The same direction again (arrow or <code>${state.preview.dir}</code>) reaches on to the next lined-up stop, another direction adds a leg, a typed length sets the last leg; Backspace takes back the last step`;
       // With the enclosed-area offer also up, Enter belongs to it, so this box steps aside.
       const second = !!currentEnclose(), np = state.preview.candidates.length;
       return `
     <div class="section offer" style="background:${bg};border:2px solid ${border};">
-      ${offerHead('preview', `<span style="color:${color};">${drawing ? 'Draw' : 'Move'}: ${previewLegs().map(sg => `${DIR_ARROW[sg.dir]} ${formatLength(sg.length)}`).join(' \u00b7 ')}</span> <small style="font-weight:normal;font-size:12px;">Tab: ${drawing ? 'move instead' : 'draw walls'}</small>${np > 1 && !typed ? ` <small style="font-weight:normal;font-size:12px;">(${state.preview.candIdx + 1} of ${np})</small>` : ''}`)}
+      ${offerHead('preview', `<span style="color:${color};">${drawing ? 'Draw' : 'Move'}: ${previewLegs().map(legText).join(' \u00b7 ')}${previewLegs().length > 1 ? ` <small style="font-weight:normal;">(path ${formatLength(previewLegs().reduce((a, g) => a + g.length, 0))})</small>` : ''}</span> <small style="font-weight:normal;font-size:12px;">Tab: ${drawing ? 'move instead' : 'draw walls'}</small>${np > 1 && !typed ? ` <small style="font-weight:normal;font-size:12px;">(${state.preview.candIdx + 1} of ${np})</small>` : ''}`)}
       <div class="row-buttons">
         ${seg2(!drawing, 'previewMove', 'Move')}${seg2(drawing, 'previewDraw', 'Draw')}
       </div>
@@ -3709,7 +3717,7 @@ function attachSidebarHandlers() {
   const cmd = document.getElementById('cmd');
   const ARROW_DIR = { ArrowRight: 'r', ArrowLeft: 'l', ArrowUp: 'u', ArrowDown: 'd' };
   if (cmd) cmd.addEventListener('keydown', e => {
-    if (e.key === 'Enter' && e.shiftKey && state.preview) { e.preventDefault(); if (!state.preview.soft) commitWalkPreview(false, /*asJump=*/true); }
+    if (e.key === 'Enter' && e.shiftKey && state.preview) { e.preventDefault(); commitWalkPreview(false, /*asJump=*/true); }
     else if (e.key === 'Enter' && cmd.value.trim() === '' && kbCursor && state.segments.length === 0 && state.startPoint === null) { e.preventDefault(); startWalkAtCursor(); }
     else if (e.key === 'Enter') addCmd();
     else if (e.key === 'Escape' && cmd.value === '' && clearCornerCursor()) { /* the corner cursor goes first */ }
@@ -3721,6 +3729,14 @@ function attachSidebarHandlers() {
       // Nothing typed: an arrow and its letter are the same key (preview; again = apply).
       e.preventDefault();
       handleAutoExtendKey(ARROW_DIR[e.key] || e.key.toLowerCase());
+    }
+    else if (e.key === 'Backspace' && cmd.value === '' && state.preview) {
+      // Pending path: take back the last step (the last extension, or the leg).
+      e.preventDefault();
+      const pv = state.preview;
+      if (pv.custom) { pv.custom = null; render(); }
+      else if (pv.candIdx > 0) { pv.candIdx--; render(); }
+      else cancelWalkPreview();
     }
     else if (e.key === 'Backspace' && cmd.value === '' && lastApplyDepth > 0 && state.undoStack.length === lastApplyDepth) {
       // Nothing typed: take back the last jump or wall applied from a preview.
@@ -4436,8 +4452,8 @@ function addCmd() {
   if (!input) return;
   dropDragFence();
   // Direction first, then a length: the length goes the previewed way.
-  // ...also right after a repeat press applied a jump with nothing further lined up:
-  // the number goes on in the direction last pressed (r r 3 Enter = 3' more right).
+  // ...also right after Enter, with nothing shown: the number goes on in the direction
+  // last pressed (r Enter 3 Enter = 3' more right).
   if (!state.preview && armedDir && state.mode === 'walk' && isLengthOnly(input.value) && parseLength(input.value.trim()) > 0)
     state.preview = { dir: armedDir, candIdx: 0, candidates: [], chain: [] };
   if (state.preview && isLengthOnly(input.value)) {
@@ -4452,7 +4468,7 @@ function addCmd() {
   if (!raw) {
     if (currentEnclose()) { closeShape(); return; }
     if (currentCloseOffer()) { closeShape(); return; }
-    if (state.preview && !state.preview.soft) commitWalkPreview();   // a soft onward preview waits for a repeat press
+    if (state.preview) commitWalkPreview();
     return;
   }
 
@@ -4578,25 +4594,23 @@ function renderCornerCursor(W) {
 
 // A direction (arrow, l/r/u/d with nothing typed, compass) arms a preview to the
 // first lined-up corner; nothing happens yet, since a distance may follow (r 3 Enter).
-// Pressing the SAME direction again applies what is shown (moves the pen, or draws in
-// Draw mode) and previews the next corner that way: r r = one jump, r r r = two.
-// A different direction adds a chained leg (see below). quiet: no alert when nothing
-// lines up (used for the onward preview after a repeat).
+// The same direction again reaches the leg on to the next stop (l l = one leg, two
+// steps); a different direction adds a leg from the end. Nothing counts until Enter.
+// quiet: no note when nothing lines up.
 let armedDir = null;   // the direction last pressed in this walk (for a typed distance)
 function handleAutoExtendKey(dir, quiet = false) {
   dropDragFence();
   if (state.mode === 'walk') armedDir = dir;
   // Before a walk has a start, a direction moves the corner cursor instead.
   if (state.mode === 'walk' && state.segments.length === 0 && state.startPoint === null && cornerCursorActive()) { moveCornerCursor(dir); return; }
+  // What is shown is the pending path; nothing counts until Enter. The same direction
+  // again extends the current leg to the next lined-up stop (L L = one leg, two steps).
   if (state.preview && state.preview.dir === dir) {
-    commitWalkPreview();
-    if (state.mode === 'walk') {
-      handleAutoExtendKey(dir, true);
-      // The onward preview is soft: a suggestion for the next repeat only. Another
-      // direction replaces it (from the pen), and Enter does not apply it.
-      if (state.preview) state.preview.soft = true;
-      render();
-    }
+    const pv = state.preview;
+    if (pv.custom) pv.custom = null;
+    else if (pv.candIdx < pv.candidates.length - 1) pv.candIdx++;
+    else { boxNote(document.getElementById('cmd'), `Nothing further ${DIR_WORD[dir]}.`, false); return; }
+    render();
     return;
   }
   // A different direction while a preview you chose is up adds a leg from the end
@@ -4604,8 +4618,8 @@ function handleAutoExtendKey(dir, quiet = false) {
   // direction, or a preview the app lined up by itself, is replaced instead.
   const OPP = { r: 'l', l: 'r', u: 'd', d: 'u' };
   let chain = [];
-  if (state.preview && !state.preview.armed && !state.preview.soft && OPP[state.preview.dir] !== dir) chain = [...previewChain(), previewCand().segment];
-  else if (state.preview && !state.preview.soft && OPP[state.preview.dir] === dir) chain = previewChain();
+  if (state.preview && !state.preview.armed && OPP[state.preview.dir] !== dir) chain = [...previewChain(), { ...previewCand().segment, _steps: legSteps() }];
+  else if (state.preview && OPP[state.preview.dir] === dir) chain = previewChain();
   const cands = findAlignedCandidatesHere([...state.segments, ...chain], dir);
   if (!cands.length) { if (!quiet) boxNote(document.getElementById('cmd'), `Nothing lines up ${DIR_WORD[dir]} of ${chain.length ? 'the end of the preview' : 'the pen'}.`, false); return; }
   state.preview = { dir, candIdx: 0, candidates: cands, chain };
@@ -4637,6 +4651,21 @@ function legOnExistingWall(a, b) {
     }
     return false;
   });
+}
+// The stops along the current leg, as distances from its start (a typed length is one stop).
+function legSteps() {
+  const pv = state.preview;
+  if (!pv) return [];
+  if (pv.custom) return [pv.custom.along];
+  return pv.candidates.slice(0, pv.candIdx + 1).map(c => c.along);
+}
+function legStepsOf(seg) { return seg._steps || (seg === previewCand().segment ? legSteps() : [seg.length]); }
+// "← 6'3" + 2'9" = 9'0"" for a leg with several steps, else "← 9'0"".
+function legText(seg) {
+  const st = legStepsOf(seg);
+  if (st.length < 2) return `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)}`;
+  const inc = st.map((v, i) => v - (i ? st[i - 1] : 0));
+  return `${DIR_ARROW[seg.dir]} ${inc.map(formatLength).join(' + ')} = ${formatLength(seg.length)}`;
 }
 // Every leg of the preview, the current one last.
 function previewLegs() { return state.preview ? [...previewChain(), previewCand().segment] : []; }
@@ -4684,13 +4713,14 @@ function commitWalkPreview(silent, forceMove = false) {
   pushUndo();   // one undo step for the whole chain
   if (move && state.segments.length === 0) {
     const from = getStart();
-    lastLeftSpot = { x: from.x, y: from.y };   // so an arrow can line up with where it was
+    lastLeftSpot = { x: from.x, y: from.y, dir: legs[legs.length - 1].dir };   // a stop for the way back only
     const end = legs.reduce((p, g) => ({ x: p.x + g.dx, y: p.y + g.dy }), from);
     state.startPoint = { x: end.x, y: end.y };
   } else {
-    for (const seg of legs) {
+    for (const leg of legs) {
+      const seg = { ...leg }; delete seg._steps;
       if (move) state.segments.push({ ...seg, jump: true, raw: `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)} move pen (no wall)` });
-      else state.segments.push({ ...seg });
+      else state.segments.push(seg);
     }
   }
   state.preview = null;
@@ -6214,7 +6244,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. Pressing the same direction again applies it: r r = one jump, r r r = two (letters and arrows alike); r 3 Enter = 3 feet; Backspace takes the last one back. In Walk and Edit, drag on empty space or inside an area to fence what you want to move.'],
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. A preview counts only when you press Enter: l l reaches one leg on to the second stop (its steps and total are shown), l l u adds a leg up, a typed number sets the last leg, and Backspace takes back the last step (letters and arrows alike). In Walk and Edit, drag on empty space or inside an area to fence what you want to move.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
@@ -6482,7 +6512,7 @@ function openHelp() {
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
     <p><b>Compass:</b> type a length, then click a direction on the compass (or pick it in the list) — the wall goes that way. Directions are absolute: up is the top of the drawing. Pick the direction first and Enter adds the wall the same way; <code>&#8592; &#8593; &#8594; &#8595;</code> still work for the four cardinals. The bracketed command in the list is what you would type or say. <i>Steps</i> switches between 8 and 16 directions.</p>
     <p><b>Start point:</b> click a green vertex to start there, or a blank spot; Shift+Arrow then steps the start onto aligned vertices. <i>Offset</i> nudges the start along a wall (or any direction) by a typed distance.</p>
-    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); pressing the <b>same direction again applies it</b> and lines up the next corner (<code>r r</code> = one jump, <code>r r r</code> = two; letters and arrows are the same), another direction adds a leg from the end, and a typed length sets the distance (<code>r 3</code> Enter = 3' right). Backspace in the empty box takes back the last jump. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg.</p>
+    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); nothing counts until <b>Enter</b>. The <b>same direction again</b> reaches that leg on to the next stop (<code>l l</code> = one leg, shown as its steps and total, e.g. &larr; 6'3" + 2'9" = 9'0"); another direction adds a leg from the end (<code>l l u</code>); a typed length sets the last leg (<code>r 3</code> Enter = 3' right). Letters and arrows are the same. Backspace in the empty box takes back the last step of the preview, or after Enter the last applied path. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg.</p>
     <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
     <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Land on an existing wall and the area you have fenced off is offered instead. <i>Dictate</i> takes the same commands by voice.</p>
     </section>
@@ -6541,7 +6571,7 @@ function openHelp() {
     <section data-topic="keys">
     <h4>Keyboard</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="undo">↶ Undo</a><a href="#" class="help-do" data-do="measure">📏 Measure</a></div>
-    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again (or Enter) applies it (Tab switches Move / Draw), Backspace takes back the last; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
+    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again reaches further, another adds a leg, Enter applies the path (Tab switches Move / Draw), Backspace takes back the last step; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
     </section>
     </div>`;
   document.body.appendChild(el);
@@ -8036,7 +8066,7 @@ window.addEventListener('keydown', (e) => {
     const cmd = document.getElementById('cmd');
     if (cmd) {
       e.preventDefault(); cmd.focus();
-      if (e.shiftKey) { if (state.preview && !state.preview.soft) commitWalkPreview(false, true); }
+      if (e.shiftKey) { if (state.preview) commitWalkPreview(false, true); }
       else if (kbCursor && state.segments.length === 0 && state.startPoint === null) startWalkAtCursor();
       else addCmd();
       return;
