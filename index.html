@@ -121,7 +121,7 @@
   #quickbar.walking .section:has(#cmd) > .pen-indicator:not(#cmd) { display: block; }
   #quickbar .section:has(#move-cmd) > :not(.field:has(#move-cmd), .lineup-note, label:has(input[type=checkbox])) { display: none; }
   #quickbar .section:has(#move-offset) > :not(.input-row:has(#move-offset), .lineup-note) { display: none; }
-  #quickbar .section:has(#group-move) > :not(.input-row:has(#group-move), .lineup-note) { display: none; }
+  #quickbar .section:has(#group-move) > :not(.input-row:has(#group-move), .lineup-note, .fence-ticks) { display: none; }
   /* Foldable general sections in the side panel (Areas, Measurements, Basement, Totals). */
   .section[data-fold] > h2:first-child { cursor: pointer; user-select: none; }
   .section[data-fold] > h2:first-child::before { content: '\25BE'; display: inline-block; width: 14px; font-size: 13px; color: #4a5a6a; }
@@ -1867,25 +1867,30 @@ function renderFence(W) {
     addEl('rect', { x, y, width: w, height: h, fill: 'rgba(43,108,176,0.08)', stroke: '#2b6cb0', 'stroke-width': 1.5, 'stroke-dasharray': '4,3', class: 'ui-overlay' });
   }
   if (state.fenceSelection) {
-    const dot = (sx, sy) => addEl('circle', { cx: sx, cy: sy, r: 6, fill: 'none', stroke: '#2b6cb0', 'stroke-width': 2, class: 'ui-overlay' });
-    state.fenceSelection.shapeVerts.forEach(({ shapeId, idx }) => {
+    const sel = state.fenceSelection, off = new Set(sel.off || []);
+    // Ticked groups get the full ring; a group unticked in the Fence panel stays faint.
+    const dot = (sx, sy, on) => addEl('circle', on
+      ? { cx: sx, cy: sy, r: 6, fill: 'none', stroke: '#2b6cb0', 'stroke-width': 2, class: 'ui-overlay' }
+      : { cx: sx, cy: sy, r: 5, fill: 'none', stroke: '#2b6cb0', 'stroke-width': 1, 'stroke-dasharray': '2,2', opacity: 0.45, class: 'ui-overlay' });
+    sel.shapeVerts.forEach(({ shapeId, idx }) => {
       const sh = state.shapes.find(s => s.id === shapeId);
       if (!sh) return;
       const p = W(sh.points[idx]);
-      dot(p.x, p.y);
+      dot(p.x, p.y, !off.has('shape:' + shapeId));
     });
     if (state.segments.length) {
       const wpts = pathPointsHere(state.segments);
-      state.fenceSelection.inProgVerts.forEach(i => {
+      sel.inProgVerts.forEach(i => {
+        if (!wpts[i]) return;
         const p = W(wpts[i]);
-        dot(p.x, p.y);
+        dot(p.x, p.y, !off.has('walk'));
       });
     }
-    state.fenceSelection.annEnds.forEach(({ idx, end }) => {
+    sel.annEnds.forEach(({ idx, end }) => {
       const ann = state.annotations[idx];
       if (!ann) return;
       const p = W(ann[end]);
-      dot(p.x, p.y);
+      dot(p.x, p.y, !off.has('anns'));
     });
   }
 }
@@ -1947,7 +1952,54 @@ function finalizeFenceSelection(a, b) {
     if (inside(ann.a)) sel.annEnds.push({ idx: i, end: 'a' });
     if (inside(ann.b)) sel.annEnds.push({ idx: i, end: 'b' });
   });
+  // A fence around an unfinished walk often clips the corner of an area the walk
+  // touches; moving that corner by accident is the costly mistake, so such partly
+  // caught areas start unticked. Areas caught whole, and everything else, start ticked.
+  sel.off = [];
+  const walkWhole = state.segments.length > 0 && sel.inProgVerts.length >= state.segments.length + 1;
+  if (walkWhole) {
+    const per = new Map();
+    sel.shapeVerts.forEach(({ shapeId }) => per.set(shapeId, (per.get(shapeId) || 0) + 1));
+    per.forEach((n, id) => { const sh = state.shapes.find(x => x.id === id); if (sh && n < sh.points.length - 1) sel.off.push('shape:' + id); });
+  }
   state.fenceSelection = sel;
+  render();
+}
+// The fence selection limited to the groups ticked in the Fence panel.
+function fenceOn() {
+  const sel = state.fenceSelection;
+  if (!sel) return null;
+  const off = new Set(sel.off || []);
+  return {
+    shapeVerts: sel.shapeVerts.filter(v => !off.has('shape:' + v.shapeId)),
+    inProgVerts: off.has('walk') ? [] : sel.inProgVerts,
+    annEnds: off.has('anns') ? [] : sel.annEnds,
+  };
+}
+// What the fence caught, one group per owner: [{ key, label, on }].
+function fenceGroups() {
+  const sel = state.fenceSelection;
+  if (!sel) return [];
+  const off = new Set(sel.off || []), out = [];
+  if (sel.inProgVerts.length) out.push({ key: 'walk', label: `Unfinished walk \u2014 ${sel.inProgVerts.length} point${sel.inProgVerts.length === 1 ? '' : 's'}` });
+  const per = new Map();
+  sel.shapeVerts.forEach(({ shapeId }) => per.set(shapeId, (per.get(shapeId) || 0) + 1));
+  per.forEach((n, id) => {
+    const sh = state.shapes.find(x => x.id === id);
+    if (!sh) return;
+    const whole = n >= sh.points.length - 1;
+    out.push({ key: 'shape:' + id, label: `${sh.label || 'Area'} \u2014 ${whole ? 'whole' : n + ' corner' + (n === 1 ? '' : 's')}` });
+  });
+  const anns = new Set(sel.annEnds.map(a => a.idx)).size;
+  if (anns) out.push({ key: 'anns', label: `Measurements \u2014 ${anns}` });
+  return out.map(g => ({ ...g, on: !off.has(g.key) }));
+}
+function toggleFenceGroup(key, on) {
+  const sel = state.fenceSelection;
+  if (!sel) return;
+  const off = new Set(sel.off || []);
+  if (on) off.delete(key); else off.add(key);
+  sel.off = [...off];
   render();
 }
 
@@ -1959,8 +2011,9 @@ function clearFenceSelection() {
 function applyGroupMove() {
   const sel = state.fenceSelection;
   if (!sel) return;
-  const total = sel.shapeVerts.length + sel.inProgVerts.length + sel.annEnds.length;
-  if (!total) { alert('Fence selection is empty.'); return; }
+  const on = fenceOn();
+  const total = on.shapeVerts.length + on.inProgVerts.length + on.annEnds.length;
+  if (!total) { alert(sel.shapeVerts.length + sel.inProgVerts.length + sel.annEnds.length ? 'Nothing ticked to move. Tick a group in the Fence panel.' : 'Fence selection is empty.'); return; }
   const input = document.getElementById('group-move');
   if (!input) return;
   const raw = input.value.trim();
@@ -1970,7 +2023,7 @@ function applyGroupMove() {
   pushUndo();
   // Shape vertices
   const affectedShapes = new Set();
-  sel.shapeVerts.forEach(({ shapeId, idx }) => {
+  on.shapeVerts.forEach(({ shapeId, idx }) => {
     const sh = state.shapes.find(s => s.id === shapeId);
     if (!sh) return;
     sh.points[idx].x += seg.dx;
@@ -1993,9 +2046,9 @@ function applyGroupMove() {
     }
   });
   // In-progress walk: shift selected points, then rebuild segments from new positions
-  if (sel.inProgVerts.length && state.segments.length) {
+  if (on.inProgVerts.length && state.segments.length) {
     const wpts = pathPointsHere(state.segments).map(p => ({ x: p.x, y: p.y }));
-    const idxSet = new Set(sel.inProgVerts);
+    const idxSet = new Set(on.inProgVerts);
     wpts.forEach((p, i) => { if (idxSet.has(i)) { p.x += seg.dx; p.y += seg.dy; } });
     if (idxSet.has(0)) state.startPoint = { x: wpts[0].x, y: wpts[0].y };
     state.segments.forEach((s, i) => {
@@ -2009,7 +2062,7 @@ function applyGroupMove() {
     });
   }
   // Annotation endpoints
-  sel.annEnds.forEach(({ idx, end }) => {
+  on.annEnds.forEach(({ idx, end }) => {
     state.annotations[idx][end].x += seg.dx;
     state.annotations[idx][end].y += seg.dy;
   });
@@ -2020,7 +2073,7 @@ function applyGroupMove() {
 // What the fence captured in full: shapes with every vertex inside, the unfinished
 // walk when all its points are inside, offsets with both ends inside.
 function fencedWhole() {
-  const sel = state.fenceSelection;
+  const sel = fenceOn();
   if (!sel) return null;
   const perShape = new Map();
   sel.shapeVerts.forEach(({ shapeId }) => perShape.set(shapeId, (perShape.get(shapeId) || 0) + 1));
@@ -2067,13 +2120,13 @@ function deleteFenced() {
 
 function sidebarFence() {
   const sel = state.fenceSelection;
-  const counts = sel
-    ? `${sel.shapeVerts.length} shape vertex(es), ${sel.inProgVerts.length} in-progress vertex(es), ${sel.annEnds.length} annotation endpoint(s)`
-    : '';
+  const groups = sel ? fenceGroups() : [];
+  const ticks = groups.length ? `<div class="fence-ticks" style="margin:4px 0;">${groups.map(g =>
+    `<label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;"><input type="checkbox" ${g.on ? 'checked' : ''} onchange="toggleFenceGroup('${g.key}', this.checked)"> ${escapeHtml(g.label)}</label>`).join('')}</div>` : '';
   const intro = state.fenceDraw
     ? 'Release to capture vertices inside the rectangle.'
     : (sel
-        ? `Selected: <b>${counts}</b>. Walls with both endpoints captured will translate; walls crossing the fence stretch. Just type an offset (e.g. <code>3'6 r</code>) and press <b>Enter</b> — no need to click the box first. <b>Delete fenced</b> (or the Delete key) removes whatever the fence captured <i>whole</i>: shapes with every vertex inside, an unfinished walk with all its points inside, offsets with both ends inside. <b>Set floor</b> moves the shapes captured whole to another floor.`
+        ? `Caught (only ticked groups move or delete). Type an offset or a direction and Enter. <button class="offer-q" data-act="offerHelp" data-id="fence" title="More about Fence" style="width:20px;height:20px;font-size:11px;vertical-align:middle;">?</button>${offerHelp('fence', `Walls with both endpoints captured will translate; walls crossing the fence stretch. Just type an offset (e.g. <code>3'6 r</code>) and press <b>Enter</b> — no need to click the box first. <b>Delete fenced</b> (or the Delete key) removes whatever the fence captured <i>whole</i>: shapes with every vertex inside, an unfinished walk with all its points inside, offsets with both ends inside. <b>Set floor</b> moves the shapes captured whole to another floor.`)}`
         : 'Click and drag on the canvas to draw a rectangular fence. Vertices fully inside the rectangle will be captured — then move them by a typed offset, or delete what was captured whole.');
   const whole = sel ? fencedWhole() : null;
   const delLabel = whole ? [whole.shapes.length ? `${whole.shapes.length} shape${whole.shapes.length === 1 ? '' : 's'}` : '', whole.walk ? 'the unfinished walk' : '', whole.anns.length ? `${whole.anns.length} offset${whole.anns.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') : '';
@@ -2098,6 +2151,7 @@ function sidebarFence() {
     <div class="section">
       <h2>Fence</h2>
       <div class="help">${intro}</div>
+      ${ticks}
       ${moveBlock}
     </div>
   `;
@@ -3688,7 +3742,9 @@ function attachSidebarHandlers() {
   if (gmove) attachLineUp(gmove, () => {
     const sel = state.fenceSelection;
     if (!sel) return null;
-    const moving = sel.shapeVerts.map(({ shapeId, idx }) => { const s = state.shapes.find(x => x.id === shapeId); return s && s.points[idx]; }).filter(Boolean);
+    const on = fenceOn(), wpts = state.segments.length ? pathPointsHere(state.segments) : [];
+    const moving = on.shapeVerts.map(({ shapeId, idx }) => { const s = state.shapes.find(x => x.id === shapeId); return s && s.points[idx]; }).filter(Boolean)
+      .concat(on.inProgVerts.map(i => wpts[i]).filter(Boolean));   // ticked walk points line up too
     return { moving, fixed: lineUpFixed(moving) };
   });
   if (gmove) gmove.addEventListener('keydown', e => {
@@ -5962,7 +6018,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green.'],
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],

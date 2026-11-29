@@ -26,6 +26,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Keyboard corner cursor.** Before a walk has a start point (Walk), or with nothing selected (Edit), the arrow keys (and `l` `r` `u` `d` in Edit) move a teal ring from corner to corner: to the next corner lined up that way, or else the nearest one in that direction. A label names the area(s) it belongs to. **Enter** starts a walk there (from Edit it switches to Walk), and from then on arrows preview walls and Enter draws them, so a sketch can be worked from the keyboard alone. Esc clears the ring. While the mouse rests on a wall or corner the arrows behave as before, and Shift+Arrow still nudges a start point that is already set. Works with the panel hidden, in both themes; never exported.
 - Groundwork for a configurable icon bar (not built yet): the common commands are listed once (`UI_ACTIONS`: id, label, icon, shortcut, action), for the panel, the keyboard and a future icon bar to share.
 
+### Changed
+- **Fence: choose what moves.** When a fence catches more than one thing, the Fence panel lists it as tick boxes, one per group: "Unfinished walk — 4 points", "Basement — 1 corner", "Mechanical — whole", "Measurements — 1". Move, line-up (`r`), Delete fenced and Set floor act only on the ticked groups, and unticked groups' rings go faint. When the fence holds an unfinished walk whole, areas it only partly caught (a corner the walk ends on, say) start **unticked**, so moving the walk no longer drags that area's corner; areas caught whole and everything else start ticked. The longer Fence explanation sits behind a "?". Still one Undo step per move or delete.
+
 ### Fixed
 - **Esc clears the walk box.** With a wall preview or a closing offer showing, Esc dropped the preview or offer but left a typed distance in the box. It now clears the box too.
 
