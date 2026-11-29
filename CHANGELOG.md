@@ -21,6 +21,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Exports stay light.** SVG, PNG, print and the export preview always use the light, print-ready colours, whatever the theme: the drawing keeps its light colours in the file, and the dark look is only a stylesheet over the live screen.
 - The theme is kept per browser (like the branding), not in sketch files, so opening someone else's sketch keeps your choice.
 
+### Changed
+- Settings → Your branding: the Firm name example now reads "Example Appraisals Ltd." instead of a real firm's name.
+
 ### Not yet
 - The phone page (`m/index.html`) has its own styles and stays light for now.
 
