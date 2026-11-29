@@ -718,7 +718,9 @@ function segCross(a, b, c, d) {
   return { x: a.x + r.x * t, y: a.y + r.y * t };
 }
 
-// Drop vertices that sit on a straight run (or repeat), on an open ring.
+// Drop vertices that repeat their neighbour (closer than WALL_TOL, a 0'0" wall)
+// or sit on a straight run between their neighbours (within 1/8"), on an open ring.
+const STRAIGHT_TOL = 0.01;
 function cleanRing(ring) {
   let out = ring.slice(), changed = true;
   while (changed && out.length > 3) {
@@ -727,7 +729,7 @@ function cleanRing(ring) {
       const a = out[(i - 1 + out.length) % out.length], p = out[i], b = out[(i + 1) % out.length];
       if (samePt(a, p)) { out.splice(i, 1); changed = true; break; }
       const pr = projectOnto(p, a, b);
-      if (pr.off < 1e-4 && pr.t > 0 && pr.t < 1) { out.splice(i, 1); changed = true; break; }
+      if (pr.off < STRAIGHT_TOL && pr.t > 0 && pr.t < 1) { out.splice(i, 1); changed = true; break; }
     }
   }
   return out;
@@ -835,7 +837,7 @@ function shapeWithPiece(shape, piecePts, op) {
   if (res.rings.length > 1 || res.pinched) {
     return { error: op === 'union' ? 'they don’t share a wall' : 'it would leave a hole or split the area in two' };
   }
-  const points = rotateRingTo(res.rings[0], shape.points);
+  const points = rotateRingTo(tidyOutline(res.rings[0]), shape.points);
   const wallMap = map => remapByWall(map, i => {
     const a = shape.points[i], b = shape.points[i + 1];
     for (let j = 0; j < points.length - 1; j++) if (samePt(points[j], a) && samePt(points[j + 1], b)) return j;
@@ -846,6 +848,15 @@ function shapeWithPiece(shape, piecePts, op) {
   return { points, arcs, dimOffsets: wallMap(shape.dimOffsets) };
 }
 
+// A closed outline without 0'0" walls or straight-through corners. The closing
+// point is made to repeat the first exactly.
+function tidyOutline(points) {
+  let r = points.slice(0, -1);
+  if (!samePt(points[points.length - 1], points[0])) r = points.slice();
+  r = cleanRing(r);
+  return [...r.map(p => ({ x: p.x, y: p.y })), { x: r[0].x, y: r[0].y }];
+}
+
 // The closed outline `piecePts` with each corner moved onto a nearby corner of
 // any of `shapes`, or else onto a nearby wall, so the edits made to several
 // areas from one piece agree to the last digit (no hairline between them).
@@ -854,5 +865,5 @@ function snapPieceToShapes(piecePts, shapes) {
   const rings = shapes.map(ringOf);
   r = r.map(p => { for (const R of rings) { const v = R.find(q => samePt(p, q)); if (v) return { x: v.x, y: v.y }; } return p; });
   for (const R of rings) r = snapRingTo(r, R);
-  return [...r, { ...r[0] }];
+  return tidyOutline([...r, { ...r[0] }]);
 }
