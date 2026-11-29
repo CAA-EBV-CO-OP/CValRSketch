@@ -873,7 +873,7 @@ function redoHistory() {
 }
 
 function getStart() { return state.startPoint || { x: 0, y: 0 }; }
-function setStartPoint(p) { pushUndo(); state.startPoint = { x: p.x, y: p.y }; render(); }
+function setStartPoint(p) { pushUndo(); dropDragFence(); state.startPoint = { x: p.x, y: p.y }; render(); }
 function resetStart() { if (state.startPoint === null) return; pushUndo(); state.startPoint = null; render(); }
 function offsetStart() {
   const input = document.getElementById('start-offset');
@@ -1988,9 +1988,16 @@ function finalizeFenceSelection(a, b) {
     sel.shapeVerts.forEach(({ shapeId }) => per.set(shapeId, (per.get(shapeId) || 0) + 1));
     per.forEach((n, id) => { const sh = state.shapes.find(x => x.id === id); if (sh && n < sh.points.length - 1) sel.off.push('shape:' + id); });
   }
+  // Outside Fence mode (a drag in Walk / Edit) a fence that caught nothing is no fence:
+  // no panel, no move box, and the keys stay with the walk box or the selection.
+  sel.fromDrag = state.mode !== 'fence';
+  if (sel.fromDrag && !sel.shapeVerts.length && !sel.inProgVerts.length && !sel.annEnds.length) { state.fenceSelection = null; render(); return; }
   state.fenceSelection = sel;
   render();
 }
+// A fence made by a drag in Walk is dropped once drawing carries on (a start point
+// set, a walk key acted on), so it never keeps the keys.
+function dropDragFence() { if (state.fenceSelection && state.fenceSelection.fromDrag && state.mode === 'walk') state.fenceSelection = null; }
 // The fence selection limited to the groups ticked in the Fence panel.
 function fenceOn() {
   const sel = state.fenceSelection;
@@ -4427,6 +4434,7 @@ function compassDir(dir) {
 function addCmd() {
   const input = document.getElementById('cmd');
   if (!input) return;
+  dropDragFence();
   // Direction first, then a length: the length goes the previewed way.
   // ...also right after a repeat press applied a jump with nothing further lined up:
   // the number goes on in the direction last pressed (r r 3 Enter = 3' more right).
@@ -4546,6 +4554,7 @@ function moveCornerCursor(dir) {
 // Enter on the cursor: start a walk there (from Edit, switch to Walk first).
 function startWalkAtCursor() {
   if (!kbCursor) return false;
+  dropDragFence();
   const p = kbCursor;
   if (state.mode !== 'walk') document.querySelector('#mode-tabs button[data-mode="walk"]').click();
   state.segments = []; state.preview = null;
@@ -4575,6 +4584,7 @@ function renderCornerCursor(W) {
 // lines up (used for the onward preview after a repeat).
 let armedDir = null;   // the direction last pressed in this walk (for a typed distance)
 function handleAutoExtendKey(dir, quiet = false) {
+  dropDragFence();
   if (state.mode === 'walk') armedDir = dir;
   // Before a walk has a start, a direction moves the corner cursor instead.
   if (state.mode === 'walk' && state.segments.length === 0 && state.startPoint === null && cornerCursorActive()) { moveCornerCursor(dir); return; }
@@ -5356,7 +5366,7 @@ svg.addEventListener('mouseup', () => {
 // A left-drag that starts on empty canvas or inside an area's fill (not a wall,
 // corner, label or dimension) draws a fence once the mouse has moved more than
 // FENCE_DRAG_PX; a plain click keeps its meaning (Walk: drop the start; Edit: select).
-const FENCE_DRAG_PX = 5;
+const FENCE_DRAG_PX = 8;   // a click with a small wobble (3-4 px) stays a click
 let fencePending = null, fenceDragEnded = 0;
 svg.addEventListener('mousedown', e => {
   if (e.button !== 0 || (state.mode !== 'walk' && state.mode !== 'edit') || galleryActive() || panMode) return;
@@ -8004,7 +8014,8 @@ window.addEventListener('keydown', (e) => {
   // A fence selection (Fence mode, or dragged in Walk / Edit): typing an offset goes
   // straight into its move box, and Enter there moves it. Delete/Backspace/Esc keep their
   // fence meaning. An arrow does the same as typing its direction: a line-up preview.
-  if (!mod && !e.altKey && state.fenceSelection && !galleryActive()) {
+  const fenceTicked = state.fenceSelection && (o => o.shapeVerts.length + o.inProgVerts.length + o.annEnds.length > 0)(fenceOn());
+  if (!mod && !e.altKey && fenceTicked && !galleryActive()) {
     const gm = document.getElementById('group-move'), arrow = LINEUP_KEYS[e.key];
     if (gm && arrow) { e.preventDefault(); gm.focus(); gm.value = arrow; gm.dispatchEvent(new Event('input')); return; }
     if (gm && e.key.length === 1 && e.key !== ' ') { gm.focus(); return; }
