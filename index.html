@@ -1831,7 +1831,7 @@ function renderSidebar() {
     if (state.mode === 'walk') html += sidebarWalk();
     if (state.mode === 'edit') html += sidebarEdit();
     if (state.mode === 'split') html += sidebarSplit();
-    if (state.mode === 'fence') html += sidebarFence();
+    if (state.mode === 'fence' || state.fenceSelection) html += sidebarFence();
     if (state.mode === 'text') html += sidebarText();
     html += sidebarOffsets();
   }
@@ -5349,8 +5349,40 @@ function showWalkHint(text) {
 // In Walk, a click on the drawing (picking a start, dragging a label, panning, Measure)
 // or closing a menu hands the keyboard back to the walk box, so typing never goes nowhere.
 svg.addEventListener('mouseup', () => {
-  if (state.mode === 'walk' && !document.getElementById('modal-host').children.length && !document.getElementById('floor-menu')) setTimeout(focusWalkInput, 0);
+  if (state.mode === 'walk' && !document.getElementById('modal-host').children.length && !document.getElementById('floor-menu'))
+    setTimeout(() => { if (state.fenceSelection) { const gm = document.getElementById('group-move'); if (gm) gm.focus(); } else focusWalkInput(); }, 0);
 });
+// ----- Drag to fence in Walk and Edit -----
+// A left-drag that starts on empty canvas or inside an area's fill (not a wall,
+// corner, label or dimension) draws a fence once the mouse has moved more than
+// FENCE_DRAG_PX; a plain click keeps its meaning (Walk: drop the start; Edit: select).
+const FENCE_DRAG_PX = 5;
+let fencePending = null, fenceDragEnded = 0;
+svg.addEventListener('mousedown', e => {
+  if (e.button !== 0 || (state.mode !== 'walk' && state.mode !== 'edit') || galleryActive() || panMode) return;
+  if (state.offsetPick || traceActive() || state.shapeDrag || state.shapeMovePick) return;
+  const t = e.target;
+  if (!(t === svg || (t.classList && t.classList.contains('shape-fill')))) return;
+  fencePending = { x: e.clientX, y: e.clientY, start: screenToWorld(e.clientX, e.clientY) };
+});
+window.addEventListener('mousemove', e => {
+  if (!fencePending || state.fenceDraw) return;
+  if (Math.hypot(e.clientX - fencePending.x, e.clientY - fencePending.y) <= FENCE_DRAG_PX) return;
+  state.fenceDraw = { start: fencePending.start, end: screenToWorld(e.clientX, e.clientY) };
+  fencePending.dragging = true;
+  render();
+});
+window.addEventListener('mouseup', () => {
+  if (!fencePending) return;
+  const dragged = fencePending.dragging;
+  fencePending = null;
+  if (!dragged) return;
+  fenceDragEnded = Date.now();
+  // fenceMouseUp (also on window) finalizes the selection; then hand the keys to its box.
+  setTimeout(() => { const gm = document.getElementById('group-move'); if (gm && state.fenceSelection) gm.focus(); }, 0);
+});
+// The click that ends a drag must not also drop a start point or select an area.
+svg.addEventListener('click', e => { if (Date.now() - fenceDragEnded < 250) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 document.querySelectorAll('#mode-tabs button').forEach(b => {
   b.addEventListener('click', () => { if (b.dataset.mode === 'walk') setTimeout(focusWalkInput, 0); });
 });
@@ -6148,7 +6180,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. Pressing the same direction again applies it: r r = one jump, r r r = two (letters and arrows alike); r 3 Enter = 3 feet; Backspace takes the last one back.'],
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. Pressing the same direction again applies it: r r = one jump, r r r = two (letters and arrows alike); r 3 Enter = 3 feet; Backspace takes the last one back. In Walk and Edit, drag on empty space or inside an area to fence what you want to move.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
@@ -7945,6 +7977,14 @@ window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (!mod && !e.altKey && (e.key === 'm' || e.key === 'M') && !galleryActive()) { e.preventDefault(); toggleMeasure(); return; }
   if (e.key === 'F1' || (!mod && !e.altKey && e.key === '?')) { e.preventDefault(); openHelp(); return; }
+  // A fence selection (Fence mode, or dragged in Walk / Edit): typing an offset goes
+  // straight into its move box, and Enter there moves it. Delete/Backspace/Esc keep their
+  // fence meaning. An arrow does the same as typing its direction: a line-up preview.
+  if (!mod && !e.altKey && state.fenceSelection && !galleryActive()) {
+    const gm = document.getElementById('group-move'), arrow = LINEUP_KEYS[e.key];
+    if (gm && arrow) { e.preventDefault(); gm.focus(); gm.value = arrow; gm.dispatchEvent(new Event('input')); return; }
+    if (gm && e.key.length === 1 && e.key !== ' ') { gm.focus(); return; }
+  }
   // Walk mode: an arrow with nothing focused acts as it does in the walk box (preview a
   // wall, or move the corner cursor before a start); Shift+Arrow keeps stepping the start.
   if (!mod && !e.altKey && !e.shiftKey && state.mode === 'walk' && LINEUP_KEYS[e.key] && !galleryActive() && !pointerOnDrawingTarget) {
@@ -7976,14 +8016,6 @@ window.addEventListener('keydown', (e) => {
   if (!mod && !e.altKey && state.mode === 'walk' && e.key.length === 1 && !galleryActive()) {
     const cmd = document.getElementById('cmd');
     if (cmd) { cmd.focus(); return; }   // the key lands in the newly focused input
-  }
-  // Fence mode with a selection: typing an offset (e.g. 3'6 r) goes straight into the
-  // move box, and Enter there moves the fence. Delete/Backspace/Esc keep their fence meaning.
-  // An arrow key does the same as typing its direction: a line-up preview that way.
-  if (!mod && !e.altKey && state.mode === 'fence' && state.fenceSelection && !galleryActive()) {
-    const gm = document.getElementById('group-move'), arrow = LINEUP_KEYS[e.key];
-    if (gm && arrow) { e.preventDefault(); gm.focus(); gm.value = arrow; gm.dispatchEvent(new Event('input')); return; }
-    if (gm && e.key.length === 1 && e.key !== ' ') { gm.focus(); return; }
   }
   // Keyboard corner cursor (see moveCornerCursor): arrows, or l/r/u/d in Edit with
   // nothing selected, step it; Enter starts a walk there; Esc clears it.
@@ -8020,8 +8052,8 @@ window.addEventListener('keydown', (e) => {
   else if (currentWallRemoval() && e.key === 'Enter') { e.preventDefault(); applyWallRemoval(); }
   else if (e.key === 'Escape' && currentWallRemoval()) { cancelWallRemoval(); }
   else if (e.key === 'Escape' && state.mode === 'edit' && state.selection) { state.selection = null; render(); }
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && state.mode === 'fence' && state.fenceSelection) { e.preventDefault(); deleteFenced(); }
-  else if (e.key === 'Escape' && state.mode === 'fence' && (state.fenceSelection || state.fenceDraw)) { state.fenceDraw = null; state.fenceSelection = null; render(); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && state.fenceSelection) { e.preventDefault(); deleteFenced(); }
+  else if (e.key === 'Escape' && (state.fenceSelection || state.fenceDraw)) { state.fenceDraw = null; state.fenceSelection = null; render(); focusWalkInput(); }
   else if (state.mode === 'text' && state.selectedLabel !== null && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); deleteLabel(state.selectedLabel); }
   else if (e.key === 'Escape' && state.mode === 'text' && state.selectedLabel !== null) { state.selectedLabel = null; render(); }
   else if (e.shiftKey && !mod && state.mode === 'walk' && state.segments.length === 0 && state.startPoint !== null &&
