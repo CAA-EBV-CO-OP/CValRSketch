@@ -678,3 +678,181 @@ function findAlignedCandidates(priorSegments, dir, start, shapes) {
   out.sort((a, b) => a.along - b.along);
   return out;
 }
+
+// ----- Adding a walked piece to an area, or cutting it out of one -------------
+// A small polygon overlay for the simple, mostly rectilinear outlines this app
+// draws. Vertices of each ring are first snapped onto the other ring's vertices
+// and walls (within WALL_TOL), so a piece walked against an existing wall shares
+// that wall exactly instead of leaving a hairline gap or sliver. Every wall piece
+// is then kept or dropped by which side of it lies inside the result.
+
+function ptInRing(p, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+// Move each vertex of `ring` onto a nearby vertex, or else a nearby wall, of `other`.
+function snapRingTo(ring, other) {
+  return ring.map(p => {
+    const v = other.find(q => samePt(p, q));
+    if (v) return { x: v.x, y: v.y };
+    for (let k = 0; k < other.length; k++) {
+      const a = other[k], b = other[(k + 1) % other.length], pr = projectOnto(p, a, b);
+      if (pr.off < WALL_TOL && pr.t > 0 && pr.t < 1) return { x: a.x + (b.x - a.x) * pr.t, y: a.y + (b.y - a.y) * pr.t };
+    }
+    return { x: p.x, y: p.y };
+  });
+}
+
+// Where segments a→b and c→d cross strictly inside both, or null.
+function segCross(a, b, c, d) {
+  const r = { x: b.x - a.x, y: b.y - a.y }, s = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den, u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  if (t <= 1e-9 || t >= 1 - 1e-9 || u <= 1e-9 || u >= 1 - 1e-9) return null;
+  return { x: a.x + r.x * t, y: a.y + r.y * t };
+}
+
+// Drop vertices that sit on a straight run (or repeat), on an open ring.
+function cleanRing(ring) {
+  let out = ring.slice(), changed = true;
+  while (changed && out.length > 3) {
+    changed = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i - 1 + out.length) % out.length], p = out[i], b = out[(i + 1) % out.length];
+      if (samePt(a, p)) { out.splice(i, 1); changed = true; break; }
+      const pr = projectOnto(p, a, b);
+      if (pr.off < 1e-4 && pr.t > 0 && pr.t < 1) { out.splice(i, 1); changed = true; break; }
+    }
+  }
+  return out;
+}
+
+// Boolean of two closed outlines (`points` arrays whose last point repeats the
+// first). op: 'union' | 'difference' (a minus b) | 'intersection'.
+// Returns { rings, pinched }: each ring closed, interior on the same turning side
+// as `a`; `pinched` when two parts of the result only touch at a corner.
+function polygonBoolean(aPts, bPts, op) {
+  let A = aPts.slice(0, -1).map(p => ({ x: p.x, y: p.y }));
+  let B = snapRingTo(bPts.slice(0, -1), A);
+  A = snapRingTo(A, B);
+  const nodes = [];
+  const nodeId = p => {
+    for (let i = 0; i < nodes.length; i++) if (samePt(nodes[i], p)) return i;
+    nodes.push({ x: p.x, y: p.y });
+    return nodes.length - 1;
+  };
+  A.forEach(nodeId); B.forEach(nodeId);
+  const edges = R => R.map((p, i) => [p, R[(i + 1) % R.length]]);
+  const eA = edges(A), eB = edges(B);
+  for (const [a, b] of eA) for (const [c, d] of eB) { const x = segCross(a, b, c, d); if (x) nodeId(x); }
+  // Wall pieces between consecutive nodes along each wall, deduplicated.
+  const pieces = new Map();
+  for (const [a, b] of [...eA, ...eB]) {
+    const on = [];
+    nodes.forEach((n, id) => {
+      const pr = projectOnto(n, a, b);
+      if (pr.off < WALL_TOL && pr.t > -1e-6 && pr.t < 1 + 1e-6) on.push({ id, t: pr.t });
+    });
+    on.sort((p, q) => p.t - q.t);
+    for (let k = 0; k < on.length - 1; k++) {
+      const u = on[k].id, v = on[k + 1].id;
+      if (u !== v) pieces.set(Math.min(u, v) + ':' + Math.max(u, v), [u, v]);
+    }
+  }
+  const keep = p => {
+    const ia = ptInRing(p, A), ib = ptInRing(p, B);
+    return op === 'union' ? ia || ib : op === 'intersection' ? ia && ib : ia && !ib;
+  };
+  // Directed boundary edges, result on the left (screen coordinates, Y down).
+  const out = new Map();
+  for (const [u, v] of pieces.values()) {
+    const p = nodes[u], q = nodes[v], L = Math.hypot(q.x - p.x, q.y - p.y);
+    if (L < 1e-9) continue;
+    const d = Math.min(0.01, L / 4), m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+    const nx = (q.y - p.y) / L, ny = -(q.x - p.x) / L;           // left of p→q on screen
+    const inL = keep({ x: m.x + nx * d, y: m.y + ny * d }), inR = keep({ x: m.x - nx * d, y: m.y - ny * d });
+    if (inL === inR) continue;
+    const [s, e] = inL ? [u, v] : [v, u];
+    if (!out.has(s)) out.set(s, []);
+    out.get(s).push(e);
+  }
+  let pinched = false;
+  for (const l of out.values()) if (l.length > 1) pinched = true;
+  const rings = [];
+  for (const [s0] of out) {
+    while (out.get(s0) && out.get(s0).length) {
+      const ring = [];
+      let cur = s0, guard = 0;
+      while (guard++ < 10000) {
+        const l = out.get(cur);
+        if (!l || !l.length) break;
+        ring.push(nodes[cur]);
+        cur = l.shift();
+        if (cur === s0) break;
+      }
+      const r = cleanRing(ring);
+      if (r.length >= 3) rings.push(r);
+    }
+  }
+  const sA = polygonSignedArea(aPts) >= 0;
+  return {
+    pinched,
+    rings: rings.map(r => {
+      const c = [...r, { ...r[0] }];
+      return (polygonSignedArea(c) >= 0) === sA ? c : c.reverse();
+    }),
+  };
+}
+
+// Start the closed ring `pts` at the point nearest `ref[0]`, so the first walls
+// of an edited area stay where they were.
+function rotateRingTo(pts, ref) {
+  const r = pts.slice(0, -1);
+  let best = 0, bd = Infinity;
+  r.forEach((p, i) => { const d = Math.hypot(p.x - ref[0].x, p.y - ref[0].y); if (d < bd) { bd = d; best = i; } });
+  const o = [...r.slice(best), ...r.slice(0, best)];
+  return [...o, { ...o[0] }];
+}
+
+// Overlap area of two outlines (straight walls), in square feet.
+function overlapArea(aPts, bPts) {
+  return polygonBoolean(aPts, bPts, 'intersection').rings.reduce((s, r) => s + polygonArea(r), 0);
+}
+
+// The outline `shape` would have after adding (op 'union') or cutting out
+// (op 'difference') the closed outline `piecePts`, or { error } when the result
+// would not be one simple area. Walls that survive whole keep their curve and
+// dimension-label nudge; a curved wall the piece would touch blocks the edit.
+function shapeWithPiece(shape, piecePts, op) {
+  const res = polygonBoolean(shape.points, piecePts, op);
+  if (!res.rings.length) return { error: op === 'union' ? 'nothing left' : 'it would remove the whole area' };
+  if (res.rings.length > 1 || res.pinched) {
+    return { error: op === 'union' ? 'they don’t share a wall' : 'it would leave a hole or split the area in two' };
+  }
+  const points = rotateRingTo(res.rings[0], shape.points);
+  const wallMap = map => remapByWall(map, i => {
+    const a = shape.points[i], b = shape.points[i + 1];
+    for (let j = 0; j < points.length - 1; j++) if (samePt(points[j], a) && samePt(points[j + 1], b)) return j;
+    return null;
+  });
+  const arcs = wallMap(shape.arcs);
+  if (Object.keys(shape.arcs || {}).length !== Object.keys(arcs || {}).length) return { error: 'it would cut a curved wall' };
+  return { points, arcs, dimOffsets: wallMap(shape.dimOffsets) };
+}
+
+// The closed outline `piecePts` with each corner moved onto a nearby corner of
+// any of `shapes`, or else onto a nearby wall, so the edits made to several
+// areas from one piece agree to the last digit (no hairline between them).
+function snapPieceToShapes(piecePts, shapes) {
+  let r = piecePts.slice(0, -1);
+  const rings = shapes.map(ringOf);
+  r = r.map(p => { for (const R of rings) { const v = R.find(q => samePt(p, q)); if (v) return { x: v.x, y: v.y }; } return p; });
+  for (const R of rings) r = snapRingTo(r, R);
+  return [...r, { ...r[0] }];
+}

@@ -25,8 +25,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.45.1"></script>
-<script src="dictation.js?v=0.45.1"></script>
+<script src="core.js?v=0.47.0"></script>
+<script src="dictation.js?v=0.47.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -237,7 +237,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.45.1</span>
+  <span class="version-chip" id="app-version">v0.47.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -3970,27 +3970,118 @@ function closeShape() {
     finishNewShape(shape, rebuild);
     return;
   }
-  // Cancel / Esc in the picker keeps the walk intact.
-  openNewAreaModal(`Area ${state.nextShapeId}`, (label, type) => {
+  const newArea = (cuts, piece) => openNewAreaModal(`Area ${state.nextShapeId}`, (label, type) => {
     pushUndo();
     const shape = {
       id: state.nextShapeId++,
-      points: pointsToUse,
-      segments: rebuild ? [] : [...state.segments],
+      points: cuts.length ? piece : pointsToUse,
+      segments: rebuild || cuts.length ? [] : [...state.segments],
       label, type, floor: state.activeFloor, building: newShapeBuilding(),
     };
-    finishNewShape(shape, rebuild);
+    cuts.forEach(applyPieceEdit);
+    finishNewShape(shape, rebuild || cuts.length > 0);
   });
+  // Cancel / Esc in the pickers keeps the walk intact.
+  const po = pieceOptions(pointsToUse);
+  if (!po) { newArea([]); return; }
+  openPieceModal(po, newArea);
 }
-function finishNewShape(shape, rebuild) {
-  if (rebuild) rebuildSegments(shape);
-  state.shapes.push(shape);
+
+// ----- What the closed piece is: a new area, or part of an existing one -------
+// A piece walked against an area (a corner added to a mechanical room) can be
+// added to it instead of standing alone, and cut out of any area it lies over
+// (the basement it was walked inside) so the totals don't count it twice.
+function pieceOptions(points) {
+  const shapes = shapesOnFloor(state.activeFloor);
+  if (!shapes.length) return null;
+  const piece = snapPieceToShapes(points, shapes);
+  const area = polygonArea(piece);
+  const merges = [], cuts = [];
+  for (const sh of shapes) {
+    const u = shapeWithPiece(sh, piece, 'union');
+    if (!u.error && polygonArea(u.points) > shapeArea(sh) + 0.05) merges.push({ sh, res: u });
+    if (overlapArea(sh.points, piece) > 0.05) cuts.push({ sh, res: shapeWithPiece(sh, piece, 'difference') });
+  }
+  if (!merges.length && !cuts.length) return null;
+  return { piece, area, merges, cuts };
+}
+function applyPieceEdit({ sh, res }) {
+  sh.points = res.points;
+  sh.arcs = res.arcs; sh.dimOffsets = res.dimOffsets;
+  if (!sh.arcs) delete sh.arcs;
+  if (!sh.dimOffsets) delete sh.dimOffsets;
+  rebuildSegments(sh);
+}
+function openPieceModal(po, newArea) {
+  const m = createModal();
+  const div = document.createElement('div');
+  div.className = 'modal';
+  div.id = 'piece-modal';
+  div.style.maxWidth = '520px';
+  const sf = a => Math.round(a).toLocaleString() + ' sf';
+  const typeName = t => (TYPES[t] && TYPES[t].name) || t;
+  div.innerHTML = `
+    <h3>Close this ${sf(po.area)} piece as…</h3>
+    <div class="radio-group">
+      <label><input type="radio" name="pc-into" value="new" checked> <b>New area</b>
+        <br><span style="font-size:11px;color:#777;">Pick its type and label next.</span></label>
+      ${po.merges.map((g, i) => `<label><input type="radio" name="pc-into" value="${i}"> <b>Add to “${escapeHtml(g.sh.label)}”</b>
+        <br><span style="font-size:11px;color:#777;">${escapeHtml(typeName(g.sh.type))}: ${sf(shapeArea(g.sh))} → ${sf(polygonArea(g.res.points))}</span></label>`).join('')}
+    </div>
+    ${po.cuts.length ? `<div style="font-size:12px;margin-top:8px;"><b>It lies over:</b></div>
+    ${po.cuts.map((c, i) => `<label style="display:block;font-size:13px;margin:3px 0;" data-cut-row="${i}"><input type="checkbox" data-cut="${i}" ${c.res.error ? 'disabled' : ''}>
+      Cut it out of “${escapeHtml(c.sh.label)}” <span style="font-size:11px;color:#777;">${c.res.error ? '— can’t: ' + escapeHtml(c.res.error) : `${sf(shapeArea(c.sh))} → ${sf(polygonArea(c.res.points))}`}</span></label>`).join('')}` : ''}
+    <div class="help" style="margin-top:6px;">Enter = OK, Esc = cancel and keep the walk. Undo puts everything back.</div>
+    <div class="modal-buttons">
+      <button type="button" onclick="closeModal()">Cancel</button>
+      <button type="button" class="primary" id="pc-ok">OK</button>
+    </div>`;
+  m.appendChild(div);
+  const radios = [...div.querySelectorAll('input[name="pc-into"]')];
+  const boxes = [...div.querySelectorAll('input[data-cut]')];
+  const touched = new Set();
+  boxes.forEach(b => b.addEventListener('change', () => touched.add(b)));
+  // Adding to an area: cut it out of whatever else it lies over, unless the user said otherwise.
+  // The area it is added to is never also cut.
+  const sync = () => {
+    const v = radios.find(r => r.checked).value, target = v === 'new' ? null : po.merges[+v].sh;
+    boxes.forEach(b => {
+      const c = po.cuts[+b.dataset.cut], isTarget = c.sh === target;
+      div.querySelector(`[data-cut-row="${b.dataset.cut}"]`).style.display = isTarget ? 'none' : '';
+      if (!touched.has(b) && !c.res.error) b.checked = !!target && !isTarget;
+    });
+  };
+  radios.forEach(r => r.addEventListener('change', sync));
+  sync();
+  const ok = () => {
+    const v = radios.find(r => r.checked).value, target = v === 'new' ? null : po.merges[+v];
+    const cuts = boxes.filter(b => b.checked && !b.disabled).map(b => po.cuts[+b.dataset.cut]).filter(c => !target || c.sh !== target.sh);
+    closeModal();
+    if (!target) { newArea(cuts, po.piece); return; }
+    pushUndo();
+    applyPieceEdit(target);
+    cuts.forEach(applyPieceEdit);
+    finishPieceWalk();
+  };
+  div.querySelector('#pc-ok').addEventListener('click', ok);
+  div.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); ok(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeModal(); }
+  });
+  (radios.find(r => r.checked) || radios[0]).focus();
+}
+function finishPieceWalk() {
   state.segments = [];
   state.startPoint = null;
   state.preview = null;    // a snap preview left over from stepping would otherwise draw a phantom leg from the origin
   state.enclose = null;
   state.closeOffer = null;
   render();
+}
+function finishNewShape(shape, rebuild) {
+  if (rebuild) rebuildSegments(shape);
+  state.shapes.push(shape);
+  finishPieceWalk();
 }
 
 // ----- New-area picker: label + type as buttons (replaces two prompt() boxes) -----
@@ -4637,6 +4728,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.47.0', '2026-11-28', 'Closing a walk next to an area now asks what the new piece is: a new area as before, or added to the area it touches (a corner added to a mechanical room). It can also be cut out of the area it was walked inside, so the basement does not count it twice. Undo puts it all back.'],
   ['0.45.1', '2026-10-13', 'The phone now keeps your sketch as you draw, open walk included, and brings it back after a reload or an update. When a newer version arrives while an older copy is showing (a slow connection), both pages offer to reload, and your sketch is kept.'],
   ['0.45.0', '2026-10-07', 'Area and dimension labels can now be dragged in Walk mode too (between walks), not only in Edit mode — so a label that lands in the wrong spot after closing an area can be moved straight away. In Fence mode, Set floor moves every shape the fence captured whole to another floor. On the phone, a walk continued from its start now describes its diagonal walls correctly.'],
   ['0.44.2', '2026-10-04', 'On the phone, tap the green start of an open walk to carry on from there, the other way round, when you can\'t walk back to the start. Tap it again to switch back.'],
