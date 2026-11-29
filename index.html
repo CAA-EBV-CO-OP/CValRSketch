@@ -17,6 +17,16 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+  // Theme: 'auto' (follow the system), 'light' or 'dark'. Kept per browser like the
+  // branding, not in project files, so opening someone else's sketch keeps your theme.
+  (function () {
+    var pref = 'auto';
+    try { pref = localStorage.getItem('cvalrTheme') || 'auto'; } catch (e) {}
+    var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  })();
+</script>
 <meta name="theme-color" content="#2b3a4a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -25,8 +35,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.47.0"></script>
-<script src="dictation.js?v=0.47.0"></script>
+<script src="core.js?v=0.48.0"></script>
+<script src="dictation.js?v=0.48.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -257,11 +267,161 @@
   #floor-bar .small-btn.danger { background: #c0392b; color: #fff; border-color: #a93226; }
   #floor-bar #building-select { font-size: 12px; padding: 3px 6px; border: 1px solid #c0c8d0; border-radius: 4px; background: #fff; }
 </style>
+<style id="theme-dark">
+  /* Dark theme. Colour tokens on :root, overridden when <html data-theme="dark">.
+     Only the live UI and the live canvas (#canvas-wrap #canvas) are themed: exports
+     serialize the drawing's own attributes without this CSS, so they stay light. */
+  :root {
+    --bg: #f0f0f0; --panel: #fff; --panel-2: #f4f7fa; --line: #ddd; --text: #222; --muted: #555; --faint: #777;
+    --input-bg: #fff; --input-line: #bbb; --accent: #2b6cb0; --accent-text: #2b6cb0;
+    --warn-bg: #fdecea; --warn-line: #e57373; --warn-text: #b71c1c;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #15191e; --panel: #1f252c; --panel-2: #262d35; --line: #3a444f; --text: #e8edf2; --muted: #c3ccd5; --faint: #a9b4bf;
+    --input-bg: #161b21; --input-line: #56626e; --accent: #4f95dc; --accent-text: #8cc4ff;
+    --warn-bg: #3a1a1c; --warn-line: #c0504d; --warn-text: #ffb3ad;
+  }
+  html[data-theme="dark"] body { background: var(--bg); color: var(--text); }
+  html[data-theme="dark"] header { background: #10151b; }
+  html[data-theme="dark"] header .version-chip, html[data-theme="dark"] header .autosave-chip { color: #b9c7d5; }
+  html[data-theme="dark"] header button:disabled { background: #2a3440; color: #8794a1; }
+  html[data-theme="dark"] #floor-bar { background: #1b2128; border-bottom-color: #333c46; color: var(--muted); }
+  html[data-theme="dark"] #floor-bar .ft-tabs button, html[data-theme="dark"] #floor-bar .small-btn, html[data-theme="dark"] #floor-bar #building-select { background: var(--panel-2); color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] #floor-bar .ft-tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  html[data-theme="dark"] aside { background: #171c22; border-left-color: #2c343d; }
+  html[data-theme="dark"] aside h2 { color: var(--muted); }
+  html[data-theme="dark"] .section { background: var(--panel); border-color: var(--line); }
+  html[data-theme="dark"] input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),
+  html[data-theme="dark"] select, html[data-theme="dark"] textarea { background: var(--input-bg); color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] ::placeholder { color: #8f9ba7; }
+  html[data-theme="dark"] :is(#rose-list, .rose-step select, .compass-angle select, .bm-merge) { background: var(--input-bg); color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] option { background: var(--input-bg); color: var(--text); }
+  html[data-theme="dark"] .help, html[data-theme="dark"] .pen-indicator, html[data-theme="dark"] .compass-angle, html[data-theme="dark"] .rose-step { color: var(--muted); }
+  html[data-theme="dark"] .help code { background: #2a3340; color: #dbe6f2; }
+  html[data-theme="dark"] .help a, html[data-theme="dark"] .about-modal a, html[data-theme="dark"] .whatsnew-modal .ver { color: var(--accent-text); }
+  html[data-theme="dark"] .seg-item { background: var(--panel-2); }
+  html[data-theme="dark"] .shape-item { background: var(--panel); border-color: var(--line); }
+  html[data-theme="dark"] .shape-item .meta { color: var(--faint); }
+  html[data-theme="dark"] .shape-item .actions button { background: #323b45; color: var(--text); }
+  html[data-theme="dark"] .shape-item .actions button.danger { background: #4a2326; color: #ff9a9a; }
+  html[data-theme="dark"] #totals .row.total { border-top-color: var(--line); }
+  html[data-theme="dark"] .field label { color: var(--muted); }
+  html[data-theme="dark"] .offer .row-buttons button.plain { background: var(--panel-2); color: var(--text); border-color: #5a6672; }
+  html[data-theme="dark"] .offer .row-buttons button.plain:hover { background: #2f3741; }
+  html[data-theme="dark"] .offer-head .offer-q { background: var(--panel-2); color: var(--text); border-color: #6a7682; }
+  html[data-theme="dark"] .offer .offer-help { color: var(--muted); }
+  html[data-theme="dark"] .enclose-box { background: #2e2a12; border-color: #c9a400; }
+  html[data-theme="dark"] .enclose-box h2 { color: #ffd84d; }
+  html[data-theme="dark"] .close-box { background: #13291d; border-color: #3aa26a; }
+  html[data-theme="dark"] .close-box h2 { color: #7ee2a8; }
+  html[data-theme="dark"] .type-btn { background: var(--panel-2); border-color: #46515c; color: var(--text); }
+  html[data-theme="dark"] .type-btn:hover { background: #2f3741; }
+  html[data-theme="dark"] .type-btn.sel { background: #1c3550; border-color: var(--accent); }
+  html[data-theme="dark"] .type-btn small { color: var(--faint); }
+  html[data-theme="dark"] .compass button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
+  html[data-theme="dark"] .rose-wedge { fill: #2a323b; stroke: var(--panel); }
+  html[data-theme="dark"] .rose-wedge.cardinal { fill: #323c47; }
+  html[data-theme="dark"] .rose-wedge:hover, html[data-theme="dark"] .rose-wedge.hover { fill: #34506e; }
+  html[data-theme="dark"] .rose-wedge.sel { fill: var(--accent); }
+  html[data-theme="dark"] .rose-label { fill: #dbe3ea; }
+  html[data-theme="dark"] .rose-label.sel { fill: #fff; }
+  html[data-theme="dark"] .rose-hub { fill: var(--panel); stroke: #46515c; }
+  html[data-theme="dark"] .closed-badge { color: #6fd39b; }
+  html[data-theme="dark"] .open-badge { color: #f0b354; }
+  html[data-theme="dark"] .modal { background: var(--panel); color: var(--text); }
+  html[data-theme="dark"] .modal .radio-group label { border-color: var(--line); }
+  html[data-theme="dark"] .modal .radio-group label:hover { background: var(--panel-2); }
+  html[data-theme="dark"] .modal-buttons button { background: #2a323b; color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] .modal-buttons button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  html[data-theme="dark"] .modal-buttons button.danger { background: #c44; border-color: #c44; color: #fff; }
+  html[data-theme="dark"] .settings-grid .row { border-bottom-color: var(--line); }
+  html[data-theme="dark"] .settings-grid .row .desc { color: var(--faint); }
+  html[data-theme="dark"] .legal-modal pre { background: var(--input-bg); border-color: var(--line); color: #dbe3ea; }
+  html[data-theme="dark"] .bm-table th { color: var(--muted); }
+  html[data-theme="dark"] .bm-table th, html[data-theme="dark"] .bm-table td { border-bottom-color: var(--line); }
+  html[data-theme="dark"] .floor-menu { background: var(--panel); color: var(--text); border-color: var(--line); color-scheme: dark; }
+  html[data-theme="dark"] .floor-menu button { background: var(--panel); color: var(--text); }
+  html[data-theme="dark"] .floor-menu button:hover { background: #2a333d; }
+  html[data-theme="dark"] .floor-menu button.active { background: var(--accent); color: #fff; }
+  html[data-theme="dark"] .floor-menu h4 { color: var(--muted); }
+  html[data-theme="dark"] .floor-menu h4.elmenu-sub { border-top-color: var(--line); }
+  html[data-theme="dark"] .floor-menu button span.area, html[data-theme="dark"] .floor-menu .hint, html[data-theme="dark"] .floor-menu .elmenu-step label { color: var(--faint); }
+  html[data-theme="dark"] .floor-menu .elmenu-step input { background: var(--input-bg); color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] .floor-menu .elmenu-err { color: #ff8a80; }
+  html[data-theme="dark"] .help-panel { background: var(--panel); border-color: var(--line); color: var(--text); }
+  html[data-theme="dark"] .help-nav { background: var(--panel); border-bottom-color: var(--line); }
+  html[data-theme="dark"] .help-nav a { color: #dbe3ea; border-color: #46515c; }
+  html[data-theme="dark"] .help-nav a.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  html[data-theme="dark"] .help-nav a.now { border-color: var(--accent-text); color: var(--accent-text); }
+  html[data-theme="dark"] .help-body h4 { color: #dbe6f2; }
+  html[data-theme="dark"] .help-body section.here { background: #1c2a3a; }
+  html[data-theme="dark"] .help-body code { background: #2a3340; }
+  html[data-theme="dark"] .help-do { background: #3a2a12; border-color: #a8742a; color: #ffcf8a; }
+  html[data-theme="dark"] .help-do.help-missing { background: #2a2f35; border-color: #4a525b; color: #a9b4bf; }
+  html[data-theme="dark"] #zoom-bar { background: rgba(31,37,44,.94); border-color: var(--line); }
+  html[data-theme="dark"] #zoom-bar button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
+  html[data-theme="dark"] #zoom-bar button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  html[data-theme="dark"] #zoom-bar .zb-pct { color: #dbe3ea; }
+
+  /* Inline colours written by the sidebar and dialogs (light greys, pale tints). */
+  html[data-theme="dark"] :is(aside, .modal, .floor-menu, .help-panel, #floor-bar) :is([style*="color:#555"], [style*="color: #555"], [style*="color:#666"], [style*="color: #666"], [style*="color:#444"], [style*="color: #444"], [style*="color:#333"], [style*="color:#777"], [style*="color: #777"], [style*="color:#888"], [style*="color: #888"], [style*="color:#999"], [style*="color: #999"], [style*="color:#2b3a4a"]) { color: var(--muted) !important; }
+  html[data-theme="dark"] :is(aside, .modal) :is([style*="background:#fff;"], [style*="background: #fff;"], [style*="background:#f6f7f9"], [style*="background:#f4f7fa"], [style*="background:#e9edf1"], [style*="background:#eaf2fb"]) { background: var(--panel-2) !important; }
+  html[data-theme="dark"] :is(aside, .modal) [style*="background:#fff4e6"] { background: #33230f !important; }
+  html[data-theme="dark"] :is(aside, .modal) :is([style*="background:#fdecea"], [style*="background:#fff;color:#b71c1c"]) { background: var(--warn-bg) !important; }
+  html[data-theme="dark"] :is(aside, .modal) [style*="color:#b71c1c"] { color: var(--warn-text) !important; }
+  html[data-theme="dark"] :is(aside, .modal) [style*="background:#fdf0f7"] { background: #351428 !important; }
+  html[data-theme="dark"] :is(aside, .modal) [style*="background:#ecfdf3"] { background: #13291d !important; }
+  html[data-theme="dark"] :is(aside, .modal) [style*="background:#fff3d6"] { background: #33290f !important; }
+  html[data-theme="dark"] :is(aside, .modal) :is([style*="color:#cc5500"], [style*="color:#c05621"]) { color: #ffa04d !important; }
+  html[data-theme="dark"] :is(aside, .modal) [style*="color:#2b6cb0"] { color: var(--accent-text) !important; }
+  html[data-theme="dark"] :is(aside, .modal) [style*="color:#1f7a45"] { color: #6fd39b !important; }
+
+  /* The live drawing only (an export preview's copy is not inside #canvas-wrap). */
+  html[data-theme="dark"] #canvas-wrap { background: #14181d; }
+  html[data-theme="dark"] #canvas-wrap #canvas [stroke="black"] { stroke: #e3e8ee; }
+  html[data-theme="dark"] #canvas-wrap #canvas :is([fill="#222"], [fill="#333"], [fill="#2b3a4a"]) { fill: #eef2f6; }
+  html[data-theme="dark"] #canvas-wrap #canvas :is([fill="#444"], [fill="#555"]) { fill: #cfd6dd; }
+  html[data-theme="dark"] #canvas-wrap #canvas :is([fill="#888"], [fill="#5a6b80"], [fill="#7c8a9c"]) { fill: #aab6c2; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#0066cc"] { fill: #8cc8ff; }
+  html[data-theme="dark"] #canvas-wrap #canvas :is([stroke="white"], [stroke="#fff"]) { stroke: #14181d; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#fff"] { fill: #1f252c; }
+  html[data-theme="dark"] #canvas-wrap #canvas [stroke="#2b6cb0"] { stroke: #6aaaf0; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#2b6cb0"] { fill: #6aaaf0; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#b0005d"] { fill: #ff7ab8; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#7a5f00"] { fill: #ffd54a; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#cc5500"] { fill: #ffa04d; }
+  html[data-theme="dark"] #canvas-wrap #canvas [stroke="#d32f2f"] { stroke: #ff6b6b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .visible-wall.selected { stroke: #6aaaf0 !important; }
+  html[data-theme="dark"] #canvas-wrap #canvas .visible-vertex { fill: #1f252c; stroke: #cfd6dd; }
+  html[data-theme="dark"] #canvas-wrap #canvas .visible-vertex.selected { fill: #6aaaf0; stroke: #14181d; }
+  html[data-theme="dark"] #canvas-wrap #canvas .visible-vertex.pickable { fill: #1d3d2b; stroke: #5fd08f; }
+  /* Area fills: each built-in type gets a dark version of its own colour, so types stay
+     recognisable; a custom colour from Settings is darkened by a hue-keeping filter. */
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#f4f0e6"] { fill: #463f2f; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#eaf4ea"] { fill: #26402f; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e3e4e6"] { fill: #3a3e44; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e8dcc8"] { fill: #4d3f28; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#f0e6f4"] { fill: #43304d; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e6e0d4"] { fill: #423b2f; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e9d3c4"] { fill: #52372a; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#dfe6d2"] { fill: #38452b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#d6e0e8"] { fill: #2b3c4b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e6ddec"] { fill: #3f334b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#ededed"] { fill: #3b3b3b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill:not([fill="#f4f0e6"], [fill="#eaf4ea"], [fill="#e3e4e6"], [fill="#e8dcc8"], [fill="#f0e6f4"], [fill="#e6e0d4"], [fill="#e9d3c4"], [fill="#dfe6d2"], [fill="#d6e0e8"], [fill="#e6ddec"], [fill="#ededed"]):not([fill^="url(#unfinishedHatch"]):not([fill^="url(#porchHatch"]) { filter: invert(1) hue-rotate(180deg) brightness(1.5); }
+  html[data-theme="dark"] #canvas-wrap #canvas :is(#unfinishedHatch, #porchHatch) [stroke] { stroke: #8f9ba7; }
+  /* A traced scan (white paper) is inverted so it doesn't glare; lines read light on dark. */
+  html[data-theme="dark"] #canvas-wrap #canvas image { filter: invert(1) hue-rotate(180deg) brightness(0.9); }
+  html[data-theme="dark"] #canvas-wrap #canvas .gallery-frame { fill: #1b2026; stroke: #46515c; }
+  html[data-theme="dark"] #canvas-wrap #canvas .gallery-caption { fill: #dbe3ea; }
+  html[data-theme="dark"] #theme-toggle { background: #34465a; }
+</style>
 </head>
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.47.0</span>
+  <span class="version-chip" id="app-version">v0.48.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -280,6 +440,7 @@
   <button id="btn-redo" onclick="redoHistory()" title="Redo (Ctrl+Y)">↷ Redo</button>
   <div class="sep"></div>
   <button onclick="openSettings()">⚙ Settings</button>
+  <button id="theme-toggle" onclick="toggleTheme()" title="Switch between light and dark (Settings has Auto)">☾ Dark</button>
   <button onclick="openExportPreview()" title="Preview the printable sheet, pick a page size, and export">🖨 Export / Preview</button>
   <button onclick="newProject()" title="Clear current sketch and start a new project (Ctrl+Z to recover)">🗋 New</button>
   <button onclick="saveJSON()" title="Save to the current file (Ctrl+S) — opens Save As if there is no file yet">Save</button>
@@ -1264,7 +1425,7 @@ function renderShape(sh, W, isGhost) {
   // Fill (active floor only). Ghosts of other floors are drawn as a no-fill dashed
   // outline so they read as a faint overlay without obscuring the active floor.
   const st = shapeStyle(sh);
-  const poly = addEl('path', { d, fill: isGhost ? 'none' : fillFor(st), stroke: isGhost ? '#2b6cb0' : 'black', 'stroke-width': isGhost ? 1.5 : 2, class: cls });
+  const poly = addEl('path', { d, fill: isGhost ? 'none' : fillFor(st), stroke: isGhost ? '#2b6cb0' : 'black', 'stroke-width': isGhost ? 1.5 : 2, class: isGhost ? cls : 'shape-fill' });
   if (isGhost) poly.setAttribute('stroke-dasharray', '6,4');
   else if (t.dashed) poly.setAttribute('stroke-dasharray', '8,5');
   if (!isGhost) {
@@ -5336,6 +5497,8 @@ function openSettings() {
     <div class="modal">
       <h3>Settings</h3>
       <div class="settings-grid">
+        <div class="row"><div><label for="set-theme">Theme</label><div class="desc">Auto follows your computer's light/dark setting. Exports always print light.</div></div>
+          <select id="set-theme">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<option value="${v}"${themePref() === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
         ${settingRow('showSegmentLabels', 'Show dimension labels on walls')}
         ${settingRow('showCentroidLabels', 'Show area label + sq ft at center')}
         ${settingRow('showVertexDots', 'Show vertex dots when not in edit mode')}
@@ -5485,6 +5648,8 @@ function applySettings() {
   state.settings.defaultLengthEditMode = document.getElementById('set-default-mode').value;
   state.settings.autoCloseFeet = parseFloat(document.getElementById('set-close').value) || 0.05;
   state.settings.ghostOpacity = parseFloat(document.getElementById('set-ghost-opacity').value) || 0.45;
+  const th = document.getElementById('set-theme');
+  if (th) setThemePref(th.value);
   // Fill palette: store only what differs from the built-in default for each type
   const ts = {};
   document.querySelectorAll('[data-pal-color]').forEach(inp => {
@@ -5507,6 +5672,33 @@ function applySettings() {
   renderAutosaveChip();
 }
 
+// ----- Theme (light / dark / auto) -----
+// The <head> script sets data-theme before the first paint; these keep it current.
+// The drawing's colours stay in its SVG attributes (what exports use); the dark
+// look comes from the theme-dark stylesheet, so nothing here touches exports.
+function themePref() { try { return localStorage.getItem('cvalrTheme') || 'auto'; } catch (e) { return 'auto'; } }
+function themeIsDark() {
+  const p = themePref();
+  return p === 'dark' || (p === 'auto' && !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
+}
+function applyTheme() {
+  const dark = themeIsDark();
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  const b = document.getElementById('theme-toggle');
+  if (b) b.textContent = dark ? '\u2600 Light' : '\u263E Dark';
+}
+function setThemePref(p) {
+  try { if (p === 'auto') localStorage.removeItem('cvalrTheme'); else localStorage.setItem('cvalrTheme', p); } catch (e) {}
+  applyTheme();
+}
+// The header button flips to the other look (an explicit choice; Settings has Auto).
+function toggleTheme() { setThemePref(themeIsDark() ? 'light' : 'dark'); }
+if (window.matchMedia) {
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const follow = () => { if (themePref() === 'auto') applyTheme(); };
+  if (mq.addEventListener) mq.addEventListener('change', follow); else if (mq.addListener) mq.addListener(follow);
+}
+
 function saveSettings() {
   localStorage.setItem('sketchWalkerSettings', JSON.stringify(state.settings));
 }
@@ -5522,6 +5714,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
   ['0.45.3', '2026-11-23', 'Measure no longer makes the pointer lag. Moving the mouse with Measure on used to redraw the whole sketch on every move; now only the measuring line and its length are redrawn, once per screen refresh. Measure also works in Fence mode now: measuring no longer wipes out what you fenced, and clicking a corner to measure can no longer drag that corner by accident. And with a fence selected, just type the move (e.g. 3 r for 3 ft right) and press Enter: no need to click into the box or press Move. Exports: wall lengths and area labels stay readable when the drawing is shrunk to fit a page, and each floor caption lists living area apart from carport, deck and other areas. The Label size slider now goes to 300%. Measurements: click one on the drawing to select it, then press Delete or its red × to remove it; pointing at a row in the Measurements list highlights it on the drawing, and Clear all now clears only the floor you are on. Export preview: a Text size slider updates the preview as you drag, and the preview window is bigger and resizable from its bottom-right corner. The preview also has a Subtitle box for the line under the title (empty prints the standard Not to scale note). Bigger labels no longer make area names overlap their square footage, and saved images use a sans-serif font. You can also drag wall lengths and area labels right on the preview page to tidy the layout before saving.'],
@@ -7348,6 +7541,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 
+applyTheme();           // header toggle label; data-theme itself was set in <head>
 autoRestoreSession();   // silently reopen the last session before the first paint
 if (helpPrefs().pinned && helpPrefs().open) openHelp();   // a pinned Help panel comes back with the app
 restoreFileHandle();    // pick the autosave file back up (or offer to resume it)
