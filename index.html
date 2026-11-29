@@ -2074,7 +2074,7 @@ function startVertexDrag(ev, shapeId, idx) {
   const p0 = { ...sh.points[idx] };
   const linked = [];
   shapesOnFloor(state.activeFloor).forEach(o => o.points.forEach((q, k) => {
-    if (k < o.points.length - 1 && Math.hypot(q.x - p0.x, q.y - p0.y) < 1e-6) linked.push({ id: o.id, k });
+    if (k < o.points.length - 1 && Math.hypot(q.x - p0.x, q.y - p0.y) < 1e-6 && (moveJoined || o.id === shapeId)) linked.push({ id: o.id, k });
   }));
   state.vertexDrag = { shapeId, idx, p0, linked, x: ev.clientX, y: ev.clientY, moved: false, guides: [] };
 }
@@ -2758,6 +2758,7 @@ function sidebarEdit() {
         </div>
         <h2 style="margin-top:14px;">Move Wall</h2>
         <div class="field"><label>By</label><input id="move-cmd" placeholder="e.g. 3'6 r  or  6&quot; d"></div>
+        ${joinedMoveOption(sh, 'wall', sel.idx)}
         <div class="row-buttons">
           <button data-act="moveWall" class="primary">Move wall</button>
         </div>
@@ -2792,6 +2793,7 @@ function sidebarEdit() {
         <div class="help">Position: (${p.x.toFixed(2)}, ${p.y.toFixed(2)}) ft</div>
         <h2 style="margin-top:10px;">Move</h2>
         <div class="field"><label>By</label><input id="move-cmd" placeholder="e.g. 3'6 r  or  6&quot; d"></div>
+        ${joinedMoveOption(sh, 'vertex', sel.idx)}
         <div class="row-buttons">
           <button data-act="moveVertex" class="primary">Move vertex</button>
         </div>
@@ -3327,6 +3329,31 @@ function clearWallArc() {
   render();
 }
 
+// ----- Joined areas: a moved wall or corner can carry the neighbour's with it -----
+// Ticked by default; the choice lasts for the session and also governs corner drags.
+let moveJoined = true;
+function joinedOthers(sh) {
+  const b = sh.building || DEFAULT_BUILDING;
+  return state.shapes.filter(o => o !== sh && o.floor === sh.floor && (o.building || DEFAULT_BUILDING) === b);
+}
+// "Also move Basement's wall" when another area shares this wall or corner.
+function joinedMoveOption(sh, kind, idx) {
+  const names = [...new Set(joinedMoveTargets(sh, kind, idx, joinedOthers(sh), false).map(t => t.shape.label || 'the next area'))];
+  if (!names.length) return '';
+  const who = names.length === 1 ? names[0] : names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1];
+  return `<label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:6px 0;cursor:pointer;">
+    <input type="checkbox" ${moveJoined ? 'checked' : ''} onchange="moveJoined = this.checked"> Also move ${escapeHtml(who)}'s ${kind === 'wall' ? 'wall' : 'corner'}</label>`;
+}
+// Move a wall or corner, and (when ticked) the matching wall or corner of every
+// area joined to it; one undo step is the caller's pushUndo(). True when this
+// area's own corners were merged, so an index-based selection is stale.
+function moveWithJoined(sh, kind, idx, dx, dy) {
+  const targets = moveJoined ? joinedMoveTargets(sh, kind, idx, joinedOthers(sh)) : [];
+  if (kind === 'wall') moveWallByVector(sh, idx, dx, dy); else moveVertexByVector(sh, idx, dx, dy);
+  const merged = mergeRepeatedCorners(sh);
+  moveJoinedTargets(targets, dx, dy);
+  return merged;
+}
 function moveSelectedWall() {
   const sel = state.selection;
   if (!sel || sel.kind !== 'wall') return;
@@ -3335,8 +3362,7 @@ function moveSelectedWall() {
   try {
     const seg = parseSegment(cmd);
     pushUndo();
-    moveWallByVector(sh, sel.idx, seg.dx, seg.dy);
-    if (mergeRepeatedCorners(sh)) state.selection = null;   // walls merged: the index moved
+    if (moveWithJoined(sh, 'wall', sel.idx, seg.dx, seg.dy)) state.selection = null;   // walls merged: the index moved   // walls merged: the index moved
     render();
   } catch (err) { alert(err.message); }
 }
@@ -3445,8 +3471,7 @@ function moveSelectedVertex() {
   try {
     const seg = parseSegment(cmd);
     pushUndo();
-    moveVertexByVector(sh, sel.idx, seg.dx, seg.dy);
-    if (mergeRepeatedCorners(sh)) state.selection = null;
+    if (moveWithJoined(sh, 'vertex', sel.idx, seg.dx, seg.dy)) state.selection = null;
     render();
   } catch (err) { alert(err.message); }
 }
@@ -4907,7 +4932,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Undo puts it all back.'],
+  ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Undo puts it all back.'],
   ['0.45.1', '2026-10-13', 'The phone now keeps your sketch as you draw, open walk included, and brings it back after a reload or an update. When a newer version arrives while an older copy is showing (a slow connection), both pages offer to reload, and your sketch is kept.'],
   ['0.45.0', '2026-10-07', 'Area and dimension labels can now be dragged in Walk mode too (between walks), not only in Edit mode — so a label that lands in the wrong spot after closing an area can be moved straight away. In Fence mode, Set floor moves every shape the fence captured whole to another floor. On the phone, a walk continued from its start now describes its diagonal walls correctly.'],
   ['0.44.2', '2026-10-04', 'On the phone, tap the green start of an open walk to carry on from there, the other way round, when you can\'t walk back to the start. Tap it again to switch back.'],

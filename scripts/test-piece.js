@@ -10,7 +10,7 @@ const vm = require('vm');
 const ctx = { console, Math };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'core.js'), 'utf8') +
-  ';this.api = { shapeWithPiece, snapPieceToShapes, polygonArea }; this.mergeRepeatedCorners = mergeRepeatedCorners;', ctx);
+  ';this.api = { shapeWithPiece, snapPieceToShapes, polygonArea }; this.mergeRepeatedCorners = mergeRepeatedCorners; this.joined = { joinedMoveTargets, moveJoinedTargets, moveWallByVector, moveVertexByVector, overlapArea };', ctx);
 const { shapeWithPiece, snapPieceToShapes, polygonArea } = ctx.api;
 
 const ring = pts => [...pts.map(([x, y]) => ({ x, y })), { x: pts[0][0], y: pts[0][1] }];
@@ -100,6 +100,44 @@ addAndCut('corners in thirds of a foot', [[X, Y], [X, Y + 2], [X - 3, Y + 2], [X
 }
 function probsOf(T, B) {
   return [...outlineProblems(T.points).map(s => 'mech ' + s), ...outlineProblems(B.points).map(s => 'basement ' + s)];
+}
+
+// Moving a wall shared with another area moves that area's matching wall too:
+// no overlap, no gap, and areas change only by the strip the wall moved over.
+function joinedWallMove(name, A, B, wall, dx, dy, expectA, expectB) {
+  const J = ctx.joined;
+  const targets = J.joinedMoveTargets(A, 'wall', wall, [A, B]);
+  J.moveWallByVector(A, wall, dx, dy);
+  ctx.mergeRepeatedCorners(A);
+  J.moveJoinedTargets(targets, dx, dy);
+  const probs = probsOf(A, B), over = J.overlapArea(A.points, B.points);
+  const aA = polygonArea(A.points), aB = polygonArea(B.points);
+  check(name, !probs.length && over < 1e-9 && Math.abs(aA - expectA) < 1e-9 && Math.abs(aB - expectB) < 1e-9,
+    `areas ${aA} / ${aB} (expected ${expectA} / ${expectB}), overlap ${over}, ${probs.join(', ') || 'outlines clean'}`);
+}
+// A mechanical room inside the basement, sharing three walls (the basement notches round it).
+joinedWallMove('shared wall moved 6": both areas follow, total unchanged',
+  { points: ring([[0, 10], [8, 10], [8, 16], [0, 16]]) },
+  { points: ring([[0, 0], [30, 0], [30, 20], [0, 20], [0, 16], [8, 16], [8, 10], [0, 10]]) },
+  2, 0, 0.5, 48 + 4, 552 - 4);   // the room's bottom wall (8,16)-(0,16) moves 6" down
+// Partial shared wall: the neighbour's wall runs on past both ends, so it gets two corners there.
+joinedWallMove('partial shared wall: neighbour gets a notch, total unchanged',
+  { points: ring([[10, 5], [20, 5], [20, 15], [10, 15]]) },
+  { points: ring([[0, 0], [10, 0], [10, 20], [0, 20]]) },
+  3, -0.5, 0, 105, 195);         // B's left wall (10,15)-(10,5) moves 6" left into A
+// The longer wall moved: the smaller neighbour's matching corners follow it.
+joinedWallMove('longer wall moved: neighbour corners on it follow',
+  { points: ring([[0, 0], [10, 0], [10, 20], [0, 20]]) },
+  { points: ring([[10, 5], [20, 5], [20, 15], [10, 15]]) },
+  1, 0.5, 0, 210, 95);
+// A corner shared by two areas moves in both.
+{
+  const J = ctx.joined;
+  const A = { points: ring([[0, 0], [10, 0], [10, 10], [0, 10]]) }, B = { points: ring([[10, 0], [20, 0], [20, 10], [10, 10]]) };
+  const t = J.joinedMoveTargets(A, 'vertex', 2, [A, B]);
+  J.moveVertexByVector(A, 2, 1, 0); J.moveJoinedTargets(t, 1, 0);
+  check('shared corner moves in both areas', JSON.stringify(A.points[2]) === JSON.stringify(B.points[3]) && J.overlapArea(A.points, B.points) < 1e-9
+    && Math.abs(polygonArea(A.points) + polygonArea(B.points) - 200) < 1e-9, JSON.stringify([A.points[2], B.points[3]]));
 }
 
 // Refusals: a cut that would leave a hole, an add that only touches at a corner.

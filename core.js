@@ -891,3 +891,73 @@ function snapPieceToShapes(piecePts, shapes) {
   for (const R of rings) r = snapRingTo(r, R);
   return tidyOutline([...r, { ...r[0] }]);
 }
+
+// ----- Moving a wall or corner together with the areas joined to it -----------
+// Other areas that share the moved wall or corner of `shape`, with the corners of
+// theirs that should move by the same vector: for a corner, their corners at the
+// same spot; for a wall, their corners lying on it (within its span). Where a
+// neighbour's straight wall runs on past an end of the moved wall, a corner is
+// inserted there first (insertVertexOnWall re-keys dimOffsets/arcs), so only the
+// shared part moves. With `insert` false nothing is changed (a preview: the
+// neighbour is reported whenever it shares any of the wall).
+// Returns [{ shape, idxs }]. Call it before moving `shape` itself.
+function joinedMoveTargets(shape, kind, idx, others, insert = true) {
+  const a = shape.points[idx], b = kind === 'wall' ? shape.points[idx + 1] : null;
+  const out = [];
+  for (const o of others) {
+    if (o === shape) continue;
+    if (kind !== 'wall') {
+      const idxs = [];
+      for (let k = 0; k < o.points.length - 1; k++) if (samePt(o.points[k], a)) idxs.push(k);
+      if (idxs.length) out.push({ shape: o, idxs });
+      continue;
+    }
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < WALL_TOL) continue;
+    const onSpan = q => { const pr = projectOnto(q, a, b); return pr.off < WALL_TOL && pr.t * L > -WALL_TOL && pr.t * L < L + WALL_TOL; };
+    // A straight wall of o along the moved wall, overlapping it by more than a point.
+    const overlaps = j => {
+      if (o.arcs && o.arcs[j]) return false;
+      const p = o.points[j], q = o.points[j + 1], u = projectOnto(p, a, b), v = projectOnto(q, a, b);
+      if (u.off > WALL_TOL || v.off > WALL_TOL) return false;
+      return (Math.min(1, Math.max(u.t, v.t)) - Math.max(0, Math.min(u.t, v.t))) * L > WALL_TOL;
+    };
+    let shared = false;
+    for (let j = 0; j < o.points.length - 1; j++) if (overlaps(j)) shared = true;
+    if (!shared && !o.points.slice(0, -1).some(onSpan)) continue;
+    if (!insert) { out.push({ shape: o, idxs: [] }); continue; }
+    // Corner where the moved wall's ends fall inside one of o's overlapping walls.
+    for (const end of [a, b]) {
+      for (let j = 0; j < o.points.length - 1; j++) {
+        if (!overlaps(j)) continue;
+        const p = o.points[j], q = o.points[j + 1], pr = projectOnto(end, p, q);
+        if (pr.off < WALL_TOL && pr.t > 0 && pr.t < 1 && !samePt(end, p) && !samePt(end, q)) { insertVertexOnWall(o, j, pr.t); break; }
+      }
+    }
+    // At an end of the moved wall, if o's wall carries on straight past it, the
+    // corner there is doubled: the copy on the outside stays, the inside one moves,
+    // so o steps out square instead of slanting.
+    const beyond = q => { const pr = projectOnto(q, a, b); return pr.off < WALL_TOL && (pr.t * L < -WALL_TOL || pr.t * L > L + WALL_TOL); };
+    const stays = new Set();
+    for (const end of [a, b]) {
+      const m = o.points.length - 1;
+      const k = o.points.findIndex((q, i) => i < m && samePt(q, end));
+      if (k < 0) continue;
+      const prev = o.points[(k - 1 + m) % m], next = o.points[(k + 1) % m];
+      if (beyond(prev)) { insertVertexOnWall(o, (k - 1 + m) % m, 1); stays.add(o.points[k === 0 ? m : k]); }
+      else if (beyond(next)) { insertVertexOnWall(o, k, 0); stays.add(o.points[k + 1]); }
+    }
+    const idxs = [];
+    for (let k = 0; k < o.points.length - 1; k++) if (onSpan(o.points[k]) && !stays.has(o.points[k])) idxs.push(k);
+    if (idxs.length) out.push({ shape: o, idxs });
+  }
+  return out;
+}
+// Move the corners joinedMoveTargets() found, then tidy each outline.
+function moveJoinedTargets(targets, dx, dy) {
+  for (const { shape, idxs } of targets) {
+    for (const k of idxs) { shape.points[k].x += dx; shape.points[k].y += dy; syncClosure(shape, k); }
+    rebuildSegments(shape);
+    mergeRepeatedCorners(shape);
+  }
+}
