@@ -14,6 +14,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.49.1] — 2026-11-29
+
+### Fixed
+- **A− / A+ stay put.** The interface text size buttons now sit in the top-right corner of the window, above the header, at one fixed size at every text size and window width (panel open or hidden). Before, they sat among the header buttons, which rewrap as the text grows, so each click moved them and the next click missed. Clicking A+ or A− again and again without moving the mouse keeps hitting the same button. The header keeps that corner free, so no other button slides under them.
+
+---
+
 ## [0.49.0] — 2026-11-29
 
 ### Added
