@@ -1320,6 +1320,7 @@ function render() {
 
   if (galleryActive()) { updateZoomBar(); renderGallery(); renderSidebar(); return; }
 
+  endViewGestureTransform();
   // SVG render
   const w = svg.clientWidth, h = svg.clientHeight;
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -1440,6 +1441,51 @@ function render() {
 // refresh and leave the side panel and autosave alone (a full render rebuilds both,
 // which made a touchpad gesture lag). Any other render() does the full job as before.
 let viewOnlyRender = false, viewRenderRaf = 0;
+// During a pan or zoom gesture (touchpad slide or pinch, wheel, middle-button or hand
+// drag) nothing is re-rendered: what is already drawn is moved with a CSS transform on
+// the canvas, once per screen refresh, and one real render follows when the gesture
+// settles (VIEW_SETTLE_MS after the last wheel event, or on mouse-up). The transform
+// maps the view last rendered (viewTransform) onto the wanted one (userView); a pan is
+// a pure translation, a zoom also scales (lines and labels look scaled until settle).
+// Clicks stay exact mid-gesture: the browser hit-tests through the transform, and
+// screenToWorld reads the transformed canvas box with viewTransform (the view drawn).
+const VIEW_SETTLE_MS = 140;
+let viewGestureRaf = 0, viewGestureTimer = 0, viewGestureOn = false, viewGestureFit = null;
+function viewGesture(settleMs = VIEW_SETTLE_MS) {
+  if (galleryActive() || !viewTransform || !userView) { requestViewRender(); return; }
+  viewGestureOn = true;
+  if (!viewGestureRaf) viewGestureRaf = requestAnimationFrame(() => {
+    viewGestureRaf = 0;
+    const R = viewTransform, U = userView;
+    if (!viewGestureOn || !R || !U) return;
+    const k = U.scale / R.scale;
+    svg.style.transformOrigin = '0 0';
+    svg.style.transform = `translate(${U.tx - k * R.tx}px, ${U.ty - k * R.ty}px) scale(${k})`;
+  });
+  clearTimeout(viewGestureTimer);
+  viewGestureTimer = settleMs == null || viewGestureHeld ? 0 : setTimeout(settleViewGesture, settleMs);
+}
+function settleViewGesture() {
+  if (!viewGestureOn) return;
+  viewOnlyRender = true;
+  try { render(); } finally { viewOnlyRender = false; }   // render() ends the transform
+}
+function endViewGestureTransform() {
+  if (viewGestureRaf) { cancelAnimationFrame(viewGestureRaf); viewGestureRaf = 0; }
+  clearTimeout(viewGestureTimer); viewGestureTimer = 0;
+  viewGestureOn = false; viewGestureFit = null; viewGestureHeld = false;
+  if (svg.style.transform) svg.style.transform = '';
+}
+// A press during a gesture: hold the settle render until the press is over, so the
+// element being clicked isn't redrawn away under it (the click would be lost). A handler
+// that renders on its own (a drag, a selection) ends the stand-in transform itself.
+let viewGestureHeld = false;
+function holdViewGesture() { if (viewGestureOn) { clearTimeout(viewGestureTimer); viewGestureTimer = 0; viewGestureHeld = true; } }
+function releaseViewGesture() { if (viewGestureHeld) { viewGestureHeld = false; setTimeout(settleViewGesture, 0); } }   // after the click
+window.addEventListener('mousedown', holdViewGesture, true);
+window.addEventListener('mouseup', releaseViewGesture);
+window.addEventListener('touchstart', holdViewGesture, { capture: true, passive: true });
+window.addEventListener('touchend', releaseViewGesture, { passive: true });
 function requestViewRender() {
   if (viewRenderRaf) return;
   viewRenderRaf = requestAnimationFrame(() => {
@@ -1948,6 +1994,8 @@ function renderFence(W) {
 }
 
 function screenToWorld(clientX, clientY) {
+  // Mid-gesture the canvas carries a stand-in transform; its box (below) includes it, so
+  // this still maps exactly onto the drawing as rendered with viewTransform.
   if (!viewTransform) return { x: 0, y: 0 };
   const rect = svg.getBoundingClientRect();
   const vbW = svg.viewBox.baseVal.width || rect.width;
@@ -6267,7 +6315,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. A preview counts only when you press Enter: l l reaches one leg on to the second stop (its steps and total are shown), l l u adds a leg up, a typed number sets the last leg, and Backspace takes back the last step (letters and arrows alike). In Walk and Edit, drag on empty space or inside an area to fence what you want to move, and Delete removes it. A touchpad pinch zooms only the drawing now, never the whole page, so the toolbars stay in reach, and a two-finger slide pans it (Settings has a switch if your mouse wheel pans instead of zooming). Zooming and panning are smoother: they no longer rebuild the side panel on every step.'],
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. A preview counts only when you press Enter: l l reaches one leg on to the second stop (its steps and total are shown), l l u adds a leg up, a typed number sets the last leg, and Backspace takes back the last step (letters and arrows alike). In Walk and Edit, drag on empty space or inside an area to fence what you want to move, and Delete removes it. A touchpad pinch zooms only the drawing now, never the whole page, so the toolbars stay in reach, and a two-finger slide pans it (Settings has a switch if your mouse wheel pans instead of zooming). Zooming and panning are smooth: during the gesture the drawing moves as a whole, and it is redrawn once when you stop.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
@@ -6934,25 +6982,26 @@ function withFitView(fn) {
   try { return fn(); } finally { userView = saved; render(); }
 }
 function svgPoint(clientX, clientY) {
-  const rect = svg.getBoundingClientRect();
+  const rect = (viewGestureOn ? svg.parentNode : svg).getBoundingClientRect();   // the canvas box, not its transformed drawing
   const vbW = svg.viewBox.baseVal.width || rect.width, vbH = svg.viewBox.baseVal.height || rect.height;
   return { x: (clientX - rect.left) * (vbW / rect.width), y: (clientY - rect.top) * (vbH / rect.height), kx: vbW / rect.width, ky: vbH / rect.height };
 }
 function zoomAt(factor, sx, sy) {
   if (galleryActive() || !viewTransform) return;
-  const fit = fitView(), base = userView || viewTransform;
+  const fit = viewGestureFit || (viewGestureFit = fitView()), base = userView || viewTransform;
   const scale = Math.max(fit.scale * 0.25, Math.min(fit.scale * 50, base.scale * factor));
   const f = scale / base.scale;
-  if (sx === undefined) { const r = svg.getBoundingClientRect(); const c = svgPoint(r.left + r.width / 2, r.top + r.height / 2); sx = c.x; sy = c.y; }
+  const button = sx === undefined;
+  if (button) { const r = svg.parentNode.getBoundingClientRect(); const c = svgPoint(r.left + r.width / 2, r.top + r.height / 2); sx = c.x; sy = c.y; }
   userView = { scale, tx: sx - (sx - base.tx) * f, ty: sy - (sy - base.ty) * f };
-  requestViewRender();
+  if (button) { viewGestureFit = null; requestViewRender(); } else viewGesture();
 }
 // Shift the view by screen pixels (two-finger slide, Shift+wheel).
 function panBy(dxPx, dyPx) {
   if (galleryActive() || !viewTransform) return;
   const base = userView || viewTransform, k = svgPoint(0, 0);
   userView = { scale: base.scale, tx: base.tx + dxPx * k.kx, ty: base.ty + dyPx * k.ky };
-  requestViewRender();
+  viewGesture();
 }
 // Chrome doesn't say whether a wheel event came from a mouse or a touchpad, so guess,
 // once per gesture (the guess holds until the events pause for 150 ms):
@@ -7011,9 +7060,9 @@ window.addEventListener('mousemove', (e) => {
   const dx = (e.clientX - panDrag.x) * k.kx, dy = (e.clientY - panDrag.y) * k.ky;
   if (Math.abs(dx) + Math.abs(dy) > 2) panDrag.moved = true;
   userView = { scale: panDrag.scale, tx: panDrag.tx + dx, ty: panDrag.ty + dy };
-  requestViewRender();
+  viewGesture(null);
 });
-window.addEventListener('mouseup', () => { if (panDrag) { panDrag.endedAt = Date.now(); window._panEnded = panDrag; panDrag = null; } });
+window.addEventListener('mouseup', () => { if (panDrag) { settleViewGesture(); panDrag.endedAt = Date.now(); window._panEnded = panDrag; panDrag = null; } });
 // A click that ends a pan drag (or any click while ✋ is on) must not also draw, pick or select.
 svg.addEventListener('click', (e) => {
   const ended = window._panEnded;
@@ -7030,8 +7079,8 @@ function pageMagnified() { const vv = window.visualViewport; return !!vv && Math
 document.addEventListener('wheel', (e) => {
   if (!e.ctrlKey || e.defaultPrevented || pageMagnified()) return;
   e.preventDefault();
-  const r = svg.getBoundingClientRect();
   const wrap = document.getElementById('canvas-wrap');
+  const r = (wrap || svg).getBoundingClientRect();
   if (!galleryActive() && wrap && wrap.contains(e.target) && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
     const pt = svgPoint(e.clientX, e.clientY);
     zoomAt(Math.exp(-e.deltaY * 0.01), pt.x, pt.y);
