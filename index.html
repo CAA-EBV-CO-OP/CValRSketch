@@ -124,6 +124,10 @@
   #guide-card .g-tour { display: flex; gap: 8px; text-align: left; align-items: flex-start; }
   #guide-card .g-tour small { color: var(--muted); }
   #guide-card .g-tick { width: 1.1em; color: #1f7a45; font-weight: bold; flex: none; }
+  #guide-card .g-ex { border-collapse: collapse; margin: 4px 0 6px; }
+  #guide-card .g-ex td { padding: 1px 10px 1px 0; vertical-align: top; }
+  #guide-card .g-ex td:first-child, #guide-card .g-keys td:first-child code { white-space: nowrap; }
+  #guide-card code { font: .95em ui-monospace, monospace; background: var(--panel-2); padding: 0 3px; border-radius: 3px; }
   #guide-card .g-keys summary { cursor: pointer; font-weight: bold; margin: 4px 0; }
   #guide-card .g-keys td { padding: 2px 6px 2px 0; vertical-align: top; font-size: .92em; }
   #guide-card .g-keys td:first-child { white-space: nowrap; }
@@ -4649,6 +4653,7 @@ function addCmd() {
     }
     pushUndo();
     state.segments.push(...resolved);
+    guideTypedWalls += resolved.length;
     input.value = '';
     render();
     const cmdEl = document.getElementById('cmd');
@@ -6839,6 +6844,7 @@ function closeHelp() {
 //   okAtOpen: text for when done is already true on arrival and that is fine
 //          ("Walk is already on."); without it an already-true test is ignored.
 const GUIDE_KEY = 'cvalrGuide';
+let guideTypedWalls = 0;   // walls typed into the walk box and drawn (addCmd)
 const guideCanvas = () => document.getElementById('canvas-wrap');
 const guideSection = key => () => { const s = sidebarSection(key); return s && (s.classList.contains('folded') ? s.querySelector('h2') : s); };
 // A screen box round a point of the drawing (world feet), or null when not on screen.
@@ -6857,7 +6863,7 @@ function guideSig() {
 }
 function guideSnap() {
   return { mode: state.mode, segs: state.segments.length, shapes: state.shapes.length, sig: guideSig(), floor: state.activeFloor,
-    ann: (state.annotations || []).length, theme: document.documentElement.dataset.theme, panel: sidebarCollapsed(), view: userView };
+    ann: (state.annotations || []).length, typed: guideTypedWalls, theme: document.documentElement.dataset.theme, panel: sidebarCollapsed(), view: userView };
 }
 const GUIDE_TOURS = [
   { id: 'start', title: 'Get started', blurb: 'Set a start, walk a few walls from the keyboard, close the shape and name it.', steps: [
@@ -6870,6 +6876,13 @@ const GUIDE_TOURS = [
       done: c => !!state.preview || state.segments.length > c.segs, okAtOpen: 'A preview is already showing.' },
     { at: 'cmd', need: { focus: 'cmd' }, title: 'Enter draws it', text: 'Press [Enter] to draw the previewed walls; nothing counts until Enter. A typed wall such as <code>12 r</code> draws on [Enter] too. [Ctrl+Z] takes a wall back.',
       done: c => state.segments.length > c.segs },
+    { at: 'cmd', need: { focus: 'cmd' }, title: 'How to type a wall', text: `Type the <b>length, then the direction</b>, then [Enter]:
+      <table class="g-ex"><tr><td><code>10 r</code></td><td>10'0" right</td></tr>
+      <tr><td><code>10'6 r</code></td><td>10'6" right (or <code>10.5 r</code>)</td></tr>
+      <tr><td><code>10'6 r 45</code></td><td>10'6", turning 45° right of your last wall</td></tr>
+      <tr><td><code>16'4 u, 26'9 r</code></td><td>two walls at once</td></tr></table>
+      Inches need the <code>'</code> after the feet (<code>10 6 r</code> is not read). An angle goes last, so length first is the safe habit.`,
+      done: c => guideTypedWalls > c.typed },
     { at: () => state.segments.length ? guideWorldBox(getStart(), 22) : null, need: { focus: 'cmd' }, title: 'Walk back to the start', text: 'Keep going wall by wall. When the pen gets back to the START (glowing), the shape offers to close; [Enter] takes it. If the piece touches another area you are asked whether it is a new area or part of that one. [Esc] steps back one thing at a time and never cancels the walk.',
       done: c => !!document.getElementById('na-label') || !!document.querySelector('[data-into]') || state.shapes.length > c.shapes, okAtOpen: 'The walk has closed.' },
     { at: () => (document.getElementById('na-label') || {}).closest?.('.modal') || document.querySelector('[data-into]')?.closest('.modal') || guideSection('areas')(), title: 'Name the area',
@@ -6939,6 +6952,17 @@ const GUIDE_KEYS = [
   ['[←] [↑] [→] [↓]', 'Walk, box empty: preview to the next lined-up corner (l r u d too)'], ['[Enter]', 'apply the preview; before any wall, draw from the start'],
   ['[Tab]', 'switch Move / Draw'], ['[Backspace]', 'take back the last preview step'], ['[Shift+→]', 'step the start onto lined-up corners'],
 ];
+// Typing a wall: every line checked against the walk box (length first; see PR #59).
+const GUIDE_WALL = [
+  ['10 r', '10\'0" right (<code>10r</code> too)'],
+  ['10\'6 r', '10\'6" right; so are <code>10\'6" r</code>, <code>10.5 r</code> and <code>126" r</code>'],
+  ['10 6 r', 'not read: put <code>\'</code> after the feet (and no space after it)'],
+  ['10\'6 r 45', '10\'6", turned 45° right of the last wall\'s direction (as the first wall: 45° clockwise from right, so down-right)'],
+  ['10 l 45', '10\'0", turned 45° left of the last wall\'s direction'],
+  ['10 u 45 · 10 d -45', 'angles from straight up or down: plus is clockwise, minus counter-clockwise'],
+  ['16\'4 u, 26\'9 r', 'two walls in one go (commas between walls)'],
+  ['5\'d 2\'l', 'one diagonal wall made of its parts'],
+];
 function guidePrefs() { try { return JSON.parse(localStorage.getItem(GUIDE_KEY)) || {}; } catch (e) { return {}; } }
 function saveGuidePrefs(p) { try { localStorage.setItem(GUIDE_KEY, JSON.stringify({ ...guidePrefs(), ...p })); } catch (e) { /* private window */ } }
 function guideKeys(html) {
@@ -6986,6 +7010,8 @@ function openGuide() {
     <div class="g-head"><b>🧭 Guided tours</b><span style="flex:1"></span><button type="button" class="g-x" data-g="close" title="Close (Esc)">✕</button></div>
     <p class="g-text">Short tours that point at the real controls. They never change your sketch: you do each step on what is open.</p>
     <div class="g-tours">${GUIDE_TOURS.map(t => `<button type="button" class="g-tour" data-g="tour" data-id="${t.id}"><span class="g-tick">${done.has(t.id) ? '✓' : ''}</span><span><b>${t.title}</b> <small>${t.steps.length} steps</small><br><small>${t.blurb}</small></span></button>`).join('')}</div>
+    <details class="g-keys"><summary>Typing a wall</summary><table>${GUIDE_WALL.map(([k, d]) => `<tr><td><code>${k}</code></td><td>${d}</td></tr>`).join('')}
+      <tr><td>also works: <code>r</code>, then <code>10'6</code> ${guideKeys('[Enter]')}</td><td>direction first: <code>r</code> previews, the length sets it. No angle, anything after the first length is ignored (<code>r 10 6</code> is 10'0"), and in Move (orange) it moves the pen instead of drawing a wall. Length first avoids all three.</td></tr></table></details>
     <details class="g-keys"><summary>Keyboard shortcuts</summary><table>${GUIDE_KEYS.map(([k, d]) => `<tr><td>${guideKeys(k)}</td><td>${d}</td></tr>`).join('')}</table></details>`;
   guidePlaceCenter(card);
 }

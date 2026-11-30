@@ -18,12 +18,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - **Guided tours.** **🧭 Guide** in the header (beside Help, also linked at the top of Help) opens a list of short tours, each 4 to 8 steps:
-  - **Get started:** set a start, Enter to draw from there, preview walls with the arrows, Enter draws them, walk back and close, name the area.
+  - **Get started:** set a start, Enter to draw from there, preview walls with the arrows, Enter draws them, how to type a wall (length, then direction, then an optional angle), walk back and close, name the area.
   - **Add or cut a piece:** the New piece choices and overlaps.
   - **Basement from the main floor:** the basement tab, Basement panel, Match to main floor outline and Totals.
   - **Fence: move or delete**, **Measure**, **Floors and buildings**, **Export and saving**.
   - **View and layout:** zoom and pan, A− / A+, dark mode, hiding the panel, folding sections, Help.
-  - Finished tours get a tick. The list also has a **Keyboard shortcuts** sheet.
+  - Finished tours get a tick. The list also has **Typing a wall** (worked examples, including the direction-first form and its limits) and **Keyboard shortcuts** sheets.
 - **Each step** puts a soft glowing ring round the part of the screen it is about, with the rest slightly dimmed and still usable. A card says what to do, shows the keys as key caps, and has Back / Next / Skip tour and a step count.
 - **The card floats on the drawing,** never on the side panel, so it can't be lost among the panel's own cards.
   - For a target in the panel it sits at the drawing's right edge, level with it; for one in the header it sits just below; a small pointer shows which way.
