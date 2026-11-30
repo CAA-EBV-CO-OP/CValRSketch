@@ -16,6 +16,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [0.50.0] — 2026-11-30
 
+### Fixed
+- **Feet, a space, then inches works in every length box.** `10 6 r` is 10'6" right and `0 8 u` is 8" up in the walk box and the start Offset box, as the move boxes already read them. Before, `10 6 r` was refused ("direction must be…") and `0 8u` gave "invalid length". With an angle: `10 6 r 45`.
+- **A space-separated length is read whole.** After a direction (`r`, then `10 6`), in the Edit length box and anywhere else a length is typed, `10 6` was read as 10'0" with the 6 silently dropped; it is now 10'6".
+- **Inches of 12 or more after a space are refused**, with "inches must be under 12": `10 14 r`, or `r` then `10 45` (an angle typed in the wrong place used to draw 10'0" and drop the 45). With the mark, `10'14 r` still means 11'2" as before.
+- **Clearer messages:** a zero length (`0 u`, `0 0 u`) now says "the length must be above zero", and a direction followed by more than one length says to type the length first for an angle.
+- **Nothing that parsed before parses differently:** checked on 960 inputs, and covered in `scripts/test-piece.js`.
+
 ### Added
 - **Guided tours.** **🧭 Guide** in the header (beside Help, also linked at the top of Help) opens a list of short tours, each 4 to 8 steps:
   - **Get started:** set a start, Enter to draw from there, preview walls with the arrows, Enter draws them, how to type a wall (length, then direction, then an optional angle), walk back and close, name the area.
