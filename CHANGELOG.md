@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 - **A− / A+ stay put.** The interface text size buttons now sit in the top-right corner of the window, above the header, at one fixed size at every text size and window width (panel open or hidden). Before, they sat among the header buttons, which rewrap as the text grows, so each click moved them and the next click missed. Clicking A+ or A− again and again without moving the mouse keeps hitting the same button. The header keeps that corner free, so no other button slides under them.
+- **The light / dark switch is pinned beside them.** It left the header rows for the same corner, just left of A−, as an icon of one fixed size: ☾ switches to dark, ☀ to light (the tooltip says which). A click still flips between light and dark; Auto stays in Settings.
 
 ---
 

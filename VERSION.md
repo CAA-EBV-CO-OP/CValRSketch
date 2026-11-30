@@ -12,7 +12,7 @@ While the project is below 1.0, the public "API" (segment syntax, JSON save form
 
 | Version | Date       | Type   | Headline change                                                            |
 |---------|------------|--------|----------------------------------------------------------------------------|
-| 0.49.1  | 2026-11-29 | patch  | A− / A+ stay pinned in the top-right corner of the header at one size, so repeated clicks hit the same button. |
+| 0.49.1  | 2026-11-29 | patch  | The light / dark switch and A− / A+ stay pinned in the top-right corner at one size, so repeated clicks hit the same button. |
 | 0.49.0  | 2026-11-29 | minor  | Collapsible side panel with a floating command bar; foldable general sections. |
 | 0.48.0  | 2026-11-29 | minor  | Dark mode (Auto / Light / Dark); exports stay light. |
 | 0.47.0  | 2026-11-28 | minor  | Closing a walk can add the piece to the area it touches and cut it out of the area it lies over (desktop). |
