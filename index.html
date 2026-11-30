@@ -2146,7 +2146,7 @@ function deleteFenced() {
   const names = whole.shapes.map(id => { const sh = state.shapes.find(x => x.id === id); return sh.label + ' (' + Math.round(shapeArea(sh)) + ' sf)'; });
   if (whole.walk) names.push('the unfinished walk (' + state.segments.length + ' segment' + (state.segments.length === 1 ? '' : 's') + ')');
   if (whole.anns.length) names.push(whole.anns.length + ' offset measurement' + (whole.anns.length === 1 ? '' : 's'));
-  if (!names.length) { alert('Nothing is captured whole. Enlarge the fence so every vertex of what you want gone is inside it.'); return; }
+  if (!names.length) { boxNote(document.getElementById('group-move'), 'Nothing is captured whole. Enlarge the fence so every vertex of what you want gone is inside it.'); return; }
   if (state.settings.confirmDelete && !confirm('Delete:\n  ' + names.join('\n  ') + '\n\nUndo (Ctrl+Z) restores them.')) return;
   pushUndo();
   const gone = new Set(whole.shapes);
@@ -2157,6 +2157,7 @@ function deleteFenced() {
   state.fenceSelection = null;
   state.selection = null;
   render();
+  if (state.mode === 'walk') focusWalkInput();
 }
 
 function sidebarFence() {
@@ -3809,6 +3810,9 @@ function attachSidebarHandlers() {
   if (gmove) gmove.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); applyGroupMove(); }
     else if (e.key === 'Escape') { e.preventDefault(); gmove.value = ''; gmove.blur(); }
+    // Delete with the box empty deletes what is fenced (as from the canvas). Backspace
+    // here only ever edits the text, so an emptied box can't delete by accident.
+    else if (e.key === 'Delete' && !gmove.value && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); deleteFenced(); }
     // The cursor stays here after a move, so with the box empty Ctrl+Z / Ctrl+Y act on
     // the sketch (undo the move) rather than the box's own text undo.
     else if ((e.ctrlKey || e.metaKey) && !gmove.value) {
