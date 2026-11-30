@@ -31,6 +31,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - It stays put between steps when it can. Drag it by its amber header and it stays there for the rest of the tour.
   - Only when the drawing area is under twice the card's height (a short window at large text) does it go above the drawing, over the header.
   - It has an amber header strip and a strong shadow, and pops briefly on each new step (not with reduced motion).
+- **A bright glow you can't miss.**
+  - The ring is a 4px amber line with glow inside and out and a strong pulse; reduced motion keeps it steady at full brightness.
+  - The card's border, header and pointer are the same amber and glow with it, so the eye links them.
+  - Round the whole drawing the ring sits a few pixels inside the edge, so it reads as a highlight, not a page border.
+  - The rest of the page is dimmed more (still clickable).
+  - The amber is brighter in dark mode and deeper in light mode, where pale amber would vanish.
 - **Steps you can do** move on by themselves once you have done them, for example clicking a start, Enter, or drawing a wall. Next always works too.
 - **Following the screen:** the ring follows its target as you scroll, zoom, pan, resize or fold the panel. A step that needs the side panel or a folded section opens it. A target that isn't on screen just gets no ring.
 - **Your sketch is never changed:** the tour doesn't even switch the mode for you; it asks you to. Nothing of it appears in the drawing, exports, print or saved files.

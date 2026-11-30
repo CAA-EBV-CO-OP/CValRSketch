@@ -76,27 +76,35 @@
   .help-flash { animation: helpFlash 0.8s ease-in-out 3; outline-offset: 2px; position: relative; z-index: 5; }
   /* Guided tours: a glowing ring round the step's target, the rest dimmed by the ring's
      own shadow (clicks pass through it), and a card beside it. Sizes follow --ui-scale. */
-  #guide-ring { position: fixed; z-index: 950; pointer-events: none; border-radius: 8px;
-    box-shadow: 0 0 0 3px #f59e0b, 0 0 16px 6px rgba(245,158,11,.65), 0 0 0 9999px rgba(15,23,42,.22); animation: guideGlow 1.6s ease-in-out infinite; }
-  @keyframes guideGlow { 50% { box-shadow: 0 0 0 3px #fbbf24, 0 0 26px 12px rgba(245,158,11,.4), 0 0 0 9999px rgba(15,23,42,.22); } }
+  /* One amber for the ring, the card's border and its header, so the eye links them:
+     bright on dark, a deeper amber on light (pale amber vanishes on a white page). The
+     ring is a 4px line with glow on both sides; everything else is dimmed by its shadow. */
+  :root { --g-amber: #ff9f0a; --g-glow: 255,159,10; --g-dim: rgba(15,23,42,.38); }
+  html[data-theme="dark"] { --g-amber: #ffb627; --g-glow: 255,182,39; --g-dim: rgba(0,0,0,.5); }
+  #guide-ring { position: fixed; z-index: 950; pointer-events: none; border-radius: 10px; box-sizing: border-box; border: 4px solid var(--g-amber);
+    box-shadow: inset 0 0 18px 4px rgba(var(--g-glow),.55), 0 0 22px 8px rgba(var(--g-glow),.8), 0 0 0 9999px var(--g-dim); animation: guideGlow 1.4s ease-in-out infinite; }
+  @keyframes guideGlow {
+    0%, 100% { border-color: var(--g-amber); box-shadow: inset 0 0 18px 4px rgba(var(--g-glow),.55), 0 0 22px 8px rgba(var(--g-glow),.8), 0 0 0 9999px var(--g-dim); }
+    50% { border-color: #ffe08a; box-shadow: inset 0 0 30px 10px rgba(var(--g-glow),.75), 0 0 44px 18px rgba(var(--g-glow),.95), 0 0 0 9999px var(--g-dim); } }
   #guide-card { position: fixed; z-index: 960; width: calc(330px * var(--ui-scale)); max-width: calc(100vw - 16px); box-sizing: border-box;
-    background: var(--panel); color: var(--text); border: 2px solid #f59e0b; border-radius: 10px; padding: calc(10px * var(--ui-scale)) calc(12px * var(--ui-scale));
+    background: var(--panel); color: var(--text); border: 2px solid var(--g-amber); border-radius: 10px; padding: calc(10px * var(--ui-scale)) calc(12px * var(--ui-scale));
     box-shadow: 0 6px 24px rgba(0,0,0,.28); font: calc(13px * var(--ui-scale))/1.45 -apple-system, Segoe UI, Arial, sans-serif; }
   #guide-card.guide-menu { width: calc(400px * var(--ui-scale)); max-height: calc(100vh - 16px); overflow: auto; }
   #guide-card .g-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
   #guide-card .g-count { font-size: .85em; color: var(--muted); }
   /* The step card must stand out from the panel's own cards: an amber header strip, a
      heavy border and a real shadow, and a short pop when the step changes. */
-  #guide-card.guide-step { border-width: 3px; box-shadow: 0 14px 36px rgba(0,0,0,.5), 0 0 0 5px rgba(245,158,11,.28); }
-  #guide-card.guide-step .g-head { margin: calc(-10px * var(--ui-scale)) calc(-12px * var(--ui-scale)) 8px; padding: .4em .8em; background: #f59e0b; color: #1c1206;
+  #guide-card.guide-step { border-width: 4px; box-shadow: 0 14px 36px rgba(0,0,0,.5), 0 0 22px 8px rgba(var(--g-glow),.8); animation: guideCardGlow 1.4s ease-in-out infinite; }
+  @keyframes guideCardGlow { 50% { border-color: #ffe08a; box-shadow: 0 14px 36px rgba(0,0,0,.5), 0 0 40px 14px rgba(var(--g-glow),.95); } }
+  #guide-card.guide-step .g-head { margin: calc(-10px * var(--ui-scale)) calc(-12px * var(--ui-scale)) 8px; padding: .4em .8em; background: var(--g-amber); color: #1c1206;
     border-radius: 6px 6px 0 0; cursor: move; user-select: none; }
   #guide-card.guide-step .g-head .g-count, #guide-card.guide-step .g-head .g-x { color: #1c1206; font-weight: bold; }
   #guide-card.g-dragging { opacity: .92; }
-  #guide-card .g-arrow { position: absolute; width: 16px; height: 16px; background: #f59e0b; transform: rotate(45deg); pointer-events: none; }
+  #guide-card .g-arrow { position: absolute; width: 16px; height: 16px; background: var(--g-amber); transform: rotate(45deg); pointer-events: none; }
   #guide-card .g-arrow.g-right { right: -10px; } #guide-card .g-arrow.g-left { left: -10px; }
   #guide-card .g-arrow.g-top { top: -10px; } #guide-card .g-arrow.g-bottom { bottom: -10px; }
-  #guide-card.g-pop { animation: guidePop .6s ease-out; }
-  @keyframes guidePop { 0% { transform: scale(.94); box-shadow: 0 0 0 0 rgba(245,158,11,.9), 0 14px 36px rgba(0,0,0,.5); } 60% { transform: scale(1.02); box-shadow: 0 0 0 14px rgba(245,158,11,0), 0 14px 36px rgba(0,0,0,.5); } 100% { transform: none; } }
+  #guide-card.g-pop { animation: guidePop .6s ease-out, guideCardGlow 1.4s ease-in-out infinite; }
+  @keyframes guidePop { 0% { transform: scale(.94); } 60% { transform: scale(1.02); } 100% { transform: none; } }
   #guide-card .g-title { font-weight: bold; font-size: 1.1em; margin-bottom: 4px; }
   #guide-card .g-text { margin: 0 0 6px; }
   #guide-card kbd, #guide-offer kbd { display: inline-block; min-width: 1.4em; text-align: center; padding: 0 .35em; border: 1px solid var(--line); border-bottom-width: 2px;
@@ -120,7 +128,7 @@
   #guide-card .g-keys td:first-child { white-space: nowrap; }
   #guide-offer { position: absolute; right: 12px; bottom: 12px; z-index: 8; background: var(--panel); color: var(--text); border: 2px solid #f59e0b; border-radius: 10px;
     padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.22); font: calc(13px * var(--ui-scale)) -apple-system, Segoe UI, Arial, sans-serif; }
-  @media (prefers-reduced-motion: reduce) { #guide-ring, #guide-card.g-pop { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #guide-ring, #guide-card.guide-step, #guide-card.g-pop { animation: none; } }   /* steady, at full brightness */
   @media print { #guide-ring, #guide-card, #guide-offer { display: none !important; } }
   @keyframes helpFlash { 0%, 100% { outline: 3px solid rgba(245,158,11,0); box-shadow: 0 0 0 0 rgba(245,158,11,0); } 50% { outline: 3px solid #f59e0b; box-shadow: 0 0 0 6px rgba(245,158,11,.35); } }
   .help-body section { border-left: 3px solid transparent; padding-left: 7px; margin-left: -10px; }
@@ -7073,7 +7081,10 @@ function guidePosition(first) {
   if (miss) { miss.hidden = !!r; miss.textContent = r ? '' : 'It is not on screen right now; the steps still apply when it is.'; }
   const pad = 6;
   ring.hidden = !r;
-  if (r) Object.assign(ring.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px' });
+  // Round a control the ring sits outside it; round the whole drawing it sits 6px inside
+  // the edge, so it reads as a highlight rather than a page border.
+  const inset = !!r && (r.el === wrap || r.width * r.height > 0.3 * vw * vh), rp = inset ? -6 : pad;
+  if (r) Object.assign(ring.style, { left: r.left - rp + 'px', top: r.top - rp + 'px', width: r.width + 2 * rp + 'px', height: r.height + 2 * rp + 'px' });
   const clampN = (x, a, b) => Math.max(a, Math.min(x, b));
   let p;
   if (guide.drag) p = [clampN(guide.drag.x, 8, vw - cw - 8), clampN(guide.drag.y, 8, vh - ch - 8)];
