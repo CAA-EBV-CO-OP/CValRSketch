@@ -557,7 +557,7 @@
     <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
     <button type="button" id="sidebar-tab" onclick="runUiAction('toggleSidebar')" title="Hide the side panel (Ctrl+\)">&#10217;</button>
     <div id="quickbar"></div>
-    <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: drag with the middle button, or turn on ✋ and drag.">
+    <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: two-finger slide on a touchpad, drag with the middle button, or turn on ✋ and drag.">
       <button type="button" onclick="zoomAt(1/ZOOM_STEP)" title="Zoom out">−</button>
       <span class="zb-pct">Fit</span>
       <button type="button" onclick="zoomAt(ZOOM_STEP)" title="Zoom in">＋</button>
@@ -1431,9 +1431,22 @@ function render() {
   renderUnderlay(W, 'above');
   renderTraceHover(W);
 
+  if (viewOnlyRender) return;   // zoom / pan: nothing in the sketch or the panel changed
   renderSidebar();
   scheduleAutosave();
   maybePopPieceChoice();
+}
+// Zoom and pan change only the view. They redraw the drawing at most once per screen
+// refresh and leave the side panel and autosave alone (a full render rebuilds both,
+// which made a touchpad gesture lag). Any other render() does the full job as before.
+let viewOnlyRender = false, viewRenderRaf = 0;
+function requestViewRender() {
+  if (viewRenderRaf) return;
+  viewRenderRaf = requestAnimationFrame(() => {
+    viewRenderRaf = 0;
+    viewOnlyRender = true;
+    try { render(); } finally { viewOnlyRender = false; }
+  });
 }
 
 // Global sketch-area label scale (dimension + area labels). Header/legend on
@@ -6020,6 +6033,7 @@ function openSettings() {
         ${settingRow('showCentroidLabels', 'Show area label + sq ft at center')}
         ${settingRow('showVertexDots', 'Show vertex dots when not in edit mode')}
         ${settingRow('showFloorGhosts', 'Show other floors faded as ghosts')}
+        ${settingRow('touchpadPan', 'Touchpad: two-finger slide pans the drawing (pinch zooms). Turn off if your mouse wheel pans instead of zooming')}
         ${settingRow('exportIncludeTitle', 'Include subject as title on SVG/PNG exports')}
         ${settingRow('exportIncludeLegend', 'Include legend (fill/line key) on SVG/PNG exports')}
         ${settingRow('confirmDelete', 'Confirm before deleting walls/vertices/shapes')}
@@ -6159,7 +6173,7 @@ function settingRow(key, label) {
 }
 
 function applySettings() {
-  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
+  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
     state.settings[k] = document.getElementById('set-'+k).checked;
   });
   state.settings.defaultLengthEditMode = document.getElementById('set-default-mode').value;
@@ -6253,7 +6267,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. A preview counts only when you press Enter: l l reaches one leg on to the second stop (its steps and total are shown), l l u adds a leg up, a typed number sets the last leg, and Backspace takes back the last step (letters and arrows alike). In Walk and Edit, drag on empty space or inside an area to fence what you want to move, and Delete removes it. A touchpad pinch zooms only the drawing now, never the whole page, so the toolbars stay in reach.'],
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. A preview counts only when you press Enter: l l reaches one leg on to the second stop (its steps and total are shown), l l u adds a leg up, a typed number sets the last leg, and Backspace takes back the last step (letters and arrows alike). In Walk and Edit, drag on empty space or inside an area to fence what you want to move, and Delete removes it. A touchpad pinch zooms only the drawing now, never the whole page, so the toolbars stay in reach, and a two-finger slide pans it (Settings has a switch if your mouse wheel pans instead of zooming). Zooming and panning are smoother: they no longer rebuild the side panel on every step.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
@@ -6580,7 +6594,7 @@ function openHelp() {
     <section data-topic="keys">
     <h4>Keyboard</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="undo">↶ Undo</a><a href="#" class="help-do" data-do="measure">📏 Measure</a></div>
-    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again reaches further, another adds a leg, Enter applies the path (Tab switches Move / Draw), Backspace takes back the last step; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
+    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, a two-finger slide on a touchpad (or middle-drag) pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again reaches further, another adds a leg, Enter applies the path (Tab switches Move / Draw), Backspace takes back the last step; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
     </section>
     </div>`;
   document.body.appendChild(el);
@@ -6931,7 +6945,37 @@ function zoomAt(factor, sx, sy) {
   const f = scale / base.scale;
   if (sx === undefined) { const r = svg.getBoundingClientRect(); const c = svgPoint(r.left + r.width / 2, r.top + r.height / 2); sx = c.x; sy = c.y; }
   userView = { scale, tx: sx - (sx - base.tx) * f, ty: sy - (sy - base.ty) * f };
-  render();
+  requestViewRender();
+}
+// Shift the view by screen pixels (two-finger slide, Shift+wheel).
+function panBy(dxPx, dyPx) {
+  if (galleryActive() || !viewTransform) return;
+  const base = userView || viewTransform, k = svgPoint(0, 0);
+  userView = { scale: base.scale, tx: base.tx + dxPx * k.kx, ty: base.ty + dyPx * k.ky };
+  requestViewRender();
+}
+// Chrome doesn't say whether a wheel event came from a mouse or a touchpad, so guess,
+// once per gesture (the guess holds until the events pause for 150 ms):
+//  - ctrlKey: a touchpad pinch (or Ctrl+wheel) -> zoom;
+//  - line or page units (deltaMode 1/2) -> a mouse wheel -> zoom;
+//  - any sideways movement -> a touchpad slide (or Shift+wheel) -> pan;
+//  - a large whole-number step straight up or down (|deltaY| >= 50, e.g. 100 or 120 a
+//    notch) -> a mouse wheel -> zoom;
+//  - anything else (small or fractional steps) -> a touchpad slide -> pan.
+// Settings > "Touchpad: two-finger slide pans" off: every wheel zooms, as before.
+const WHEEL_GESTURE_GAP_MS = 150;
+let wheelGesture = { kind: null, at: 0 };
+function classifyWheel(e) {
+  if (e.ctrlKey) return 'pinch';
+  const now = performance.now();
+  if (wheelGesture.kind && now - wheelGesture.at < WHEEL_GESTURE_GAP_MS) { wheelGesture.at = now; return wheelGesture.kind; }
+  let kind;
+  if (state.settings.touchpadPan === false || e.deltaMode !== 0) kind = 'wheel';
+  else if (e.deltaX !== 0) kind = 'pan';
+  else if (Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY)) kind = 'wheel';
+  else kind = 'pan';
+  wheelGesture = { kind, at: now };
+  return kind;
 }
 function zoomFit() { userView = null; render(); }
 function togglePanMode() { panMode = !panMode; svg.classList.toggle('pan-mode', panMode); updateZoomBar(); }
@@ -6947,8 +6991,11 @@ svg.addEventListener('wheel', (e) => {
   if (pageMagnified()) return;   // let the pinch reach the browser so it can zoom the page back out
   if (galleryActive()) { if (e.ctrlKey) e.preventDefault(); return; }
   e.preventDefault();
+  const kind = classifyWheel(e);
+  // A two-finger slide moves the drawing with the fingers, as scrolling a page does.
+  if (kind === 'pan') { const u = e.deltaMode === 1 ? 16 : 1; panBy(-e.deltaX * u, -e.deltaY * u); return; }
   const p = svgPoint(e.clientX, e.clientY);
-  const step = e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);   // ctrl = trackpad pinch
+  const step = kind === 'pinch' ? Math.exp(-e.deltaY * 0.01) : (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
   zoomAt(step, p.x, p.y);
 }, { passive: false });
 svg.addEventListener('mousedown', (e) => {
@@ -6964,7 +7011,7 @@ window.addEventListener('mousemove', (e) => {
   const dx = (e.clientX - panDrag.x) * k.kx, dy = (e.clientY - panDrag.y) * k.ky;
   if (Math.abs(dx) + Math.abs(dy) > 2) panDrag.moved = true;
   userView = { scale: panDrag.scale, tx: panDrag.tx + dx, ty: panDrag.ty + dy };
-  render();
+  requestViewRender();
 });
 window.addEventListener('mouseup', () => { if (panDrag) { panDrag.endedAt = Date.now(); window._panEnded = panDrag; panDrag = null; } });
 // A click that ends a pan drag (or any click while ✋ is on) must not also draw, pick or select.
