@@ -14,6 +14,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.50.0] — 2026-11-30
+
+### Added
+- **Guided tours.** **🧭 Guide** in the header (beside Help, also linked at the top of Help) opens a list of short tours, each 4 to 8 steps:
+  - **Get started:** set a start, Enter to draw from there, preview walls with the arrows, Enter draws them, walk back and close, name the area.
+  - **Add or cut a piece:** the New piece choices and overlaps.
+  - **Basement from the main floor:** the basement tab, Basement panel, Match to main floor outline and Totals.
+  - **Fence: move or delete**, **Measure**, **Floors and buildings**, **Export and saving**.
+  - **View and layout:** zoom and pan, A− / A+, dark mode, hiding the panel, folding sections, Help.
+  - Finished tours get a tick. The list also has a **Keyboard shortcuts** sheet.
+- **Each step** puts a soft glowing ring round the part of the screen it is about, with the rest slightly dimmed and still usable. A small card beside the ring says what to do, shows the keys as key caps, and has Back / Next / Skip tour and a step count.
+- **Steps you can do** move on by themselves once you have done them, for example clicking a start, Enter, or drawing a wall. Next always works too.
+- **Following the screen:** the ring follows its target as you scroll, zoom, pan, resize or fold the panel. A step that needs the side panel or a folded section opens it. A target that isn't on screen just gets no ring.
+- **Your sketch is never changed:** the tour doesn't even switch the mode for you; it asks you to. Nothing of it appears in the drawing, exports, print or saved files.
+- **Keys are never swallowed:** the tour takes no keys from the walk box. **Esc** leaves the tour only when nothing else would use it: the usual Esc ladder (preview leg, Draw from here, offers, fence, selection) comes first.
+- **Sizing and themes:** it reads in light and dark, at 90% to 150% text, and the ring stays still with reduced motion.
+- **First run:** a small "New here? Take the 2-minute tour" card is offered once. It never starts the tour by itself and doesn't come back after it is dismissed or taken. Remembered in this browser, like the theme.
+- **Desktop only.** The phone page has no tours.
+
+---
+
 ## [0.49.2] — 2026-11-29
 
 ### Fixed
