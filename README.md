@@ -6,7 +6,7 @@
 
 ![CValRSketch desktop app with the sample house open: main floor, garage, deck and porch, with wall lengths, areas and the basement panel](docs/screenshot.webp)
 
-**Version:** 0.45.1 (2026-10-13) · **License:** [AGPL-3.0](./LICENSE) · **Part of:** [OSASI — the Open Source Appraisal Software Initiative](https://osasi.org)
+**Version:** 0.49.0 (2026-11-29) · **License:** [AGPL-3.0](./LICENSE) · **Part of:** [OSASI — the Open Source Appraisal Software Initiative](https://osasi.org)
 
 Want a new feature? [Request it](https://github.com/CAA-EBV-CO-OP/CValRSketch/issues), or build it yourself — see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
@@ -81,8 +81,8 @@ Everything runs in the browser: plain HTML, CSS and vanilla JavaScript, nothing 
 - **Walk mode** — enter segments as `<length> <dir> [angle]` (e.g. `16'4 u`, `26'9 r`, `8 d`)
 - **Relative angle turns** — `r 45` turns 45° right of the previous heading; `l 45` turns 45° left
 - **Combined-component diagonals** — `5'd 2'l` creates one diagonal wall from directional components
-- **Auto-extend** — enter a direction alone (e.g. `r`) to preview the next aligned vertex
-- **Pen-jump** — arrow keys move the pen to the next aligned vertex without drawing a wall
+- **Direction first** — an arrow key, a compass direction, or a direction alone (e.g. `r`) previews the wall to the next lined-up corner; type a length to change it; Enter draws it
+- **Move pen only** — Shift+Enter on a preview moves the pen without drawing a wall
 - **Sub-measurements** — `37'6+2'9 l` sums to 40'3"
 - **Batch entry** — comma-separated segments: `16'4 u, 26'9 r, 8 d`
 - **Gap diagnosis** — open shapes display a directional breakdown (e.g. `gap 5'5" (2'0" left + 5'0" down)`)
@@ -94,6 +94,7 @@ Everything runs in the browser: plain HTML, CSS and vanilla JavaScript, nothing 
 - **Split mode** — divide a shape with a projected wall
 - **Fence (group stretch)** — drag a selection rectangle; enclosed vertices translate, crossing walls stretch
 - **Copy shape with offset** — duplicate a selected shape at a typed offset (e.g. `10' r`)
+- **Right-click menu** — on an area, wall or corner: move or copy by offset or by drag, rename, change floor, insert or delete corners
 
 ### Measurement Annotations
 - **Measure tool** — 📏 Measure (or M), then click any two points: corners and walls snap, Alt for a free point, Shift for level/plumb; labeled measurements belong to their floor and persist across save/load

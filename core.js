@@ -50,6 +50,7 @@ const SETTINGS_DEFAULTS = {
   exportIncludeLegend: true,
   exportPageSize: 'auto',  // 'auto' | 'letter-portrait' | 'letter-landscape'
   exportLayout: 'active',  // 'active' (live canvas) | 'horizontal' | 'vertical' (every floor as its own panel)
+  touchpadPan: true,      // a two-finger slide on a touchpad pans the drawing (pinch zooms; a mouse wheel zooms)
   autosaveToFile: true,    // after Save As / Load via the picker, rewrite that file after every change (Chrome/Edge)
   typeStyles: {},          // fill palette overrides per area type: { [typeKey]: { color: '#rrggbb', pattern: 'none'|'planks'|'hatch'|'crosshatch'|'dots' } }
   confirmDelete: true,
@@ -452,6 +453,30 @@ function moveVertexByVector(shape, vIdx, vx, vy) {
   rebuildSegments(shape);
 }
 
+// After a move: a corner that landed on its neighbour (leaving a 0'0" wall) is
+// merged into it, and when that leaves the corner on a straight run (the moved
+// wall now continues its neighbour), the corner goes too. Dimension nudges and
+// curves are re-keyed by deleteVertex. True when the outline changed, so callers
+// can drop selections that point at vertex or wall indices.
+function mergeRepeatedCorners(shape) {
+  let changed = false;
+  for (let guard = 0; guard < 200; guard++) {
+    const pts = shape.points, n = pts.length;
+    let i = -1;
+    for (let k = 0; k < n - 1; k++) if (samePt(pts[k], pts[k + 1])) { i = k; break; }
+    if (i < 0) break;
+    const keep = pts[i];
+    if (!deleteVertex(shape, i + 1)) break;
+    changed = true;
+    const r = shape.points, m = r.length - 1;
+    const j = r.indexOf(keep);
+    if (j < 0 || j === m) continue;
+    const pr = projectOnto(r[j], r[(j - 1 + m) % m], r[j + 1]);
+    if (pr.off < STRAIGHT_TOL && pr.t > 0 && pr.t < 1) deleteVertex(shape, j);
+  }
+  return changed;
+}
+
 function insertVertexOnWall(shape, wallIdx, t = 0.5) {
   const a = shape.points[wallIdx], b = shape.points[wallIdx+1];
   const newP = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
@@ -677,4 +702,318 @@ function findAlignedCandidates(priorSegments, dir, start, shapes) {
 
   out.sort((a, b) => a.along - b.along);
   return out;
+}
+
+// ----- Adding a walked piece to an area, or cutting it out of one -------------
+// A small polygon overlay for the simple, mostly rectilinear outlines this app
+// draws. Vertices of each ring are first snapped onto the other ring's vertices
+// and walls (within WALL_TOL), so a piece walked against an existing wall shares
+// that wall exactly instead of leaving a hairline gap or sliver. Every wall piece
+// is then kept or dropped by which side of it lies inside the result.
+
+function ptInRing(p, ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const a = ring[i], b = ring[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+// Move each vertex of `ring` onto a nearby vertex, or else a nearby wall, of `other`.
+function snapRingTo(ring, other) {
+  return ring.map(p => {
+    const v = other.find(q => samePt(p, q));
+    if (v) return { x: v.x, y: v.y };
+    for (let k = 0; k < other.length; k++) {
+      const a = other[k], b = other[(k + 1) % other.length], pr = projectOnto(p, a, b);
+      if (pr.off < WALL_TOL && pr.t > 0 && pr.t < 1) return { x: a.x + (b.x - a.x) * pr.t, y: a.y + (b.y - a.y) * pr.t };
+    }
+    return { x: p.x, y: p.y };
+  });
+}
+
+// Where segments a→b and c→d cross strictly inside both, or null.
+function segCross(a, b, c, d) {
+  const r = { x: b.x - a.x, y: b.y - a.y }, s = { x: d.x - c.x, y: d.y - c.y };
+  const den = r.x * s.y - r.y * s.x;
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((c.x - a.x) * s.y - (c.y - a.y) * s.x) / den, u = ((c.x - a.x) * r.y - (c.y - a.y) * r.x) / den;
+  if (t <= 1e-9 || t >= 1 - 1e-9 || u <= 1e-9 || u >= 1 - 1e-9) return null;
+  return { x: a.x + r.x * t, y: a.y + r.y * t };
+}
+
+// Drop vertices that repeat their neighbour (closer than WALL_TOL, a 0'0" wall)
+// or sit on a straight run between their neighbours (within 1/8"), on an open ring.
+const STRAIGHT_TOL = 0.01;
+function cleanRing(ring) {
+  let out = ring.slice(), changed = true;
+  while (changed && out.length > 3) {
+    changed = false;
+    for (let i = 0; i < out.length; i++) {
+      const a = out[(i - 1 + out.length) % out.length], p = out[i], b = out[(i + 1) % out.length];
+      if (samePt(a, p)) { out.splice(i, 1); changed = true; break; }
+      const pr = projectOnto(p, a, b);
+      if (pr.off < STRAIGHT_TOL && pr.t > 0 && pr.t < 1) { out.splice(i, 1); changed = true; break; }
+    }
+  }
+  return out;
+}
+
+// Boolean of two closed outlines (`points` arrays whose last point repeats the
+// first). op: 'union' | 'difference' (a minus b) | 'intersection'.
+// Returns { rings, pinched }: each ring closed, interior on the same turning side
+// as `a`; `pinched` when two parts of the result only touch at a corner.
+function polygonBoolean(aPts, bPts, op) {
+  let A = aPts.slice(0, -1).map(p => ({ x: p.x, y: p.y }));
+  let B = snapRingTo(bPts.slice(0, -1), A);
+  A = snapRingTo(A, B);
+  const nodes = [];
+  const nodeId = p => {
+    for (let i = 0; i < nodes.length; i++) if (samePt(nodes[i], p)) return i;
+    nodes.push({ x: p.x, y: p.y });
+    return nodes.length - 1;
+  };
+  A.forEach(nodeId); B.forEach(nodeId);
+  const edges = R => R.map((p, i) => [p, R[(i + 1) % R.length]]);
+  const eA = edges(A), eB = edges(B);
+  for (const [a, b] of eA) for (const [c, d] of eB) { const x = segCross(a, b, c, d); if (x) nodeId(x); }
+  // Wall pieces between consecutive nodes along each wall, deduplicated.
+  const pieces = new Map();
+  for (const [a, b] of [...eA, ...eB]) {
+    const on = [];
+    nodes.forEach((n, id) => {
+      const pr = projectOnto(n, a, b);
+      if (pr.off < WALL_TOL && pr.t > -1e-6 && pr.t < 1 + 1e-6) on.push({ id, t: pr.t });
+    });
+    on.sort((p, q) => p.t - q.t);
+    for (let k = 0; k < on.length - 1; k++) {
+      const u = on[k].id, v = on[k + 1].id;
+      if (u !== v) pieces.set(Math.min(u, v) + ':' + Math.max(u, v), [u, v]);
+    }
+  }
+  const keep = p => {
+    const ia = ptInRing(p, A), ib = ptInRing(p, B);
+    return op === 'union' ? ia || ib : op === 'intersection' ? ia && ib : ia && !ib;
+  };
+  // Directed boundary edges, result on the left (screen coordinates, Y down).
+  const out = new Map();
+  for (const [u, v] of pieces.values()) {
+    const p = nodes[u], q = nodes[v], L = Math.hypot(q.x - p.x, q.y - p.y);
+    if (L < 1e-9) continue;
+    const d = Math.min(0.01, L / 4), m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+    const nx = (q.y - p.y) / L, ny = -(q.x - p.x) / L;           // left of p→q on screen
+    const inL = keep({ x: m.x + nx * d, y: m.y + ny * d }), inR = keep({ x: m.x - nx * d, y: m.y - ny * d });
+    if (inL === inR) continue;
+    const [s, e] = inL ? [u, v] : [v, u];
+    if (!out.has(s)) out.set(s, []);
+    out.get(s).push(e);
+  }
+  let pinched = false;
+  for (const l of out.values()) if (l.length > 1) pinched = true;
+  const rings = [];
+  for (const [s0] of out) {
+    while (out.get(s0) && out.get(s0).length) {
+      const ring = [];
+      let cur = s0, guard = 0;
+      while (guard++ < 10000) {
+        const l = out.get(cur);
+        if (!l || !l.length) break;
+        ring.push(nodes[cur]);
+        cur = l.shift();
+        if (cur === s0) break;
+      }
+      const r = cleanRing(ring);
+      if (r.length >= 3) rings.push(r);
+    }
+  }
+  const sA = polygonSignedArea(aPts) >= 0;
+  return {
+    pinched,
+    rings: rings.map(r => {
+      const c = [...r, { ...r[0] }];
+      return (polygonSignedArea(c) >= 0) === sA ? c : c.reverse();
+    }),
+  };
+}
+
+// Start the closed ring `pts` at the point nearest `ref[0]`, so the first walls
+// of an edited area stay where they were.
+function rotateRingTo(pts, ref) {
+  const r = pts.slice(0, -1);
+  let best = 0, bd = Infinity;
+  r.forEach((p, i) => { const d = Math.hypot(p.x - ref[0].x, p.y - ref[0].y); if (d < bd) { bd = d; best = i; } });
+  const o = [...r.slice(best), ...r.slice(0, best)];
+  return [...o, { ...o[0] }];
+}
+
+// Overlap area of two outlines (straight walls), in square feet.
+function overlapArea(aPts, bPts) {
+  return polygonBoolean(aPts, bPts, 'intersection').rings.reduce((s, r) => s + polygonArea(r), 0);
+}
+
+// The outline `shape` would have after adding (op 'union') or cutting out
+// (op 'difference') the closed outline `piecePts`, or { error } when the result
+// would not be one simple area. Walls that survive whole keep their curve and
+// dimension-label nudge; a curved wall the piece would touch blocks the edit.
+function shapeWithPiece(shape, piecePts, op) {
+  const res = polygonBoolean(shape.points, piecePts, op);
+  if (!res.rings.length) return { error: op === 'union' ? 'nothing left' : 'it would remove the whole area' };
+  if (res.rings.length > 1 || res.pinched) {
+    return { error: op === 'union' ? 'they don’t share a wall' : 'it would leave a hole or split the area in two' };
+  }
+  const points = rotateRingTo(tidyOutline(res.rings[0]), shape.points);
+  const wallMap = map => remapByWall(map, i => {
+    const a = shape.points[i], b = shape.points[i + 1];
+    for (let j = 0; j < points.length - 1; j++) if (samePt(points[j], a) && samePt(points[j + 1], b)) return j;
+    return null;
+  });
+  const arcs = wallMap(shape.arcs);
+  if (Object.keys(shape.arcs || {}).length !== Object.keys(arcs || {}).length) return { error: 'it would cut a curved wall' };
+  return { points, arcs, dimOffsets: wallMap(shape.dimOffsets) };
+}
+
+// A closed outline without 0'0" walls or straight-through corners. The closing
+// point is made to repeat the first exactly.
+function tidyOutline(points) {
+  let r = points.slice(0, -1);
+  if (!samePt(points[points.length - 1], points[0])) r = points.slice();
+  r = cleanRing(r);
+  return [...r.map(p => ({ x: p.x, y: p.y })), { x: r[0].x, y: r[0].y }];
+}
+
+// The closed outline `piecePts` with each corner moved onto a nearby corner of
+// any of `shapes`, or else onto a nearby wall, so the edits made to several
+// areas from one piece agree to the last digit (no hairline between them).
+function snapPieceToShapes(piecePts, shapes) {
+  let r = piecePts.slice(0, -1);
+  const rings = shapes.map(ringOf);
+  r = r.map(p => { for (const R of rings) { const v = R.find(q => samePt(p, q)); if (v) return { x: v.x, y: v.y }; } return p; });
+  for (const R of rings) r = snapRingTo(r, R);
+  return tidyOutline([...r, { ...r[0] }]);
+}
+
+// Distances (ascending) that moving the points `moving` in direction `dir`
+// (r l u d) would take one of them into line with a corner in `fixed`: on the
+// same line, or level with it across. Uses the walk's aligned-corner search.
+function alignedMoveSteps(moving, dir, fixed) {
+  if (!fixed.length) return [];
+  const shape = { points: [...fixed, fixed[0]] };
+  const alongs = [];
+  for (const p of moving) for (const c of findAlignedCandidates([], dir, p, [shape])) alongs.push(c.along);
+  alongs.sort((a, b) => a - b);
+  const out = [];
+  for (const a of alongs) if (!out.length || a - out[out.length - 1] > 0.01) out.push(a);
+  return out;
+}
+
+// ----- Moving a wall or corner together with the areas joined to it -----------
+// Other areas that share the moved wall or corner of `shape`, with the corners of
+// theirs that should move by the same vector: for a corner, their corners at the
+// same spot; for a wall, their corners lying on it (within its span). Where a
+// neighbour's straight wall runs on past an end of the moved wall, a corner is
+// inserted there first (insertVertexOnWall re-keys dimOffsets/arcs), so only the
+// shared part moves. With `insert` false nothing is changed (a preview: the
+// neighbour is reported whenever it shares any of the wall).
+// Returns [{ shape, idxs }]. Call it before moving `shape` itself.
+function joinedMoveTargets(shape, kind, idx, others, insert = true) {
+  const a = shape.points[idx], b = kind === 'wall' ? shape.points[idx + 1] : null;
+  const out = [];
+  for (const o of others) {
+    if (o === shape) continue;
+    if (kind !== 'wall') {
+      const idxs = [];
+      for (let k = 0; k < o.points.length - 1; k++) if (samePt(o.points[k], a)) idxs.push(k);
+      if (idxs.length) out.push({ shape: o, idxs });
+      continue;
+    }
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < WALL_TOL) continue;
+    const onSpan = q => { const pr = projectOnto(q, a, b); return pr.off < WALL_TOL && pr.t * L > -WALL_TOL && pr.t * L < L + WALL_TOL; };
+    // A straight wall of o along the moved wall, overlapping it by more than a point.
+    const overlaps = j => {
+      if (o.arcs && o.arcs[j]) return false;
+      const p = o.points[j], q = o.points[j + 1], u = projectOnto(p, a, b), v = projectOnto(q, a, b);
+      if (u.off > WALL_TOL || v.off > WALL_TOL) return false;
+      return (Math.min(1, Math.max(u.t, v.t)) - Math.max(0, Math.min(u.t, v.t))) * L > WALL_TOL;
+    };
+    let shared = false;
+    for (let j = 0; j < o.points.length - 1; j++) if (overlaps(j)) shared = true;
+    if (!shared && !o.points.slice(0, -1).some(onSpan)) continue;
+    if (!insert) { out.push({ shape: o, idxs: [] }); continue; }
+    // Corner where the moved wall's ends fall inside one of o's overlapping walls.
+    for (const end of [a, b]) {
+      for (let j = 0; j < o.points.length - 1; j++) {
+        if (!overlaps(j)) continue;
+        const p = o.points[j], q = o.points[j + 1], pr = projectOnto(end, p, q);
+        if (pr.off < WALL_TOL && pr.t > 0 && pr.t < 1 && !samePt(end, p) && !samePt(end, q)) { insertVertexOnWall(o, j, pr.t); break; }
+      }
+    }
+    // At an end of the moved wall, if o's wall carries on straight past it, the
+    // corner there is doubled: the copy on the outside stays, the inside one moves,
+    // so o steps out square instead of slanting.
+    const beyond = q => { const pr = projectOnto(q, a, b); return pr.off < WALL_TOL && (pr.t * L < -WALL_TOL || pr.t * L > L + WALL_TOL); };
+    const stays = new Set();
+    for (const end of [a, b]) {
+      const m = o.points.length - 1;
+      const k = o.points.findIndex((q, i) => i < m && samePt(q, end));
+      if (k < 0) continue;
+      const prev = o.points[(k - 1 + m) % m], next = o.points[(k + 1) % m];
+      if (beyond(prev)) { insertVertexOnWall(o, (k - 1 + m) % m, 1); stays.add(o.points[k === 0 ? m : k]); }
+      else if (beyond(next)) { insertVertexOnWall(o, k, 0); stays.add(o.points[k + 1]); }
+    }
+    const idxs = [];
+    for (let k = 0; k < o.points.length - 1; k++) if (onSpan(o.points[k]) && !stays.has(o.points[k])) idxs.push(k);
+    if (idxs.length) out.push({ shape: o, idxs });
+  }
+  return out;
+}
+// Move the corners joinedMoveTargets() found, then tidy each outline.
+function moveJoinedTargets(targets, dx, dy) {
+  for (const { shape, idxs } of targets) {
+    for (const k of idxs) { shape.points[k].x += dx; shape.points[k].y += dy; syncClosure(shape, k); }
+    rebuildSegments(shape);
+    mergeRepeatedCorners(shape);
+  }
+}
+
+// ----- Overlapping areas -------------------------------------------------------
+// Pairs of areas on the same floor and building that cover the same ground by
+// more than `minArea` sq ft (a real double count, not rounding). Open types drawn
+// dashed (porch, deck, carport) may sit over or under other areas and are skipped.
+// Walls are taken as straight (curves ignored). Returns
+// [{ a, b, area, rings }] with `rings` the overlap outline(s).
+function findOverlaps(shapes, minArea = 0.5) {
+  const solid = shapes.filter(sh => !(TYPES[sh.type] && TYPES[sh.type].dashed) && sh.points.length >= 4);
+  const out = [];
+  for (let i = 0; i < solid.length; i++) {
+    for (let j = i + 1; j < solid.length; j++) {
+      const a = solid[i], b = solid[j];
+      if (a.floor !== b.floor || (a.building || '') !== (b.building || '')) continue;
+      if (!bboxesOverlap(a.points, b.points)) continue;
+      const rings = polygonBoolean(a.points, b.points, 'intersection').rings;
+      const area = rings.reduce((s, r) => s + polygonArea(r), 0);
+      if (area > minArea) out.push({ a, b, area, rings });
+    }
+  }
+  return out;
+}
+function bboxesOverlap(p, q) {
+  const box = pts => pts.reduce((m, v) => ({ x0: Math.min(m.x0, v.x), y0: Math.min(m.y0, v.y), x1: Math.max(m.x1, v.x), y1: Math.max(m.y1, v.y) }),
+    { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity });
+  const A = box(p), B = box(q);
+  return A.x0 < B.x1 - 1e-9 && B.x0 < A.x1 - 1e-9 && A.y0 < B.y1 - 1e-9 && B.y0 < A.y1 - 1e-9;
+}
+
+// Settle an overlap: `loser` gives up the overlap rings (from findOverlaps) to the
+// area that keeps them. Returns the loser's new { points, arcs, dimOffsets }, or
+// { error } when the cut would split it, leave a hole or cut a curved wall.
+function cutOverlapFrom(loser, rings) {
+  let cur = { points: loser.points, arcs: loser.arcs, dimOffsets: loser.dimOffsets };
+  for (const r of rings) {
+    const res = shapeWithPiece(cur, r, 'difference');
+    if (res.error) return res;
+    cur = res;
+  }
+  return cur;
 }
