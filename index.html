@@ -4606,6 +4606,13 @@ function addCmd() {
     const L = parseLength(input.value.trim());
     if (L > 0) { state.preview.custom = typedPreviewCand(state.preview.dir, L); input.value = ''; commitWalkPreview(); return; }
   }
+  // A direction first, then something that is not one length ("r 10 45"): say what to
+  // type instead of "direction must be r, l, u, or d" (it used to draw 10' and drop the 45).
+  const dirFirst = state.preview ? state.preview.dir : (state.mode === 'walk' ? armedDir : null);
+  if (dirFirst && roseHeading === null && input.value.trim() && isLengthOnly(input.value) && !(parseLength(input.value.trim()) > 0)) {
+    boxNote(input, `"${input.value.trim()}": after a direction, type one length, feet then inches (10 6 = 10'6"). For an angle, put the length first: 10 6 ${dirFirst} 45`);
+    return;
+  }
   if (roseHeading !== null && isLengthOnly(input.value)) input.value = input.value.trim() + ' ' + headingToCmd(roseHeading);
   const raw = input.value.trim();
 
@@ -6687,7 +6694,7 @@ function openHelp() {
     <section data-topic="walk">
     <h4>Walk — typing walls</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="walk">▶ Walk</a><a href="#" class="help-do" data-do="cmd">⌨ Segment box</a><a href="#" class="help-do" data-do="compass">🧭 Compass</a><a href="#" class="help-do" data-do="dictate">🎤 Dictate</a><a href="#" class="help-do" data-do="offset">↔ Start offset</a></div>
-    <p><code>&lt;length&gt; &lt;dir&gt; [angle]</code> — length <code>16'4</code>, <code>3'6"</code>, <code>8</code>, <code>0.5</code>; direction <code>r l u d</code>.</p>
+    <p><code>&lt;length&gt; &lt;dir&gt; [angle]</code> — length <code>16'4</code>, <code>3'6"</code>, <code>8</code>, <code>0.5</code>, or feet then inches with a space: <code>10 6</code> is 10'6", <code>0 8</code> is 8" (inches under 12); direction <code>r l u d</code>.</p>
     <p><b>Angles:</b> after <code>r</code> / <code>l</code>, the angle is degrees turned from your previous heading — <code>r</code> turns right, <code>l</code> turns left. On the first wall, or with <code>u</code> / <code>d</code>, it is degrees clockwise from that direction.</p>
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
     <p><b>Compass:</b> type a length, then click a direction on the compass (or pick it in the list) — the wall goes that way. Directions are absolute: up is the top of the drawing. Pick the direction first and Enter adds the wall the same way; <code>&#8592; &#8593; &#8594; &#8595;</code> still work for the four cardinals. The bracketed command in the list is what you would type or say. <i>Steps</i> switches between 8 and 16 directions.</p>
@@ -6876,12 +6883,13 @@ const GUIDE_TOURS = [
       done: c => !!state.preview || state.segments.length > c.segs, okAtOpen: 'A preview is already showing.' },
     { at: 'cmd', need: { focus: 'cmd' }, title: 'Enter draws it', text: 'Press [Enter] to draw the previewed walls; nothing counts until Enter. A typed wall such as <code>12 r</code> draws on [Enter] too. [Ctrl+Z] takes a wall back.',
       done: c => state.segments.length > c.segs },
-    { at: 'cmd', need: { focus: 'cmd' }, title: 'How to type a wall', text: `Type the <b>length, then the direction</b>, then [Enter]:
+    { at: 'cmd', need: { focus: 'cmd' }, title: 'How to type a wall', text: `Type the <b>length</b> (feet, then inches), <b>then the direction</b>, then [Enter]:
       <table class="g-ex"><tr><td><code>10 r</code></td><td>10'0" right</td></tr>
-      <tr><td><code>10'6 r</code></td><td>10'6" right (or <code>10.5 r</code>)</td></tr>
-      <tr><td><code>10'6 r 45</code></td><td>10'6", turning 45° right of your last wall</td></tr>
+      <tr><td><code>10 6 r</code></td><td>10'6" right (or with marks: <code>10'6" r</code>)</td></tr>
+      <tr><td><code>0 8 u</code></td><td>8" up (or <code>8" u</code>)</td></tr>
+      <tr><td><code>10 6 r 45</code></td><td>10'6", turning 45° right of your last wall</td></tr>
       <tr><td><code>16'4 u, 26'9 r</code></td><td>two walls at once</td></tr></table>
-      Inches need the <code>'</code> after the feet (<code>10 6 r</code> is not read). An angle goes last, so length first is the safe habit.`,
+      An angle goes last, so length first is the safe habit.`,
       done: c => guideTypedWalls > c.typed },
     { at: () => state.segments.length ? guideWorldBox(getStart(), 22) : null, need: { focus: 'cmd' }, title: 'Walk back to the start', text: 'Keep going wall by wall. When the pen gets back to the START (glowing), the shape offers to close; [Enter] takes it. If the piece touches another area you are asked whether it is a new area or part of that one. [Esc] steps back one thing at a time and never cancels the walk.',
       done: c => !!document.getElementById('na-label') || !!document.querySelector('[data-into]') || state.shapes.length > c.shapes, okAtOpen: 'The walk has closed.' },
@@ -6955,9 +6963,10 @@ const GUIDE_KEYS = [
 // Typing a wall: every line checked against the walk box (length first; see PR #59).
 const GUIDE_WALL = [
   ['10 r', '10\'0" right (<code>10r</code> too)'],
-  ['10\'6 r', '10\'6" right; so are <code>10\'6" r</code>, <code>10.5 r</code> and <code>126" r</code>'],
-  ['10 6 r', 'not read: put <code>\'</code> after the feet (and no space after it)'],
-  ['10\'6 r 45', '10\'6", turned 45° right of the last wall\'s direction (as the first wall: 45° clockwise from right, so down-right)'],
+  ['10 6 r', '10\'6" right: feet, a space, then inches. With marks if you prefer: <code>10\'6" r</code>, <code>10\'6 r</code>; also <code>10.5 r</code>, <code>126" r</code>'],
+  ['0 8 u', '8" up: zero feet, then the inches (<code>8" u</code> too)'],
+  ['10 14 r', 'refused: inches must be under 12 (with the mark, <code>10\'14 r</code> still means 11\'2")'],
+  ['10 6 r 45', '10\'6", turned 45° right of the last wall\'s direction (as the first wall: 45° clockwise from right, so down-right)'],
   ['10 l 45', '10\'0", turned 45° left of the last wall\'s direction'],
   ['10 u 45 · 10 d -45', 'angles from straight up or down: plus is clockwise, minus counter-clockwise'],
   ['16\'4 u, 26\'9 r', 'two walls in one go (commas between walls)'],
@@ -7011,7 +7020,7 @@ function openGuide() {
     <p class="g-text">Short tours that point at the real controls. They never change your sketch: you do each step on what is open.</p>
     <div class="g-tours">${GUIDE_TOURS.map(t => `<button type="button" class="g-tour" data-g="tour" data-id="${t.id}"><span class="g-tick">${done.has(t.id) ? '✓' : ''}</span><span><b>${t.title}</b> <small>${t.steps.length} steps</small><br><small>${t.blurb}</small></span></button>`).join('')}</div>
     <details class="g-keys"><summary>Typing a wall</summary><table>${GUIDE_WALL.map(([k, d]) => `<tr><td><code>${k}</code></td><td>${d}</td></tr>`).join('')}
-      <tr><td>also works: <code>r</code>, then <code>10'6</code> ${guideKeys('[Enter]')}</td><td>direction first: <code>r</code> previews, the length sets it. No angle, anything after the first length is ignored (<code>r 10 6</code> is 10'0"), and in Move (orange) it moves the pen instead of drawing a wall. Length first avoids all three.</td></tr></table></details>
+      <tr><td>also works: <code>r</code>, then <code>10 6</code> ${guideKeys('[Enter]')}</td><td>direction first: <code>r</code> previews, the length sets it (feet then inches, as above). No angle (<code>r 10 45</code> is refused with a hint), and in Move (orange) it moves the pen instead of drawing a wall. Length first avoids both.</td></tr></table></details>
     <details class="g-keys"><summary>Keyboard shortcuts</summary><table>${GUIDE_KEYS.map(([k, d]) => `<tr><td>${guideKeys(k)}</td><td>${d}</td></tr>`).join('')}</table></details>`;
   guidePlaceCenter(card);
 }
