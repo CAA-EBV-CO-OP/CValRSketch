@@ -14,6 +14,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.49.2] — 2026-11-29
+
+### Fixed
+- **Enter before any move starts drawing from that point.** In Walk, with a start shown and nothing previewed or typed, Enter on the empty walk box did nothing, so the next arrow + Enter moved the start (Move is the default) instead of drawing a wall. Enter now turns **Draw** on for this walk, the same sticky Draw as Tab: the start stays exactly where it is, nothing is drawn and no preview appears. The START pin reads **START · DRAW** and the panel says so. Then arrows preview green walls from the start and Enter draws them. With no start picked yet, the default START becomes the picked start. **Esc** (before the first wall) takes it back to Move; Tab still switches.
+- **Enter on the keyboard corner cursor starts the walk in Draw**, as 0.49.0 described ("from then on arrows preview walls and Enter draws them"). It was starting in Move, so the next arrow + Enter moved the start off the corner. Same from Edit.
+- Unchanged: Enter applies a pending path (Move or Draw), Enter with a typed wall, Enter on an empty box mid-walk (nothing closes or cancels), Backspace / Ctrl+Z from the empty box, and Enter in the Fence and Move boxes.
+
+---
+
 ## [0.49.1] — 2026-11-29
 
 ### Fixed

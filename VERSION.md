@@ -1,6 +1,6 @@
 # Version
 
-**Current version:** `0.49.1`
+**Current version:** `0.49.2`
 **Released:** 2026-11-29
 
 CValRSketch follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
@@ -12,6 +12,7 @@ While the project is below 1.0, the public "API" (segment syntax, JSON save form
 
 | Version | Date       | Type   | Headline change                                                            |
 |---------|------------|--------|----------------------------------------------------------------------------|
+| 0.49.2  | 2026-11-29 | patch  | Enter before any wall starts drawing from the start shown (Draw on, start unchanged); Enter on the corner cursor starts there in Draw. |
 | 0.49.1  | 2026-11-29 | patch  | The light / dark switch and A− / A+ stay pinned in the top-right corner at one size, so repeated clicks hit the same button. |
 | 0.49.0  | 2026-11-29 | minor  | Collapsible side panel with a floating command bar; foldable general sections. |
 | 0.48.0  | 2026-11-29 | minor  | Dark mode (Auto / Light / Dark); exports stay light. |

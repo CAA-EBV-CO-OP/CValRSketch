@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.49.1"></script>
-<script src="dictation.js?v=0.49.1"></script>
+<script src="core.js?v=0.49.2"></script>
+<script src="dictation.js?v=0.49.2"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -497,7 +497,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.49.1</span>
+  <span class="version-chip" id="app-version">v0.49.2</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -1389,7 +1389,7 @@ function render() {
       if (verts.some(p => Math.abs(p.y - start.y) < tol))
         addEl('line', { x1: 0, y1: startScreen.y, x2: svg.clientWidth, y2: startScreen.y, stroke: '#2e8b57', 'stroke-width': 1, 'stroke-dasharray': '4,4', opacity: 0.45, class: 'ui-overlay' });
     }
-    drawStartPin(startScreen, state.startPoint ? 'START (picked)' : 'START', false);
+    drawStartPin(startScreen, walkDrawMode && state.startPoint ? 'START · DRAW' : state.startPoint ? 'START (picked)' : 'START', false);
   }
 
   // Walk preview (auto-extend or pen-jump candidate)
@@ -3170,7 +3170,8 @@ function sidebarWalk() {
     ? `(${state.startPoint.x.toFixed(2)}, ${state.startPoint.y.toFixed(2)}) ft — picked`
     : 'origin (0, 0)';
   const startHint = state.segments.length === 0
-    ? 'Click a green vertex (or a blank spot) to start there; Offset nudges it by a typed distance.'
+    ? (walkDrawMode && state.startPoint ? '<b style="color:#1f7a45;">Draw from here:</b> arrows preview walls from the start, Enter draws them. Tab: move instead; Esc: back to Move.'
+      : 'Click a green vertex (or a blank spot) to start there; Offset nudges it by a typed distance. Enter on the empty walk box: draw from the start.')
     : 'Cancel current segments to change start point.';
   const offsetSection = state.segments.length === 0 ? `
     <div class="input-row" style="margin-top:8px;">
@@ -3797,7 +3798,7 @@ function attachSidebarHandlers() {
     else if (e.key === 'Enter') addCmd();
     else if (e.key === 'Escape' && cmd.value === '' && clearCornerCursor()) { /* the corner cursor goes first */ }
     // Clear the box first: dismissing an offer or preview redraws the panel, which keeps the box's text.
-    else if (e.key === 'Escape') { cmd.value = ''; if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview(); }
+    else if (e.key === 'Escape') { cmd.value = ''; if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else if (state.preview) cancelWalkPreview(); else leaveDrawFromStart(); }
     else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleWalkDrawMode(); }   // Move <-> Draw (Esc dismisses offers)
     else if ((e.key === 'n' || e.key === 'N') && cmd.value === '' && currentEnclose()) { e.preventDefault(); encloseNext(); }
     else if ((e.key in ARROW_DIR || /^[lrudLRUD]$/.test(e.key)) && cmd.value === '' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -4547,6 +4548,7 @@ function addCmd() {
     if (currentEnclose()) { closeShape(); return; }
     if (currentCloseOffer()) { closeShape(); return; }
     if (state.preview) commitWalkPreview();
+    else if (state.mode === 'walk' && state.segments.length === 0 && !state.rewalk && !state.traceClick) drawFromStart();
     return;
   }
 
@@ -4654,8 +4656,10 @@ function startWalkAtCursor() {
   state.segments = []; state.preview = null;
   state.startPoint = { x: p.x, y: p.y };
   kbCursor = null;
+  walkDrawMode = true; drawFromStartOn = true;
   render();
   focusWalkInput();
+  showWalkHint('Draw from here — arrows preview walls, Enter draws them (Tab: move, Esc: back)');
   return true;
 }
 function clearCornerCursor() { if (kbCursor) { kbCursor = null; render(); return true; } return false; }
@@ -4706,13 +4710,34 @@ function handleAutoExtendKey(dir, quiet = false) {
 // Move or Draw for arrow previews. Tab toggles; it sticks for the rest of the walk and
 // goes back to Move when the walk closes, is cancelled or is emptied.
 let walkDrawMode = false, walkSegsSeen = 0;
+// Enter before any wall, with nothing pending, means "start drawing from here": Draw goes
+// on (the same sticky Draw as Tab) and the start stays put; nothing is drawn or previewed.
+// With no start picked, the START shown (the default one) becomes the picked start.
+// Esc (before a wall) takes it back to Move; so does losing the start.
+let drawFromStartOn = false;
+function drawFromStart() {
+  if (state.startPoint === null) setStartPoint(getStart());
+  walkDrawMode = true; drawFromStartOn = true;
+  render();
+  showWalkHint('Draw from here — arrows preview walls, Enter draws them (Tab: move, Esc: back)');
+}
+function leaveDrawFromStart() {
+  if (!drawFromStartOn || !walkDrawMode || state.segments.length) return false;
+  walkDrawMode = false; drawFromStartOn = false;
+  render();
+  showWalkHint('Move — Enter moves the start (Enter on an empty box: draw from here)');
+  return true;
+}
 function toggleWalkDrawMode() {
+  drawFromStartOn = false;
   walkDrawMode = !walkDrawMode;
   render();
   showWalkHint(walkDrawMode ? 'Draw \u2014 Enter draws walls (Tab: move)' : 'Move \u2014 Enter moves the pen (Tab: draw)');
 }
 function noteWalkProgress() {
   if (walkSegsSeen > 0 && state.segments.length === 0) { walkDrawMode = false; lastLeftSpot = null; armedDir = null; }
+  if (state.segments.length) drawFromStartOn = false;   // from the first wall on, the usual sticky rule
+  else if (drawFromStartOn && state.startPoint === null) { walkDrawMode = false; drawFromStartOn = false; }
   walkSegsSeen = state.segments.length;
 }
 // The earlier legs of a chained preview (segments, not yet drawn).
@@ -6327,6 +6352,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.49.2', '2026-11-29', 'Enter before any move starts drawing from the start shown: Draw goes on (the pin reads START · DRAW), the start stays put, and arrows then preview walls that Enter draws. Esc takes it back to Move. Enter on the corner cursor now starts there in Draw too.'],
   ['0.49.1', '2026-11-29', 'The light / dark switch (now an icon: ☾ for dark, ☀ for light) and A− / A+ (interface text size) stay in the top-right corner at one size, so you can click any of them again and again without chasing it as the header rewraps.'],
   ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. A preview counts only when you press Enter: l l reaches one leg on to the second stop (its steps and total are shown), l l u adds a leg up, a typed number sets the last leg, and Backspace takes back the last step (letters and arrows alike). In Walk and Edit, drag on empty space or inside an area to fence what you want to move, and Delete removes it. A touchpad pinch zooms only the drawing now, never the whole page, so the toolbars stay in reach, and a two-finger slide pans it (Settings has a switch if your mouse wheel pans instead of zooming). Zooming and panning are smooth: during the gesture the drawing moves as a whole, and it is redrawn once when you stop.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
@@ -6596,7 +6622,7 @@ function openHelp() {
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
     <p><b>Compass:</b> type a length, then click a direction on the compass (or pick it in the list) — the wall goes that way. Directions are absolute: up is the top of the drawing. Pick the direction first and Enter adds the wall the same way; <code>&#8592; &#8593; &#8594; &#8595;</code> still work for the four cardinals. The bracketed command in the list is what you would type or say. <i>Steps</i> switches between 8 and 16 directions.</p>
     <p><b>Start point:</b> click a green vertex to start there, or a blank spot; Shift+Arrow then steps the start onto aligned vertices. <i>Offset</i> nudges the start along a wall (or any direction) by a typed distance.</p>
-    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); nothing counts until <b>Enter</b>. The <b>same direction again</b> reaches that leg on to the next stop (<code>l l</code> = one leg, shown as its steps and total, e.g. &larr; 6'3" + 2'9" = 9'0"); another direction adds a leg from the end (<code>l l u</code>); a typed length sets the last leg (<code>r 3</code> Enter = 3' right). Letters and arrows are the same. Backspace in the empty box takes back the last step of the preview, or after Enter the last applied path. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg.</p>
+    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); nothing counts until <b>Enter</b>. The <b>same direction again</b> reaches that leg on to the next stop (<code>l l</code> = one leg, shown as its steps and total, e.g. &larr; 6'3" + 2'9" = 9'0"); another direction adds a leg from the end (<code>l l u</code>); a typed length sets the last leg (<code>r 3</code> Enter = 3' right). Letters and arrows are the same. Backspace in the empty box takes back the last step of the preview, or after Enter the last applied path. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg. <b>Enter before any wall</b>, with nothing previewed, starts drawing from the start shown: Draw goes on (the pin reads START · DRAW) and the start stays put; Esc takes it back to Move. Enter on the corner cursor does the same at that corner.</p>
     <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
     <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Land on an existing wall and the area you have fenced off is offered instead. <i>Dictate</i> takes the same commands by voice.</p>
     </section>
@@ -8296,9 +8322,9 @@ window.addEventListener('keydown', (e) => {
   // Last rung of the Esc ladder: nothing open, selected or half-done is left, so Esc
   // takes you back to drawing (Walk, walk box focused). A walk in progress is only
   // refocused, never cancelled.
-  else if (e.key === 'Escape' && state.mode === 'walk' && (state.preview || currentEnclose() || currentCloseOffer())) {
-    // As in the walk box: an offer first, then the last preview leg.
-    if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview();
+  else if (e.key === 'Escape' && state.mode === 'walk' && (state.preview || currentEnclose() || currentCloseOffer() || (drawFromStartOn && walkDrawMode && !state.segments.length))) {
+    // As in the walk box: an offer first, then the last preview leg, then Draw-from-here.
+    if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else if (state.preview) cancelWalkPreview(); else leaveDrawFromStart();
     focusWalkInput();
   }
   else if (e.key === 'Escape' && !mod) { escapeToWalk(); }
