@@ -112,7 +112,8 @@
   #guide-card .g-status { min-height: 1.2em; font-size: .92em; margin-bottom: 6px; }
   #guide-card .g-ok { color: #1f7a45; font-weight: bold; }
   #guide-card .g-try { color: var(--muted); font-style: italic; }
-  #guide-card .g-missing { display: block; color: #b45309; }
+  #guide-card .g-missing { display: block; color: #b45309; font-size: .92em; margin-bottom: 6px; }
+  #guide-card .g-missing[hidden] { display: none; }
   #guide-card .g-btns, #guide-offer .g-btns { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
   #guide-card button, #guide-offer button { font: inherit; padding: .35em .8em; border-radius: 5px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }
   #guide-card button:disabled { opacity: .45; cursor: default; }
@@ -6832,7 +6833,11 @@ function closeHelp() {
 //   need:  { panel: true } opens the side panel; { unfold: 'areas' } unfolds that
 //          section; { focus: 'cmd' } puts the cursor in the walk box.
 //   done:  optional (c) => true once the step is done; c is a snapshot taken when
-//          the step opened (guideSnap). Steps without it wait for Next.
+//          the step opened (guideSnap). It only counts when seen false and then true
+//          after the step opened, and only while it stays true. Steps without it wait
+//          for Next. So "!state.fenceSelection" means a fence was seen and is gone now.
+//   okAtOpen: text for when done is already true on arrival and that is fine
+//          ("Walk is already on."); without it an already-true test is ignored.
 const GUIDE_KEY = 'cvalrGuide';
 const guideCanvas = () => document.getElementById('canvas-wrap');
 const guideSection = key => () => { const s = sidebarSection(key); return s && (s.classList.contains('folded') ? s.querySelector('h2') : s); };
@@ -6856,25 +6861,25 @@ function guideSnap() {
 }
 const GUIDE_TOURS = [
   { id: 'start', title: 'Get started', blurb: 'Set a start, walk a few walls from the keyboard, close the shape and name it.', steps: [
-    { at: 'walk', title: 'Walk mode', text: 'Everything is drawn in <b>Walk</b>. Click it if it isn\'t already on.', done: () => state.mode === 'walk' },
+    { at: 'walk', title: 'Walk mode', text: 'Everything is drawn in <b>Walk</b>. Click it if it isn\'t already on.', done: () => state.mode === 'walk', okAtOpen: 'Walk is already on.' },
     { at: guideCanvas, title: 'Pick a start', text: 'Click a green corner of an area, or any blank spot, to put the <b>START</b> there. From the keyboard: an arrow steps a ring from corner to corner and [Enter] starts there.',
-      done: () => state.startPoint !== null || state.segments.length > 0 },
+      done: () => state.startPoint !== null || state.segments.length > 0, okAtOpen: 'A start is already picked (click elsewhere to move it).' },
     { at: () => guideWorldBox(getStart(), 22), need: { focus: 'cmd' }, title: 'Draw from here', text: 'With the walk box empty, press [Enter]: the pin reads <b>START · DRAW</b> and the start stays put. [Tab] switches between <b>Move</b> (orange: moves the pen) and <b>Draw</b> (green: draws walls).',
-      done: () => walkDrawMode || state.segments.length > 0 },
+      done: () => walkDrawMode || state.segments.length > 0, okAtOpen: 'Draw is already on.' },
     { at: 'cmd', need: { focus: 'cmd' }, title: 'Preview a wall', text: '<b>Just type; no need to click this box first.</b> Arrows, letters and lengths go into the glowing <b>walk box</b> by themselves (unless you are typing in another box). It shows what you typed, so you can check or fix it there. Press an arrow key [←] [↑] [→] [↓] (or l r u d) to preview a wall to the next lined-up corner. The same arrow again reaches further, another arrow adds a leg, [Backspace] takes a step back. Nothing lined up? Type a length and direction, like <code>12 r</code>.',
-      done: c => !!state.preview || state.segments.length > c.segs },
+      done: c => !!state.preview || state.segments.length > c.segs, okAtOpen: 'A preview is already showing.' },
     { at: 'cmd', need: { focus: 'cmd' }, title: 'Enter draws it', text: 'Press [Enter] to draw the previewed walls; nothing counts until Enter. A typed wall such as <code>12 r</code> draws on [Enter] too. [Ctrl+Z] takes a wall back.',
       done: c => state.segments.length > c.segs },
     { at: () => state.segments.length ? guideWorldBox(getStart(), 22) : null, need: { focus: 'cmd' }, title: 'Walk back to the start', text: 'Keep going wall by wall. When the pen gets back to the START (glowing), the shape offers to close; [Enter] takes it. If the piece touches another area you are asked whether it is a new area or part of that one. [Esc] steps back one thing at a time and never cancels the walk.',
-      done: c => !!document.getElementById('na-label') || !!document.querySelector('[data-into]') || state.shapes.length > c.shapes },
+      done: c => !!document.getElementById('na-label') || !!document.querySelector('[data-into]') || state.shapes.length > c.shapes, okAtOpen: 'The walk has closed.' },
     { at: () => (document.getElementById('na-label') || {}).closest?.('.modal') || document.querySelector('[data-into]')?.closest('.modal') || guideSection('areas')(), title: 'Name the area',
-      text: 'Type a label, pick its type (Enclosed living, Garage, Open deck…) and click <b>OK</b>.', done: c => state.shapes.length > c.shapes || (!document.getElementById('na-label') && !document.querySelector('[data-into]') && state.segments.length === 0) },
+      text: 'When the walk closes, a dialog asks for the area: type a label, pick its type (Enclosed living, Garage, Open deck…) and click <b>OK</b>.', done: c => state.shapes.length > c.shapes },
     { at: guideSection('areas'), need: { panel: true, unfold: 'areas' }, title: 'Your area', text: 'It is listed under <b>Areas</b> with its size, and <b>Totals</b> adds them up. To change it later, click it in <b>Edit</b>, or right-click it. The other tours cover the next steps.' },
   ] },
   { id: 'pieces', title: 'Add or cut a piece', blurb: 'Bump-outs and cut-outs: join a piece to an area, or cut it out of one.', steps: [
-    { at: guideCanvas, title: 'Start on an area', text: 'In <b>Walk</b>, click a corner of the area the piece belongs to, then [Enter] to draw from there.', done: () => state.segments.length > 0 || (state.startPoint !== null && walkDrawMode) },
+    { at: guideCanvas, title: 'Start on an area', text: 'In <b>Walk</b>, click a corner of the area the piece belongs to, then [Enter] to draw from there.', done: () => state.segments.length > 0 || (state.startPoint !== null && walkDrawMode), okAtOpen: 'A start is set and Draw is on.' },
     { at: 'cmd', need: { focus: 'cmd' }, title: 'Walk the piece', text: 'Walk round the bump-out (outside the area) or the cut-out (inside it) with the arrows and [Enter], back to the area\'s wall or to the start.',
-      done: () => !!document.querySelector('[data-into]') || !!document.getElementById('na-label') },
+      done: () => !!document.querySelector('[data-into]') || !!document.getElementById('na-label'), okAtOpen: 'The piece is closed.' },
     { at: () => document.querySelector('[data-into]')?.closest('.modal'), title: 'New piece', text: '<b>New area</b> keeps it separate. <b>Add to …</b> joins it to the area it touches. A ticked <b>Also cut out of …</b> removes it from an area it was walked inside, so nothing counts twice. [Enter] takes the highlighted button, [N] tries another outline, [Esc] keeps walking.',
       done: c => guideSig() !== c.sig },
     { at: guideSection('areas'), need: { panel: true, unfold: 'areas' }, title: 'Overlaps', text: 'Two areas on one floor that cover the same ground are outlined in dashed red and listed above the areas. <b>Add to “A”</b> keeps the strip in A and cuts it from the other; right-clicking the red strip offers the same.' },
@@ -6882,23 +6887,24 @@ const GUIDE_TOURS = [
   ] },
   { id: 'basement', title: 'Basement from the main floor', blurb: 'Basement floor, % finished, and copying the main floor\'s outline.', steps: [
     { at: 'floors', title: 'The basement tab', text: 'Click the <b>basement</b> floor tab. [PageUp] / [PageDown] also step through the floors when you are not typing in a box. No basement floor yet? <b>+ Floor</b> adds one.', done: c => state.activeFloor !== c.floor },
-    { at: 'edit', title: 'Edit the basement', text: 'Draw the basement as usual, or, when the foundation agrees with the walls above, switch to <b>Edit</b> on the basement tab and use <b>Match to main floor outline</b>.', done: () => state.mode === 'edit' },
+    { at: 'edit', title: 'Edit the basement', text: 'Draw the basement as usual, or, when the foundation agrees with the walls above, switch to <b>Edit</b> on the basement tab and use <b>Match to main floor outline</b>.', done: () => state.mode === 'edit', okAtOpen: 'Already in Edit.' },
     { at: guideSection('basement'), need: { panel: true, unfold: 'basement' }, title: 'Basement panel', text: 'Sets the building\'s below-grade area and <b>% finished</b>. Its area follows the main floor unless you type one. (It shows once a building has areas.)' },
     { at: '[data-act="matchBasement"]', need: { panel: true, unfold: 'basement' }, title: 'Match to main floor outline', text: 'Replaces the basement outline with a copy of the main floor\'s. It shows only when the two differ; [Ctrl+Z] undoes it.' },
     { at: guideSection('totals'), need: { panel: true, unfold: 'totals' }, title: 'Totals', text: '<b>Totals</b> splits Above-Grade Living Area from the basement\'s finished and unfinished parts.' },
   ] },
   { id: 'fence', title: 'Fence: move or delete', blurb: 'Catch corners with a drag, then move them by a typed offset or delete them.', steps: [
-    { at: guideCanvas, title: 'Drag a fence', text: 'Drag a rectangle round the corners you want (in <b>Fence</b>, or on empty space in Walk or Edit). Corners inside are caught.', done: () => !!state.fenceSelection },
+    { at: guideCanvas, title: 'Drag a fence', text: 'Press on empty space and drag a rectangle round the corners you want (in <b>Fence</b>, or in Walk or Edit). When you let go of the mouse, the corners inside are caught.', done: () => !!state.fenceSelection, okAtOpen: 'A fence is already up.' },
     { at: () => document.getElementById('group-move')?.closest('.section'), need: { panel: true }, title: 'What it caught', text: 'Caught groups are listed with tick boxes; only ticked ones move or delete. Walls with one end caught stretch.' },
     { at: '#group-move', need: { panel: true }, title: 'Move by an offset', text: 'Type an offset such as <code>3\'6 r</code> (or just <code>r</code> to line up with the next corner) and press [Enter].', done: c => guideSig() !== c.sig },
     { at: '[data-act="deleteFenced"]', need: { panel: true }, title: 'Or delete it', text: '[Delete] (or <b>Delete fenced</b>) removes whatever was caught whole. [Ctrl+Z] brings it back.' },
-    { at: guideCanvas, title: 'Let go', text: '[Esc] drops the fence.', done: () => !state.fenceSelection },
+    { at: () => document.querySelector('[data-act="clearFenceSelection"]') || document.getElementById('group-move')?.closest('.section'), need: { panel: true }, title: 'Finished? Clear the fence',
+      text: 'When you are done with it, [Esc] or <b>Clear selection</b> drops the fence (press [Esc] twice if the cursor is in the move box). The corners stay where you put them.', done: () => !state.fenceSelection },   // counts once a fence has been seen during the step and is gone
   ] },
   { id: 'measure', title: 'Measure', blurb: 'Measure between any two points; measurements are kept per floor.', steps: [
-    { at: 'measure', title: 'Turn on Measure', text: 'Click <b>📏 Measure</b>, or press [M] when the cursor is not in a typing box (an [M] typed in the walk box is just a letter).', done: () => !!state.offsetPick },
+    { at: 'measure', okAtOpen: 'Measure is already on.', title: 'Turn on Measure', text: 'Click <b>📏 Measure</b>, or press [M] when the cursor is not in a typing box (an [M] typed in the walk box is just a letter).', done: () => !!state.offsetPick },
     { at: guideCanvas, title: 'Click two points', text: 'Clicks snap to corners, then walls. Hold [Alt] for a free point, [Shift] to keep the line level or plumb. It stays on for the next one.', done: c => (state.annotations || []).length > c.ann },
     { at: guideSection('measurements'), need: { panel: true, unfold: 'measurements' }, title: 'The list', text: 'Measurements are listed per floor; × removes one, or click one on the drawing to delete it.' },
-    { at: 'measure', title: 'Done measuring', text: '[Esc] drops a half-made measurement; [Esc] again (or the button) turns Measure off.', done: () => !state.offsetPick },
+    { at: 'measure', title: 'Finished? Turn Measure off', text: 'When you are done measuring, [Esc] drops a half-made measurement and [Esc] again (or the button) turns Measure off. The measurements stay.', done: () => !state.offsetPick },
   ] },
   { id: 'floors', title: 'Floors and buildings', blurb: 'Floor tabs, more floors, and several buildings in one file.', steps: [
     { at: 'floors', title: 'Floor tabs', text: 'Each floor has a tab. [PageUp] / [PageDown] step through them when you are not typing in a box. Other floors show faded under the one you are on.', done: c => state.activeFloor !== c.floor },
@@ -6909,7 +6915,7 @@ const GUIDE_TOURS = [
   ] },
   { id: 'export', title: 'Export and saving', blurb: 'The printable sheet, saving, autosave and Recent.', steps: [
     { at: '#subject-input', title: 'Subject', text: 'The <b>Subject</b> becomes the title on exports.' },
-    { at: 'export', title: 'Export / Preview', text: 'Shows the printable sheet: page size, title, legend, floors side by side or one per building. Save it as PNG or SVG from there.', done: () => !!document.querySelector('.export-modal') },
+    { at: 'export', title: 'Export / Preview', text: 'Shows the printable sheet: page size, title, legend, floors side by side or one per building. Save it as PNG or SVG from there.', done: () => !!document.querySelector('.export-modal'), okAtOpen: 'The preview is open.' },
     { at: 'save', title: 'Save', text: '<b>Save</b> writes the sketch file ([Ctrl+S] too, when you are not typing in a box). In Chrome or Edge, from then on every change is saved to that file automatically.' },
     { at: '#autosave-chip', title: 'Autosave', text: 'This shows whether autosave is on and when it last saved.' },
     { at: 'recent', title: 'Recent and Save As', text: '<b>Recent</b> reopens sketches kept in this browser; <b>Save As…</b> saves under a new name and autosave follows it.' },
@@ -7006,8 +7012,16 @@ function guideGo(i) {
   }
   if (need.focus === 'cmd' && state.mode === 'walk' && !document.getElementById('modal-host').children.length) focusWalkInput();
   guide.snap = guideSnap();
-  guide.done = !!(st.done && st.done(guide.snap));   // already so when it opened: no auto-advance, Next
-  guide.already = guide.done; guide.doneAt = 0; guide.lastRect = null; guide.scrolled = false;
+  // A step counts as done only for a change seen after it opened (its test must be seen
+  // false first) and only while that holds. A test already true on arrival is ignored,
+  // unless the step says that is fine (okAtOpen): then it reads "✓ <okAtOpen>" and waits
+  // for Next. Otherwise a fence dropped before the step opened read as "✓ Done" while a
+  // new fence was plainly up.
+  const pre = guideDoneNow(st);
+  guide.already = pre && !!st.okAtOpen;
+  guide.done = guide.already;
+  guide.armed = !pre;
+  guide.doneAt = 0; guide.lastRect = null; guide.scrolled = false;
   guideRenderCard();
   guidePosition(true);
   const card = document.getElementById('guide-card');
@@ -7022,7 +7036,7 @@ function guideRenderCard() {
     <div class="g-head" title="Drag to move this card"><span class="g-count">${t.title} · ${guide.i + 1} of ${n}</span><span style="flex:1"></span><button type="button" class="g-x" data-g="close" title="Close the guide (Esc when nothing else uses it)">✕</button></div>
     <div class="g-title">${st.title}</div>
     <div class="g-text">${guideKeys(st.text)}</div>
-    <div class="g-status">${st.done ? (guide.done ? '<span class="g-ok">✓ Done</span>' : '<span class="g-try">Try it now; it moves on when you have.</span>') : ''}<span class="g-missing" hidden></span></div>
+    <div class="g-status">${guideStatus(st)}</div><div class="g-missing" hidden></div>
     <div class="g-btns"><button type="button" data-g="back" ${guide.i ? '' : 'disabled'}>Back</button><button type="button" class="g-next${guide.done || !st.done ? ' g-primary' : ''}" data-g="next">${last ? 'Finish' : 'Next'}</button><span style="flex:1"></span><button type="button" class="g-plain" data-g="skip" title="Leave this tour for the list of tours">Skip tour</button></div>`;
 }
 function guideTarget(st) {
@@ -7159,20 +7173,35 @@ function guideDragStart(e) {
   const up = () => { card.classList.remove('g-dragging'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
   window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
 }
+function guideDoneNow(st) {
+  if (!st.done) return false;
+  try { return !!st.done(guide.snap); } catch (e) { return false; }
+}
+function guideStatus(st) {
+  if (!st.done) return '';
+  if (guide.already) return `<span class="g-ok">✓ ${st.okAtOpen}</span>`;
+  if (guide.done) return '<span class="g-ok">✓ Done</span>';
+  return '<span class="g-try">Try it now; it moves on when you have.</span>';
+}
+function guideShowStatus(st) {
+  const el = document.querySelector('#guide-card .g-status');
+  if (el) el.innerHTML = guideStatus(st);
+  document.querySelector('#guide-card .g-next')?.classList.toggle('g-primary', guide.done || !st.done);
+}
 function guideTick() {
   if (!guide) return;
   const st = guide.tour.steps[guide.i];
-  if (st.done && !guide.done) {
-    let ok = false;
-    try { ok = !!st.done(guide.snap); } catch (e) { ok = false; }
-    if (ok) {
-      guide.done = true; guide.doneAt = performance.now();
-      const s = document.querySelector('#guide-card .g-status');
-      if (s) s.innerHTML = '<span class="g-ok">✓ Done</span>';
-      document.querySelector('#guide-card .g-next')?.classList.add('g-primary');
-    }
+  if (!st.done) return;
+  const ok = guideDoneNow(st);
+  if (!ok) {
+    // Not (or no longer) so: arm it, and take back a tick that no longer holds.
+    const was = guide.done || guide.already;
+    guide.armed = true; guide.done = false; guide.already = false; guide.doneAt = 0;
+    if (was) guideShowStatus(st);
+    return;
   }
-  // Done by doing it: move on after a moment (not when it was already so on arrival).
+  if (!guide.done && guide.armed) { guide.done = true; guide.doneAt = performance.now(); guideShowStatus(st); }
+  // Done by doing it, and still so a moment later: move on.
   if (guide.done && !guide.already && guide.doneAt && performance.now() - guide.doneAt > 700) { guide.doneAt = 0; guideGo(guide.i + 1); }
 }
 function startGuideLoop() {
