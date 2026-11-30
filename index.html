@@ -17,6 +17,20 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<script>
+  // Theme: 'auto' (follow the system), 'light' or 'dark'. Kept per browser like the
+  // branding, not in project files, so opening someone else's sketch keeps your theme.
+  (function () {
+    var pref = 'auto';
+    try { pref = localStorage.getItem('cvalrTheme') || 'auto'; } catch (e) {}
+    var dark = pref === 'dark' || (pref === 'auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    // Interface text size (menus, panel, dialogs), per browser; the drawing is not scaled.
+    var ui = 1;
+    try { ui = parseFloat(localStorage.getItem('cvalrUiScale')) || 1; } catch (e) {}
+    document.documentElement.style.setProperty('--ui-scale', ui);
+  })();
+</script>
 <meta name="theme-color" content="#2b3a4a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -25,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.47.0"></script>
-<script src="dictation.js?v=0.47.0"></script>
+<script src="core.js?v=0.49.0"></script>
+<script src="dictation.js?v=0.49.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -82,9 +96,61 @@
   .mode-tabs { display: flex; gap: 0; border: 1px solid #4a6377; border-radius: 4px; overflow: hidden; }
   .mode-tabs button { background: #3a4d61; border-radius: 0; padding: 6px 14px; }
   .mode-tabs button.active { background: #2b6cb0; }
-  main { display: flex; height: calc(100vh - 90px); }
+  /* The page is a full-height column: header and floor bar take their natural height
+     (they wrap on narrow windows), the drawing + sidebar get the rest. No page scroll;
+     the sidebar scrolls on its own. */
+  html, body { height: 100%; }
+  body { height: 100vh; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+  header, #floor-bar { flex: 0 0 auto; }
+  /* The floor bar wraps instead of squeezing: squeezed, its hint became a narrow column
+     hundreds of pixels tall and the row ran wider than the window. */
+  #floor-bar { flex-wrap: wrap; row-gap: 6px; }
+  #floor-bar #floor-help { flex: 1 1 320px; min-width: 0; line-height: 1.35; }
+  main { display: flex; flex: 1 1 auto; min-height: 0; }
+  /* Interface text size: one variable scales the chrome (text, buttons, padding and the
+     panel's width together). The drawing and exports are never scaled. Positioned
+     menus, the floating bar and the Help panel scale their contents, so their
+     on-screen position stays where the code puts it. The export preview keeps its
+     own size (its page drags measure in its own pixels). */
+  :root { --ui-scale: 1; }
+  header, #floor-bar, aside#sidebar, .modal:not(.export-modal), #sidebar-tab, #zoom-bar,
+  .floor-menu > *, #quickbar > *, .help-panel > * { zoom: var(--ui-scale); }
+  .modal:not(.export-modal) { max-height: calc(80vh / var(--ui-scale)); }
+  header .ui-size { display: inline-flex; gap: 2px; }
+  header .ui-size button { padding: 6px 8px; }
+  /* Collapsible side panel. Collapsed: the panel is hidden, the drawing takes its width,
+     and the active mode's command box (plus any offer) floats at the bottom of the drawing. */
+  body.sidebar-collapsed aside#sidebar { display: none; }
+  #sidebar-tab { position: absolute; top: 8px; right: 0; z-index: 6; border: 1px solid #c9d3dd; border-right: none; border-radius: 6px 0 0 6px;
+    background: #fff; color: #2b3a4a; font-size: 13px; padding: 6px 8px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.12); }
+  #sidebar-tab:hover { background: #eef3f8; }
+  #quickbar { display: none; }
+  body.sidebar-collapsed #quickbar { display: block; position: absolute; left: 50%; transform: translateX(-50%); bottom: 46px; z-index: 6;
+    width: min(560px, calc(100% - 24px)); max-height: 55%; overflow-y: auto; }
+  body.sidebar-collapsed #quickbar.empty { display: none; }
+  #quickbar .section { display: none; margin-bottom: 6px; box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+  #quickbar :is(.section.offer, .section:has(#cmd), .section:has(#move-cmd), .section:has(#move-offset), .section:has(#group-move), .section.qb-overlaps) { display: block; }
+  #quickbar .section:has(#cmd) > :not(.input-row:has(#cmd)) { display: none; }
+  /* With a walk under way, its Undo / Close Shape / Cancel and the gap line come along. */
+  #quickbar.walking .section:has(#cmd) > .row-buttons:has([data-act="cancelShape"]):not(#cmd) { display: flex; }
+  #quickbar.walking .section:has(#cmd) > .pen-indicator:not(#cmd) { display: block; }
+  #quickbar .section:has(#move-cmd) > :not(.field:has(#move-cmd), .lineup-note, label:has(input[type=checkbox])) { display: none; }
+  #quickbar .section:has(#move-offset) > :not(.input-row:has(#move-offset), .lineup-note) { display: none; }
+  #quickbar .section:has(#group-move) > :not(.input-row:has(#group-move), .lineup-note, .fence-ticks) { display: none; }
+  /* Foldable general sections in the side panel (Areas, Measurements, Basement, Totals). */
+  .section[data-fold] > h2:first-child { cursor: pointer; user-select: none; }
+  .section[data-fold] > h2:first-child::before { content: '\25BE'; display: inline-block; width: 14px; font-size: 13px; color: #4a5a6a; }
+  .section[data-fold].folded > h2:first-child::before { content: '\25B8'; }
+  html[data-theme="dark"] .section[data-fold] > h2:first-child::before { color: #c3ccd5; }
+  .section[data-fold].folded > h2:first-child { margin-bottom: 0; }
+  .section[data-fold].folded > :not(h2:first-child):not(.overlap-note) { display: none; }
   #canvas-wrap { flex: 1; background: #fff; position: relative; overflow: hidden; }
-  #canvas { display: block; width: 100%; height: 100%; cursor: default; }
+  #canvas { display: block; width: 100%; height: 100%; cursor: default; touch-action: none; }
+  /* A touchscreen pinch must never magnify the page (the toolbars would slide out of reach). */
+  html, body { touch-action: pan-x pan-y; }
+  #page-zoom-chip button:hover { background: #ffe9e7 !important; }
+  #page-zoom-chip { position: fixed; left: 0; top: 0; z-index: 10000; transform-origin: 0 0; background: #b3261e; color: #fff; font: bold 14px/1.3 -apple-system, Segoe UI, Arial, sans-serif; padding: 8px 12px; border-radius: 0 0 8px 0; box-shadow: 0 2px 8px rgba(0,0,0,.35); max-width: 320px; }
+  #page-zoom-chip[hidden] { display: none; }
   #canvas.split-mode { cursor: crosshair; }
   #canvas.measuring { cursor: crosshair; }
   /* A measurement hovered in the Measurements list */
@@ -257,11 +323,172 @@
   #floor-bar .small-btn.danger { background: #c0392b; color: #fff; border-color: #a93226; }
   #floor-bar #building-select { font-size: 12px; padding: 3px 6px; border: 1px solid #c0c8d0; border-radius: 4px; background: #fff; }
 </style>
+<style id="theme-dark">
+  /* Dark theme. Colour tokens on :root, overridden when <html data-theme="dark">.
+     Only the live UI and the live canvas (#canvas-wrap #canvas) are themed: exports
+     serialize the drawing's own attributes without this CSS, so they stay light. */
+  :root {
+    --bg: #f0f0f0; --panel: #fff; --panel-2: #f4f7fa; --line: #ddd; --text: #222; --muted: #555; --faint: #777;
+    --input-bg: #fff; --input-line: #bbb; --accent: #2b6cb0; --accent-text: #2b6cb0;
+    --warn-bg: #fdecea; --warn-line: #e57373; --warn-text: #b71c1c;
+  }
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #15191e; --panel: #1f252c; --panel-2: #262d35; --line: #3a444f; --text: #e8edf2; --muted: #c3ccd5; --faint: #a9b4bf;
+    --input-bg: #161b21; --input-line: #56626e; --accent: #4f95dc; --accent-text: #8cc4ff;
+    --warn-bg: #3a1a1c; --warn-line: #c0504d; --warn-text: #ffb3ad;
+  }
+  html[data-theme="dark"] body { background: var(--bg); color: var(--text); }
+  html[data-theme="dark"] header { background: #10151b; }
+  html[data-theme="dark"] header .version-chip, html[data-theme="dark"] header .autosave-chip { color: #b9c7d5; }
+  html[data-theme="dark"] header button:disabled { background: #2a3440; color: #8794a1; }
+  html[data-theme="dark"] #floor-bar { background: #1b2128; border-bottom-color: #333c46; color: var(--muted); }
+  html[data-theme="dark"] #floor-bar .ft-tabs button, html[data-theme="dark"] #floor-bar .small-btn, html[data-theme="dark"] #floor-bar #building-select { background: var(--panel-2); color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] #floor-bar .ft-tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  html[data-theme="dark"] aside { background: #171c22; border-left-color: #2c343d; }
+  html[data-theme="dark"] aside h2 { color: var(--muted); }
+  html[data-theme="dark"] .section { background: var(--panel); border-color: var(--line); }
+  html[data-theme="dark"] input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),
+  html[data-theme="dark"] select, html[data-theme="dark"] textarea { background: var(--input-bg); color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] ::placeholder { color: #8f9ba7; }
+  html[data-theme="dark"] :is(#rose-list, .rose-step select, .compass-angle select, .bm-merge) { background: var(--input-bg); color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] option { background: var(--input-bg); color: var(--text); }
+  html[data-theme="dark"] .help, html[data-theme="dark"] .pen-indicator, html[data-theme="dark"] .compass-angle, html[data-theme="dark"] .rose-step { color: var(--muted); }
+  html[data-theme="dark"] .help code { background: #2a3340; color: #dbe6f2; }
+  html[data-theme="dark"] .help a, html[data-theme="dark"] .about-modal a, html[data-theme="dark"] .whatsnew-modal .ver { color: var(--accent-text); }
+  html[data-theme="dark"] .seg-item { background: var(--panel-2); }
+  html[data-theme="dark"] .shape-item { background: var(--panel); border-color: var(--line); }
+  html[data-theme="dark"] .shape-item .meta { color: var(--faint); }
+  html[data-theme="dark"] .shape-item .actions button { background: #323b45; color: var(--text); }
+  html[data-theme="dark"] .shape-item .actions button.danger { background: #4a2326; color: #ff9a9a; }
+  html[data-theme="dark"] #totals .row.total { border-top-color: var(--line); }
+  html[data-theme="dark"] .field label { color: var(--muted); }
+  html[data-theme="dark"] .offer .row-buttons button.plain { background: var(--panel-2); color: var(--text); border-color: #5a6672; }
+  html[data-theme="dark"] .offer .row-buttons button.plain:hover { background: #2f3741; }
+  html[data-theme="dark"] .offer-head .offer-q { background: var(--panel-2); color: var(--text); border-color: #6a7682; }
+  html[data-theme="dark"] .offer .offer-help { color: var(--muted); }
+  html[data-theme="dark"] .enclose-box { background: #2e2a12; border-color: #c9a400; }
+  html[data-theme="dark"] .enclose-box h2 { color: #ffd84d; }
+  html[data-theme="dark"] .close-box { background: #13291d; border-color: #3aa26a; }
+  html[data-theme="dark"] .close-box h2 { color: #7ee2a8; }
+  html[data-theme="dark"] .type-btn { background: var(--panel-2); border-color: #46515c; color: var(--text); }
+  html[data-theme="dark"] .type-btn:hover { background: #2f3741; }
+  html[data-theme="dark"] .type-btn.sel { background: #1c3550; border-color: var(--accent); }
+  html[data-theme="dark"] .type-btn small { color: var(--faint); }
+  html[data-theme="dark"] .compass button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
+  html[data-theme="dark"] .rose-wedge { fill: #2a323b; stroke: var(--panel); }
+  html[data-theme="dark"] .rose-wedge.cardinal { fill: #323c47; }
+  html[data-theme="dark"] .rose-wedge:hover, html[data-theme="dark"] .rose-wedge.hover { fill: #34506e; }
+  html[data-theme="dark"] .rose-wedge.sel { fill: var(--accent); }
+  html[data-theme="dark"] .rose-label { fill: #dbe3ea; }
+  html[data-theme="dark"] .rose-label.sel { fill: #fff; }
+  html[data-theme="dark"] .rose-hub { fill: var(--panel); stroke: #46515c; }
+  html[data-theme="dark"] .closed-badge { color: #6fd39b; }
+  html[data-theme="dark"] .open-badge { color: #f0b354; }
+  html[data-theme="dark"] .modal { background: var(--panel); color: var(--text); }
+  html[data-theme="dark"] .modal .radio-group label { border-color: var(--line); }
+  html[data-theme="dark"] .modal .radio-group label:hover { background: var(--panel-2); }
+  html[data-theme="dark"] .modal-buttons button { background: #2a323b; color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] .modal-buttons button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  html[data-theme="dark"] .modal-buttons button.danger { background: #c44; border-color: #c44; color: #fff; }
+  html[data-theme="dark"] .settings-grid .row { border-bottom-color: var(--line); }
+  html[data-theme="dark"] .settings-grid .row .desc { color: var(--faint); }
+  html[data-theme="dark"] .legal-modal pre { background: var(--input-bg); border-color: var(--line); color: #dbe3ea; }
+  html[data-theme="dark"] .bm-table th { color: var(--muted); }
+  html[data-theme="dark"] .bm-table th, html[data-theme="dark"] .bm-table td { border-bottom-color: var(--line); }
+  html[data-theme="dark"] .floor-menu { background: var(--panel); color: var(--text); border-color: var(--line); color-scheme: dark; }
+  html[data-theme="dark"] .floor-menu button { background: var(--panel); color: var(--text); }
+  html[data-theme="dark"] .floor-menu button:hover { background: #2a333d; }
+  html[data-theme="dark"] .floor-menu button.active { background: var(--accent); color: #fff; }
+  html[data-theme="dark"] .floor-menu h4 { color: var(--muted); }
+  html[data-theme="dark"] .floor-menu h4.elmenu-sub { border-top-color: var(--line); }
+  html[data-theme="dark"] .floor-menu button span.area, html[data-theme="dark"] .floor-menu .hint, html[data-theme="dark"] .floor-menu .elmenu-step label { color: var(--faint); }
+  html[data-theme="dark"] .floor-menu .elmenu-step input { background: var(--input-bg); color: var(--text); border-color: var(--input-line); }
+  html[data-theme="dark"] .floor-menu .elmenu-err { color: #ff8a80; }
+  html[data-theme="dark"] .help-panel { background: var(--panel); border-color: var(--line); color: var(--text); }
+  html[data-theme="dark"] .help-nav { background: var(--panel); border-bottom-color: var(--line); }
+  html[data-theme="dark"] .help-nav a { color: #dbe3ea; border-color: #46515c; }
+  html[data-theme="dark"] .help-nav a.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  html[data-theme="dark"] .help-nav a.now { border-color: var(--accent-text); color: var(--accent-text); }
+  html[data-theme="dark"] .help-body h4 { color: #dbe6f2; }
+  html[data-theme="dark"] .help-body section.here { background: #1c2a3a; }
+  html[data-theme="dark"] .help-body code { background: #2a3340; }
+  html[data-theme="dark"] .help-do { background: #3a2a12; border-color: #a8742a; color: #ffcf8a; }
+  html[data-theme="dark"] .help-do.help-missing { background: #2a2f35; border-color: #4a525b; color: #a9b4bf; }
+  html[data-theme="dark"] #zoom-bar { background: rgba(31,37,44,.94); border-color: var(--line); }
+  html[data-theme="dark"] #zoom-bar button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
+  html[data-theme="dark"] #zoom-bar button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  html[data-theme="dark"] #zoom-bar .zb-pct { color: #dbe3ea; }
+
+  /* Inline colours written by the sidebar and dialogs (light greys, pale tints). */
+  html[data-theme="dark"] :is(aside, .modal, .floor-menu, .help-panel, #floor-bar, #quickbar) :is([style*="color:#555"], [style*="color: #555"], [style*="color:#666"], [style*="color: #666"], [style*="color:#444"], [style*="color: #444"], [style*="color:#333"], [style*="color:#777"], [style*="color: #777"], [style*="color:#888"], [style*="color: #888"], [style*="color:#999"], [style*="color: #999"], [style*="color:#2b3a4a"]) { color: var(--muted) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) :is([style*="background:#fff;"], [style*="background: #fff;"], [style*="background:#f6f7f9"], [style*="background:#f4f7fa"], [style*="background:#e9edf1"], [style*="background:#eaf2fb"]) { background: var(--panel-2) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="background:#fff4e6"] { background: #33230f !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) :is([style*="background:#fdecea"], [style*="background:#fff;color:#b71c1c"]) { background: var(--warn-bg) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="color:#b71c1c"] { color: var(--warn-text) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="background:#fdf0f7"] { background: #351428 !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="background:#ecfdf3"] { background: #13291d !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="background:#fff3d6"] { background: #33290f !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) :is([style*="color:#cc5500"], [style*="color:#c05621"]) { color: #ffa04d !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="color:#2b6cb0"] { color: var(--accent-text) !important; }
+  html[data-theme="dark"] :is(aside, .modal, #quickbar) [style*="color:#1f7a45"] { color: #6fd39b !important; }
+
+  /* The live drawing only (an export preview's copy is not inside #canvas-wrap). */
+  html[data-theme="dark"] #canvas-wrap { background: #14181d; }
+  html[data-theme="dark"] #canvas-wrap #canvas [stroke="black"] { stroke: #e3e8ee; }
+  html[data-theme="dark"] #canvas-wrap #canvas :is([fill="#222"], [fill="#333"], [fill="#2b3a4a"]) { fill: #eef2f6; }
+  html[data-theme="dark"] #canvas-wrap #canvas :is([fill="#444"], [fill="#555"]) { fill: #cfd6dd; }
+  html[data-theme="dark"] #canvas-wrap #canvas :is([fill="#888"], [fill="#5a6b80"], [fill="#7c8a9c"]) { fill: #aab6c2; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#0066cc"] { fill: #8cc8ff; }
+  html[data-theme="dark"] #canvas-wrap #canvas :is([stroke="white"], [stroke="#fff"]) { stroke: #14181d; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#fff"] { fill: #1f252c; }
+  html[data-theme="dark"] #canvas-wrap #canvas [stroke="#2b6cb0"] { stroke: #6aaaf0; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#2b6cb0"] { fill: #6aaaf0; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#b0005d"] { fill: #ff7ab8; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#7a5f00"] { fill: #ffd54a; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#cc5500"] { fill: #ffa04d; }
+  html[data-theme="dark"] #canvas-wrap #canvas [stroke="#1e9e57"] { stroke: #4cd98a; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#1b7a43"] { fill: #7ee2a8; }
+  html[data-theme="dark"] #canvas-wrap #canvas .preview-glow { stroke-opacity: 0.45; }
+  html[data-theme="dark"] #canvas-wrap #canvas [fill="#0a7c7f"] { fill: #6fe0e2; }
+  html[data-theme="dark"] #canvas-wrap #canvas [stroke="#0a9396"] { stroke: #4fd1d4; }
+  html[data-theme="dark"] #canvas-wrap #canvas [stroke="#d32f2f"] { stroke: #ff6b6b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .visible-wall.selected { stroke: #6aaaf0 !important; }
+  html[data-theme="dark"] #canvas-wrap #canvas .visible-vertex { fill: #1f252c; stroke: #cfd6dd; }
+  html[data-theme="dark"] #canvas-wrap #canvas .visible-vertex.selected { fill: #6aaaf0; stroke: #14181d; }
+  html[data-theme="dark"] #canvas-wrap #canvas .visible-vertex.pickable { fill: #1d3d2b; stroke: #5fd08f; }
+  /* Area fills: each built-in type gets a dark version of its own colour, so types stay
+     recognisable; a custom colour from Settings is darkened by a hue-keeping filter. */
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#f4f0e6"] { fill: #463f2f; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#eaf4ea"] { fill: #26402f; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e3e4e6"] { fill: #3a3e44; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e8dcc8"] { fill: #4d3f28; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#f0e6f4"] { fill: #43304d; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e6e0d4"] { fill: #423b2f; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e9d3c4"] { fill: #52372a; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#dfe6d2"] { fill: #38452b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#d6e0e8"] { fill: #2b3c4b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e6ddec"] { fill: #3f334b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#ededed"] { fill: #3b3b3b; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill:not([fill="#f4f0e6"], [fill="#eaf4ea"], [fill="#e3e4e6"], [fill="#e8dcc8"], [fill="#f0e6f4"], [fill="#e6e0d4"], [fill="#e9d3c4"], [fill="#dfe6d2"], [fill="#d6e0e8"], [fill="#e6ddec"], [fill="#ededed"]):not([fill^="url(#unfinishedHatch"]):not([fill^="url(#porchHatch"]):not([fill^="url(#fp-hatch-"]) { filter: invert(1) hue-rotate(180deg) brightness(1.5); }
+  html[data-theme="dark"] #canvas-wrap #canvas :is(#unfinishedHatch, #porchHatch) [stroke] { stroke: #8f9ba7; }
+  /* Hatched fills (unfinished/mech by default: white ground, grey lines) take a partial
+     invert, giving a mid-grey ground with lighter lines: clearly "unfinished", not a
+     black hole. Dark screen only; exports keep the light pattern. */
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill^="url(#fp-hatch-"] { filter: invert(0.8) hue-rotate(180deg) brightness(1.15); }
+  /* A traced scan (white paper) is inverted so it doesn't glare; lines read light on dark. */
+  html[data-theme="dark"] #canvas-wrap #canvas image { filter: invert(1) hue-rotate(180deg) brightness(0.9); }
+  html[data-theme="dark"] #canvas-wrap #canvas .gallery-frame { fill: #1b2026; stroke: #46515c; }
+  html[data-theme="dark"] #canvas-wrap #canvas .gallery-caption { fill: #dbe3ea; }
+  html[data-theme="dark"] #theme-toggle { background: #34465a; }
+  html[data-theme="dark"] #sidebar-tab { background: var(--panel); color: var(--text); border-color: var(--line); }
+  html[data-theme="dark"] #sidebar-tab:hover { background: var(--panel-2); }
+</style>
 </head>
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.47.0</span>
+  <span class="version-chip" id="app-version">v0.49.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -280,6 +507,8 @@
   <button id="btn-redo" onclick="redoHistory()" title="Redo (Ctrl+Y)">↷ Redo</button>
   <div class="sep"></div>
   <button onclick="openSettings()">⚙ Settings</button>
+  <span class="ui-size"><button type="button" onclick="stepUiScale(-1)" title="Smaller interface text">A&minus;</button><button type="button" id="ui-size-up" onclick="stepUiScale(1)" title="Larger interface text">A+</button></span>
+  <button id="theme-toggle" onclick="toggleTheme()" title="Switch between light and dark (Settings has Auto)">☾ Dark</button>
   <button onclick="openExportPreview()" title="Preview the printable sheet, pick a page size, and export">🖨 Export / Preview</button>
   <button onclick="newProject()" title="Clear current sketch and start a new project (Ctrl+Z to recover)">🗋 New</button>
   <button onclick="saveJSON()" title="Save to the current file (Ctrl+S) — opens Save As if there is no file yet">Save</button>
@@ -326,7 +555,9 @@
 <main>
   <div id="canvas-wrap">
     <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
-    <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: drag with the middle button, or turn on ✋ and drag.">
+    <button type="button" id="sidebar-tab" onclick="runUiAction('toggleSidebar')" title="Hide the side panel (Ctrl+\)">&#10217;</button>
+    <div id="quickbar"></div>
+    <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: two-finger slide on a touchpad, drag with the middle button, or turn on ✋ and drag.">
       <button type="button" onclick="zoomAt(1/ZOOM_STEP)" title="Zoom out">−</button>
       <span class="zb-pct">Fit</span>
       <button type="button" onclick="zoomAt(ZOOM_STEP)" title="Zoom in">＋</button>
@@ -647,7 +878,7 @@ function redoHistory() {
 }
 
 function getStart() { return state.startPoint || { x: 0, y: 0 }; }
-function setStartPoint(p) { pushUndo(); state.startPoint = { x: p.x, y: p.y }; render(); }
+function setStartPoint(p) { pushUndo(); dropDragFence(); state.startPoint = { x: p.x, y: p.y }; render(); }
 function resetStart() { if (state.startPoint === null) return; pushUndo(); state.startPoint = null; render(); }
 function offsetStart() {
   const input = document.getElementById('start-offset');
@@ -661,7 +892,7 @@ function offsetStart() {
     state.startPoint = { x: cur.x + seg.dx, y: cur.y + seg.dy };
     input.value = '';
     render();
-  } catch (err) { alert(err.message); }
+  } catch (err) { boxNote(input, err.message); }
 }
 
 // --- Start-point alignment (walk mode) ---------------------------------------
@@ -706,8 +937,16 @@ try {
 // =============================================================================
 
 // Page-local wrapper around findAlignedCandidates that pulls start + shapes from `state`.
+// The spot a Move just took the start point away from (the walk's own path already
+// keeps earlier pen positions); a line-up candidate until the walk changes course.
+let lastLeftSpot = null;
+// Undo depth right after the last applied jump or wall: Backspace in the empty walk
+// box takes that back, and only that (never an older, unrelated edit).
+let lastApplyDepth = -1;
 function findAlignedCandidatesHere(priorSegments, dir) {
-  return findAlignedCandidates(priorSegments, dir, getStart(), visibleShapes());
+  const back = { r: 'l', l: 'r', u: 'd', d: 'u' }[lastLeftSpot && lastLeftSpot.dir];
+  const extra = lastLeftSpot && (!lastLeftSpot.dir || dir === back) ? [{ points: [lastLeftSpot, lastLeftSpot] }] : [];
+  return findAlignedCandidates(priorSegments, dir, getStart(), visibleShapes().concat(extra));
 }
 
 // Cast a ray from `origin` in direction `dir` and return the closest forward hit on a wall of `shape`,
@@ -1081,6 +1320,7 @@ function render() {
 
   if (galleryActive()) { updateZoomBar(); renderGallery(); renderSidebar(); return; }
 
+  endViewGestureTransform();
   // SVG render
   const w = svg.clientWidth, h = svg.clientHeight;
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -1125,6 +1365,8 @@ function render() {
   // Current in-progress segments
   if (state.segments.length) renderInProgress(W);
   renderOverlaps(W);
+  renderCornerCursor(W);
+  noteWalkProgress();
   if (state.segments.length && state.mode === 'walk') renderEnclose(W);
   if (state.segments.length && state.mode === 'walk') renderCloseOffer(W);
   else if (state.mode === 'walk') {
@@ -1144,14 +1386,33 @@ function render() {
 
   // Walk preview (auto-extend or pen-jump candidate)
   if (state.preview && state.mode === 'walk') {
-    const pts = pathPointsHere(state.segments);
-    const pen = pts[pts.length - 1];
-    const cand = previewCand();
-    const a = W(pen), b = W(cand.point);
-    addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: '#ff8800', 'stroke-width': 2, 'stroke-dasharray': '6,4', class: 'ui-overlay' });
-    addEl('circle', { cx: b.x, cy: b.y, r: 8, fill: '#ff8800', stroke: '#fff', 'stroke-width': 2, class: 'ui-overlay' });
-    const mx = (a.x+b.x)/2, my = (a.y+b.y)/2;
-    addEl('text', { x: mx, y: my - 10, 'text-anchor':'middle', 'font-size':12, 'font-weight':'bold', fill: '#cc5500', class: 'ui-overlay' }, `${DIR_ARROW[state.preview.dir]} ${formatLength(cand.along)} wall`);
+    // Every leg of a chained preview, each with its own label; a dot at the end.
+    let at = (pts => pts[pts.length - 1])(pathPointsHere(state.segments));
+    // Proposed, not drawn: a soft glow under thick orange dashes. A leg that runs
+    // along an existing wall is shifted a few pixels off it so it can't be read as
+    // that wall.
+    previewLegs().forEach(seg => {
+      const end = { x: at.x + seg.dx, y: at.y + seg.dy };
+      let a = W(at), b = W(end);
+      const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+      if (legOnExistingWall(at, end)) { a = { x: a.x + nx * 6, y: a.y + ny * 6 }; b = { x: b.x + nx * 6, y: b.y + ny * 6 }; }
+      const drawing = walkDrawMode;   // green dashes: Enter draws walls; orange: Enter moves the pen
+      const faint = 1;
+      addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: drawing ? '#5fd08f' : '#ffb347', 'stroke-opacity': 0.35, 'stroke-width': 9, 'stroke-linecap': 'round', class: 'ui-overlay preview-glow' });
+      addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: drawing ? '#1e9e57' : '#ff8800', 'stroke-width': 3, 'stroke-dasharray': '8,5', opacity: faint, class: 'ui-overlay' });
+      const mx = (a.x+b.x)/2, my = (a.y+b.y)/2, vertical = Math.abs(b.x - a.x) < Math.abs(b.y - a.y);
+      // A tick across the line at each intermediate stop of the leg.
+      const st = legStepsOf(seg), ux = (b.x - a.x) / len, uy = (b.y - a.y) / len, sc = len / (seg.length || 1);
+      st.slice(0, -1).forEach(v => {
+        const tx = a.x + ux * v * sc, ty = a.y + uy * v * sc;
+        addEl('line', { x1: tx + nx * 7, y1: ty + ny * 7, x2: tx - nx * 7, y2: ty - ny * 7, stroke: drawing ? '#1e9e57' : '#ff8800', 'stroke-width': 2.5, class: 'ui-overlay' });
+      });
+      // Below a horizontal leg and right of a vertical one: clear of the START tag above the start.
+      addEl('text', { x: vertical ? mx + 12 : mx, y: vertical ? my : my + 20, 'text-anchor': vertical ? 'start' : 'middle', 'font-size':12, 'font-weight':'bold', fill: walkDrawMode ? '#1b7a43' : '#cc5500', stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke', class: 'ui-overlay' }, `${legText(seg)} ${walkDrawMode ? 'wall' : 'move'}`);
+      at = end;
+    });
+    const b = W(at);
+    addEl('circle', { cx: b.x, cy: b.y, r: 8, fill: walkDrawMode ? '#1e9e57' : '#ff8800', stroke: '#fff', 'stroke-width': 2, class: 'ui-overlay' });
   }
 
   // Split projection preview
@@ -1171,9 +1432,67 @@ function render() {
   renderUnderlay(W, 'above');
   renderTraceHover(W);
 
+  if (viewOnlyRender) return;   // zoom / pan: nothing in the sketch or the panel changed
   renderSidebar();
   scheduleAutosave();
   maybePopPieceChoice();
+}
+// Zoom and pan change only the view. They redraw the drawing at most once per screen
+// refresh and leave the side panel and autosave alone (a full render rebuilds both,
+// which made a touchpad gesture lag). Any other render() does the full job as before.
+let viewOnlyRender = false, viewRenderRaf = 0;
+// During a pan or zoom gesture (touchpad slide or pinch, wheel, middle-button or hand
+// drag) nothing is re-rendered: what is already drawn is moved with a CSS transform on
+// the canvas, once per screen refresh, and one real render follows when the gesture
+// settles (VIEW_SETTLE_MS after the last wheel event, or on mouse-up). The transform
+// maps the view last rendered (viewTransform) onto the wanted one (userView); a pan is
+// a pure translation, a zoom also scales (lines and labels look scaled until settle).
+// Clicks stay exact mid-gesture: the browser hit-tests through the transform, and
+// screenToWorld reads the transformed canvas box with viewTransform (the view drawn).
+const VIEW_SETTLE_MS = 140;
+let viewGestureRaf = 0, viewGestureTimer = 0, viewGestureOn = false, viewGestureFit = null;
+function viewGesture(settleMs = VIEW_SETTLE_MS) {
+  if (galleryActive() || !viewTransform || !userView) { requestViewRender(); return; }
+  viewGestureOn = true;
+  if (!viewGestureRaf) viewGestureRaf = requestAnimationFrame(() => {
+    viewGestureRaf = 0;
+    const R = viewTransform, U = userView;
+    if (!viewGestureOn || !R || !U) return;
+    const k = U.scale / R.scale;
+    svg.style.transformOrigin = '0 0';
+    svg.style.transform = `translate(${U.tx - k * R.tx}px, ${U.ty - k * R.ty}px) scale(${k})`;
+  });
+  clearTimeout(viewGestureTimer);
+  viewGestureTimer = settleMs == null || viewGestureHeld ? 0 : setTimeout(settleViewGesture, settleMs);
+}
+function settleViewGesture() {
+  if (!viewGestureOn) return;
+  viewOnlyRender = true;
+  try { render(); } finally { viewOnlyRender = false; }   // render() ends the transform
+}
+function endViewGestureTransform() {
+  if (viewGestureRaf) { cancelAnimationFrame(viewGestureRaf); viewGestureRaf = 0; }
+  clearTimeout(viewGestureTimer); viewGestureTimer = 0;
+  viewGestureOn = false; viewGestureFit = null; viewGestureHeld = false;
+  if (svg.style.transform) svg.style.transform = '';
+}
+// A press during a gesture: hold the settle render until the press is over, so the
+// element being clicked isn't redrawn away under it (the click would be lost). A handler
+// that renders on its own (a drag, a selection) ends the stand-in transform itself.
+let viewGestureHeld = false;
+function holdViewGesture() { if (viewGestureOn) { clearTimeout(viewGestureTimer); viewGestureTimer = 0; viewGestureHeld = true; } }
+function releaseViewGesture() { if (viewGestureHeld) { viewGestureHeld = false; setTimeout(settleViewGesture, 0); } }   // after the click
+window.addEventListener('mousedown', holdViewGesture, true);
+window.addEventListener('mouseup', releaseViewGesture);
+window.addEventListener('touchstart', holdViewGesture, { capture: true, passive: true });
+window.addEventListener('touchend', releaseViewGesture, { passive: true });
+function requestViewRender() {
+  if (viewRenderRaf) return;
+  viewRenderRaf = requestAnimationFrame(() => {
+    viewRenderRaf = 0;
+    viewOnlyRender = true;
+    try { render(); } finally { viewOnlyRender = false; }
+  });
 }
 
 // Global sketch-area label scale (dimension + area labels). Header/legend on
@@ -1264,7 +1583,7 @@ function renderShape(sh, W, isGhost) {
   // Fill (active floor only). Ghosts of other floors are drawn as a no-fill dashed
   // outline so they read as a faint overlay without obscuring the active floor.
   const st = shapeStyle(sh);
-  const poly = addEl('path', { d, fill: isGhost ? 'none' : fillFor(st), stroke: isGhost ? '#2b6cb0' : 'black', 'stroke-width': isGhost ? 1.5 : 2, class: cls });
+  const poly = addEl('path', { d, fill: isGhost ? 'none' : fillFor(st), stroke: isGhost ? '#2b6cb0' : 'black', 'stroke-width': isGhost ? 1.5 : 2, class: isGhost ? cls : 'shape-fill' });
   if (isGhost) poly.setAttribute('stroke-dasharray', '6,4');
   else if (t.dashed) poly.setAttribute('stroke-dasharray', '8,5');
   if (!isGhost) {
@@ -1442,7 +1761,9 @@ function renderInProgress(W) {
     if (i === 0) return `M${p.x} ${p.y}`;
     return (state.segments[i-1].jump ? 'M' : 'L') + p.x + ' ' + p.y;
   }).join(' ');
-  addEl('path', { d, fill: 'none', stroke: '#2b6cb0', 'stroke-width': 2.5, 'stroke-dasharray': '5,3' });
+  // Walls already drawn in this walk (before it closes): solid green, so they read as
+  // "drawn", against the orange dashed legs of a preview that Enter has not drawn yet.
+  addEl('path', { d, fill: 'none', stroke: '#1e9e57', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
   // Faint dotted overlay so jumps are visible (without looking like walls)
   const jumpD = state.segments.map((seg, i) => seg.jump
     ? `M${pts[i].x} ${pts[i].y} L${pts[i+1].x} ${pts[i+1].y}` : null
@@ -1462,7 +1783,7 @@ function renderInProgress(W) {
       const len = Math.hypot(dx,dy);
       if (len < 30) return;
       const nx=-dy/len, ny=dx/len;
-      addEl('text', { x: mx+nx*10, y: my+ny*10, 'text-anchor':'middle', 'dominant-baseline':'middle', 'font-size':skFont(11), fill:'#2b6cb0' }, formatLength(seg.length));
+      addEl('text', { x: mx+nx*10, y: my+ny*10, 'text-anchor':'middle', 'dominant-baseline':'middle', 'font-size':skFont(11), 'font-weight':'bold', fill:'#1b7a43' }, formatLength(seg.length));
     });
   }
   // Offset-tool picking: make every in-progress vertex clickable
@@ -1509,13 +1830,69 @@ function renderInProgress(W) {
 // =============================================================================
 // SIDEBAR
 // =============================================================================
+// ----- Side panel: collapse, foldable sections, and the UI action list -----
+// Per browser, like the theme: whether the panel is collapsed, and which general
+// sections are folded.
+function sidebarCollapsed() { try { return localStorage.getItem('cvalrSidebar') === 'collapsed'; } catch (e) { return false; } }
+function setSidebarCollapsed(on) {
+  try { if (on) localStorage.setItem('cvalrSidebar', 'collapsed'); else localStorage.removeItem('cvalrSidebar'); } catch (e) {}
+  document.body.classList.toggle('sidebar-collapsed', on);
+  render();   // the drawing refits to the new width (the ResizeObserver also catches it)
+  if (state.mode === 'walk') focusWalkInput();
+}
+function toggleSidebar() { setSidebarCollapsed(!sidebarCollapsed()); }
+function updateSidebarTab() {
+  const on = sidebarCollapsed(), t = document.getElementById('sidebar-tab');
+  document.body.classList.toggle('sidebar-collapsed', on);
+  if (t) { t.innerHTML = on ? '&#10216; Panel' : '&#10217;'; t.title = on ? 'Show the side panel (Ctrl+\\)' : 'Hide the side panel (Ctrl+\\)'; }
+}
+// General sections fold by a click on their heading; keyed by the heading's first word.
+const FOLDABLE = { areas: 'areas', measurements: 'measurements', basement: 'basement', totals: 'totals' };
+function foldedSections() { try { return new Set(JSON.parse(localStorage.getItem('cvalrFolds') || '[]')); } catch (e) { return new Set(); } }
+function applySectionFolds(root) {
+  const folded = foldedSections();
+  root.querySelectorAll('.section > h2:first-child').forEach(h => {
+    const key = FOLDABLE[(h.textContent.trim().split(/\s+/)[0] || '').toLowerCase()];
+    if (!key) return;
+    const sec = h.parentElement;
+    sec.dataset.fold = key;
+    sec.classList.toggle('folded', folded.has(key));
+    h.title = 'Click to fold or unfold';
+    h.addEventListener('click', () => {
+      const f = foldedSections();
+      if (!f.delete(key)) f.add(key);
+      try { localStorage.setItem('cvalrFolds', JSON.stringify([...f])); } catch (e) {}
+      sec.classList.toggle('folded', f.has(key));
+    });
+  });
+}
+// Commands the panel, the keyboard and (later) a configurable icon bar can share:
+// id, label, shortcut and what it does. Only the panel toggle is bound from here
+// for now; a future icon bar would list and run these by id.
+const UI_ACTIONS = [
+  { id: 'toggleSidebar', label: 'Show / hide the side panel', icon: '\u27E9', keys: 'Ctrl+\\', run: () => toggleSidebar() },
+  { id: 'toggleTheme',   label: 'Light / dark',              icon: '\u263E', run: () => toggleTheme() },
+  { id: 'measure',       label: 'Measure',                   icon: '\uD83D\uDCCF', keys: 'M', run: () => toggleMeasure() },
+  { id: 'undo',          label: 'Undo',                      icon: '\u21B6', keys: 'Ctrl+Z', run: () => undoHistory() },
+  { id: 'redo',          label: 'Redo',                      icon: '\u21B7', keys: 'Ctrl+Y', run: () => redoHistory() },
+  { id: 'save',          label: 'Save',                      icon: '\uD83D\uDCBE', keys: 'Ctrl+S', run: () => saveJSON() },
+  { id: 'export',        label: 'Export / Preview',          icon: '\uD83D\uDDA8', run: () => openExportPreview() },
+  { id: 'settings',      label: 'Settings',                  icon: '\u2699', run: () => openSettings() },
+  { id: 'help',          label: 'Help',                      icon: '?', keys: 'F1', run: () => openHelp() },
+];
+function runUiAction(id) { const a = UI_ACTIONS.find(x => x.id === id); if (a) a.run(); }
+
 function renderSidebar() {
-  const aside = document.getElementById('sidebar');
+  const collapsed = sidebarCollapsed();
+  const aside = document.getElementById('sidebar'), qb = document.getElementById('quickbar');
+  // Collapsed, the same panel HTML (same ids) goes into the floating bar instead, so
+  // typing, previews and offers work unchanged; CSS shows just the command box and offers.
+  const host = collapsed ? qb : aside;
   // The sidebar is rebuilt from scratch on every render, which replaces the
   // element that had keyboard focus. Remember it by id and hand focus back, so
   // e.g. the walk input keeps the caret through a preview/accept/undo cycle.
   const active = document.activeElement;
-  const refocusId = (active && active.id && aside.contains(active)) ? active.id : null;
+  const refocusId = (active && active.id && (aside.contains(active) || qb.contains(active))) ? active.id : null;
   // ...and what is typed in the walk box (a length typed into a preview redraws it live).
   const cmdOld = document.getElementById('cmd'), cmdVal = cmdOld ? cmdOld.value : '';
   let html = '';
@@ -1526,12 +1903,24 @@ function renderSidebar() {
     if (state.mode === 'walk') html += sidebarWalk();
     if (state.mode === 'edit') html += sidebarEdit();
     if (state.mode === 'split') html += sidebarSplit();
-    if (state.mode === 'fence') html += sidebarFence();
+    if (state.mode === 'fence' || state.fenceSelection) html += sidebarFence();
     if (state.mode === 'text') html += sidebarText();
     html += sidebarOffsets();
   }
-  html += sidebarShapes() + sidebarBasement() + sidebarTotals();
-  aside.innerHTML = html;
+  if (collapsed) {
+    const notes = galleryActive() ? '' : overlapNotes();
+    if (notes) html += `<div class="section qb-overlaps">${notes}</div>`;
+    aside.innerHTML = '';
+    qb.innerHTML = html;
+    qb.classList.toggle('walking', state.mode === 'walk' && state.segments.length > 0);
+    qb.classList.toggle('empty', !qb.querySelector('.section.offer, #cmd, #move-cmd, #move-offset, #group-move, .section.qb-overlaps'));
+  } else {
+    html += sidebarShapes() + sidebarBasement() + sidebarTotals();
+    qb.innerHTML = '';
+    aside.innerHTML = html;
+    applySectionFolds(aside);
+  }
+  updateSidebarTab();
   const cmdNew = document.getElementById('cmd');
   if (cmdNew && cmdVal) cmdNew.value = cmdVal;
   attachSidebarHandlers();
@@ -1576,30 +1965,37 @@ function renderFence(W) {
     addEl('rect', { x, y, width: w, height: h, fill: 'rgba(43,108,176,0.08)', stroke: '#2b6cb0', 'stroke-width': 1.5, 'stroke-dasharray': '4,3', class: 'ui-overlay' });
   }
   if (state.fenceSelection) {
-    const dot = (sx, sy) => addEl('circle', { cx: sx, cy: sy, r: 6, fill: 'none', stroke: '#2b6cb0', 'stroke-width': 2, class: 'ui-overlay' });
-    state.fenceSelection.shapeVerts.forEach(({ shapeId, idx }) => {
+    const sel = state.fenceSelection, off = new Set(sel.off || []);
+    // Ticked groups get the full ring; a group unticked in the Fence panel stays faint.
+    const dot = (sx, sy, on) => addEl('circle', on
+      ? { cx: sx, cy: sy, r: 6, fill: 'none', stroke: '#2b6cb0', 'stroke-width': 2, class: 'ui-overlay' }
+      : { cx: sx, cy: sy, r: 5, fill: 'none', stroke: '#2b6cb0', 'stroke-width': 1, 'stroke-dasharray': '2,2', opacity: 0.45, class: 'ui-overlay' });
+    sel.shapeVerts.forEach(({ shapeId, idx }) => {
       const sh = state.shapes.find(s => s.id === shapeId);
       if (!sh) return;
       const p = W(sh.points[idx]);
-      dot(p.x, p.y);
+      dot(p.x, p.y, !off.has('shape:' + shapeId));
     });
     if (state.segments.length) {
       const wpts = pathPointsHere(state.segments);
-      state.fenceSelection.inProgVerts.forEach(i => {
+      sel.inProgVerts.forEach(i => {
+        if (!wpts[i]) return;
         const p = W(wpts[i]);
-        dot(p.x, p.y);
+        dot(p.x, p.y, !off.has('walk'));
       });
     }
-    state.fenceSelection.annEnds.forEach(({ idx, end }) => {
+    sel.annEnds.forEach(({ idx, end }) => {
       const ann = state.annotations[idx];
       if (!ann) return;
       const p = W(ann[end]);
-      dot(p.x, p.y);
+      dot(p.x, p.y, !off.has('anns'));
     });
   }
 }
 
 function screenToWorld(clientX, clientY) {
+  // Mid-gesture the canvas carries a stand-in transform; its box (below) includes it, so
+  // this still maps exactly onto the drawing as rendered with viewTransform.
   if (!viewTransform) return { x: 0, y: 0 };
   const rect = svg.getBoundingClientRect();
   const vbW = svg.viewBox.baseVal.width || rect.width;
@@ -1656,7 +2052,61 @@ function finalizeFenceSelection(a, b) {
     if (inside(ann.a)) sel.annEnds.push({ idx: i, end: 'a' });
     if (inside(ann.b)) sel.annEnds.push({ idx: i, end: 'b' });
   });
+  // A fence around an unfinished walk often clips the corner of an area the walk
+  // touches; moving that corner by accident is the costly mistake, so such partly
+  // caught areas start unticked. Areas caught whole, and everything else, start ticked.
+  sel.off = [];
+  const walkWhole = state.segments.length > 0 && sel.inProgVerts.length >= state.segments.length + 1;
+  if (walkWhole) {
+    const per = new Map();
+    sel.shapeVerts.forEach(({ shapeId }) => per.set(shapeId, (per.get(shapeId) || 0) + 1));
+    per.forEach((n, id) => { const sh = state.shapes.find(x => x.id === id); if (sh && n < sh.points.length - 1) sel.off.push('shape:' + id); });
+  }
+  // Outside Fence mode (a drag in Walk / Edit) a fence that caught nothing is no fence:
+  // no panel, no move box, and the keys stay with the walk box or the selection.
+  sel.fromDrag = state.mode !== 'fence';
+  if (sel.fromDrag && !sel.shapeVerts.length && !sel.inProgVerts.length && !sel.annEnds.length) { state.fenceSelection = null; render(); return; }
   state.fenceSelection = sel;
+  render();
+}
+// A fence made by a drag in Walk is dropped once drawing carries on (a start point
+// set, a walk key acted on), so it never keeps the keys.
+function dropDragFence() { if (state.fenceSelection && state.fenceSelection.fromDrag && state.mode === 'walk') state.fenceSelection = null; }
+// The fence selection limited to the groups ticked in the Fence panel.
+function fenceOn() {
+  const sel = state.fenceSelection;
+  if (!sel) return null;
+  const off = new Set(sel.off || []);
+  return {
+    shapeVerts: sel.shapeVerts.filter(v => !off.has('shape:' + v.shapeId)),
+    inProgVerts: off.has('walk') ? [] : sel.inProgVerts,
+    annEnds: off.has('anns') ? [] : sel.annEnds,
+  };
+}
+// What the fence caught, one group per owner: [{ key, label, on }].
+function fenceGroups() {
+  const sel = state.fenceSelection;
+  if (!sel) return [];
+  const off = new Set(sel.off || []), out = [];
+  if (sel.inProgVerts.length) out.push({ key: 'walk', label: `Unfinished walk \u2014 ${sel.inProgVerts.length} point${sel.inProgVerts.length === 1 ? '' : 's'}` });
+  const per = new Map();
+  sel.shapeVerts.forEach(({ shapeId }) => per.set(shapeId, (per.get(shapeId) || 0) + 1));
+  per.forEach((n, id) => {
+    const sh = state.shapes.find(x => x.id === id);
+    if (!sh) return;
+    const whole = n >= sh.points.length - 1;
+    out.push({ key: 'shape:' + id, label: `${sh.label || 'Area'} \u2014 ${whole ? 'whole' : n + ' corner' + (n === 1 ? '' : 's')}` });
+  });
+  const anns = new Set(sel.annEnds.map(a => a.idx)).size;
+  if (anns) out.push({ key: 'anns', label: `Measurements \u2014 ${anns}` });
+  return out.map(g => ({ ...g, on: !off.has(g.key) }));
+}
+function toggleFenceGroup(key, on) {
+  const sel = state.fenceSelection;
+  if (!sel) return;
+  const off = new Set(sel.off || []);
+  if (on) off.delete(key); else off.add(key);
+  sel.off = [...off];
   render();
 }
 
@@ -1668,18 +2118,19 @@ function clearFenceSelection() {
 function applyGroupMove() {
   const sel = state.fenceSelection;
   if (!sel) return;
-  const total = sel.shapeVerts.length + sel.inProgVerts.length + sel.annEnds.length;
-  if (!total) { alert('Fence selection is empty.'); return; }
+  const on = fenceOn();
+  const total = on.shapeVerts.length + on.inProgVerts.length + on.annEnds.length;
+  if (!total) { boxNote(document.getElementById('group-move'), sel.shapeVerts.length + sel.inProgVerts.length + sel.annEnds.length ? 'Nothing ticked to move. Tick a group above.' : 'The fence caught nothing.'); return; }
   const input = document.getElementById('group-move');
   if (!input) return;
   const raw = input.value.trim();
   if (!raw) return;
   let seg;
-  try { seg = moveBoxSegment(input); } catch (err) { alert(err.message); return; }
+  try { seg = moveBoxSegment(input); } catch (err) { boxNote(input, err.message); return; }
   pushUndo();
   // Shape vertices
   const affectedShapes = new Set();
-  sel.shapeVerts.forEach(({ shapeId, idx }) => {
+  on.shapeVerts.forEach(({ shapeId, idx }) => {
     const sh = state.shapes.find(s => s.id === shapeId);
     if (!sh) return;
     sh.points[idx].x += seg.dx;
@@ -1702,9 +2153,9 @@ function applyGroupMove() {
     }
   });
   // In-progress walk: shift selected points, then rebuild segments from new positions
-  if (sel.inProgVerts.length && state.segments.length) {
+  if (on.inProgVerts.length && state.segments.length) {
     const wpts = pathPointsHere(state.segments).map(p => ({ x: p.x, y: p.y }));
-    const idxSet = new Set(sel.inProgVerts);
+    const idxSet = new Set(on.inProgVerts);
     wpts.forEach((p, i) => { if (idxSet.has(i)) { p.x += seg.dx; p.y += seg.dy; } });
     if (idxSet.has(0)) state.startPoint = { x: wpts[0].x, y: wpts[0].y };
     state.segments.forEach((s, i) => {
@@ -1718,7 +2169,7 @@ function applyGroupMove() {
     });
   }
   // Annotation endpoints
-  sel.annEnds.forEach(({ idx, end }) => {
+  on.annEnds.forEach(({ idx, end }) => {
     state.annotations[idx][end].x += seg.dx;
     state.annotations[idx][end].y += seg.dy;
   });
@@ -1729,7 +2180,7 @@ function applyGroupMove() {
 // What the fence captured in full: shapes with every vertex inside, the unfinished
 // walk when all its points are inside, offsets with both ends inside.
 function fencedWhole() {
-  const sel = state.fenceSelection;
+  const sel = fenceOn();
   if (!sel) return null;
   const perShape = new Map();
   sel.shapeVerts.forEach(({ shapeId }) => perShape.set(shapeId, (perShape.get(shapeId) || 0) + 1));
@@ -1761,7 +2212,7 @@ function deleteFenced() {
   const names = whole.shapes.map(id => { const sh = state.shapes.find(x => x.id === id); return sh.label + ' (' + Math.round(shapeArea(sh)) + ' sf)'; });
   if (whole.walk) names.push('the unfinished walk (' + state.segments.length + ' segment' + (state.segments.length === 1 ? '' : 's') + ')');
   if (whole.anns.length) names.push(whole.anns.length + ' offset measurement' + (whole.anns.length === 1 ? '' : 's'));
-  if (!names.length) { alert('Nothing is captured whole. Enlarge the fence so every vertex of what you want gone is inside it.'); return; }
+  if (!names.length) { boxNote(document.getElementById('group-move'), 'Nothing is captured whole. Enlarge the fence so every vertex of what you want gone is inside it.'); return; }
   if (state.settings.confirmDelete && !confirm('Delete:\n  ' + names.join('\n  ') + '\n\nUndo (Ctrl+Z) restores them.')) return;
   pushUndo();
   const gone = new Set(whole.shapes);
@@ -1772,17 +2223,18 @@ function deleteFenced() {
   state.fenceSelection = null;
   state.selection = null;
   render();
+  if (state.mode === 'walk') focusWalkInput();
 }
 
 function sidebarFence() {
   const sel = state.fenceSelection;
-  const counts = sel
-    ? `${sel.shapeVerts.length} shape vertex(es), ${sel.inProgVerts.length} in-progress vertex(es), ${sel.annEnds.length} annotation endpoint(s)`
-    : '';
+  const groups = sel ? fenceGroups() : [];
+  const ticks = groups.length ? `<div class="fence-ticks" style="margin:4px 0;">${groups.map(g =>
+    `<label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:3px 0;cursor:pointer;"><input type="checkbox" ${g.on ? 'checked' : ''} onchange="toggleFenceGroup('${g.key}', this.checked)"> ${escapeHtml(g.label)}</label>`).join('')}</div>` : '';
   const intro = state.fenceDraw
     ? 'Release to capture vertices inside the rectangle.'
     : (sel
-        ? `Selected: <b>${counts}</b>. Walls with both endpoints captured will translate; walls crossing the fence stretch. Just type an offset (e.g. <code>3'6 r</code>) and press <b>Enter</b> — no need to click the box first. <b>Delete fenced</b> (or the Delete key) removes whatever the fence captured <i>whole</i>: shapes with every vertex inside, an unfinished walk with all its points inside, offsets with both ends inside. <b>Set floor</b> moves the shapes captured whole to another floor.`
+        ? `Caught (only ticked groups move or delete). Type an offset or a direction and Enter. <button class="offer-q" data-act="offerHelp" data-id="fence" title="More about Fence" style="width:20px;height:20px;font-size:11px;vertical-align:middle;">?</button>${offerHelp('fence', `Walls with both endpoints captured will translate; walls crossing the fence stretch. Just type an offset (e.g. <code>3'6 r</code>) and press <b>Enter</b> — no need to click the box first. <b>Delete fenced</b> (or the Delete key) removes whatever the fence captured <i>whole</i>: shapes with every vertex inside, an unfinished walk with all its points inside, offsets with both ends inside. <b>Set floor</b> moves the shapes captured whole to another floor.`)}`
         : 'Click and drag on the canvas to draw a rectangular fence. Vertices fully inside the rectangle will be captured — then move them by a typed offset, or delete what was captured whole.');
   const whole = sel ? fencedWhole() : null;
   const delLabel = whole ? [whole.shapes.length ? `${whole.shapes.length} shape${whole.shapes.length === 1 ? '' : 's'}` : '', whole.walk ? 'the unfinished walk' : '', whole.anns.length ? `${whole.anns.length} offset${whole.anns.length === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') : '';
@@ -1807,6 +2259,7 @@ function sidebarFence() {
     <div class="section">
       <h2>Fence</h2>
       <div class="help">${intro}</div>
+      ${ticks}
       ${moveBlock}
     </div>
   `;
@@ -2793,20 +3246,24 @@ function sidebarWalk() {
     </div>`;
     })()}
     ${state.preview ? (() => {
-      const bg = '#fff4e6', border = '#ff8800', color = '#cc5500';
+      const drawing = walkDrawMode;
+      const bg = drawing ? '#ecfdf3' : '#fff4e6', border = drawing ? '#1e9e57' : '#ff8800', color = drawing ? '#1f7a45' : '#cc5500';
+      const seg2 = (on, act, label) => `<button data-act="${act}" class="${on ? 'primary' : 'plain'}" style="${on ? (drawing ? '' : 'background:#e57c00;') : ''}">${label}</button>`;
       const pc = previewCand(), typed = !!state.preview.custom;
-      const cycleHint = `Press the same arrow (or type <code>${state.preview.dir}</code>+Enter) again for the next lined-up corner; type a length to make it that long`;
+      const cycleHint = `Nothing counts until Enter. The same direction again (arrow or <code>${state.preview.dir}</code>) reaches on to the next lined-up stop, another direction adds a leg, a typed length sets the last leg; Backspace takes back the last step`;
       // With the enclosed-area offer also up, Enter belongs to it, so this box steps aside.
       const second = !!currentEnclose(), np = state.preview.candidates.length;
       return `
     <div class="section offer" style="background:${bg};border:2px solid ${border};">
-      ${offerHead('preview', `<span style="color:${color};">${DIR_ARROW[state.preview.dir]} ${formatLength(pc.along)} wall</span>${np > 1 && !typed ? ` <small style="font-weight:normal;font-size:12px;">(${state.preview.candIdx + 1} of ${np})</small>` : ''}`)}
+      ${offerHead('preview', `<span style="color:${color};">${drawing ? 'Draw' : 'Move'}: ${previewLegs().map(legText).join(' \u00b7 ')}${previewLegs().length > 1 ? ` <small style="font-weight:normal;">(path ${formatLength(previewLegs().reduce((a, g) => a + g.length, 0))})</small>` : ''}</span> <small style="font-weight:normal;font-size:12px;">Tab: ${drawing ? 'move instead' : 'draw walls'}</small>${np > 1 && !typed ? ` <small style="font-weight:normal;font-size:12px;">(${state.preview.candIdx + 1} of ${np})</small>` : ''}`)}
       <div class="row-buttons">
-        <button data-act="commitPreview" class="${second ? 'plain' : 'primary'}">&#10003; ${second ? 'Draw wall here instead' : 'Draw wall <kbd>Enter</kbd>'}</button>
-        <button data-act="jumpPreview" class="plain" title="Move the pen there without drawing a wall">Move pen only${second ? '' : ' <kbd>Shift+Enter</kbd>'}</button>
+        ${seg2(!drawing, 'previewMove', 'Move')}${seg2(drawing, 'previewDraw', 'Draw')}
+      </div>
+      <div class="row-buttons" style="margin-top:6px;">
+        <button data-act="commitPreview" class="${second ? 'plain' : 'primary'}" style="${second || drawing ? '' : 'background:#e57c00;'}">&#10003; ${drawing ? (previewChain().length ? 'Draw walls' : 'Draw wall') : (state.segments.length ? 'Move pen' : 'Move start')}${second ? ' here instead' : ' <kbd>Enter</kbd>'}</button>
         <button data-act="cancelPreview" class="plain">Cancel${second ? '' : ' <kbd>Esc</kbd>'}</button>
       </div>
-      ${offerHelp('preview', `${cycleHint}. ${second ? 'The enclosed area above takes Enter; click Draw wall here instead, or press Esc to drop that offer and then Enter.' : 'Enter draws the wall and lines up the next corner the same way, so Enter again keeps stepping. Shift+Enter moves the pen without a wall. Esc stops.'}`)}
+      ${offerHelp('preview', `${cycleHint}. <b>Move</b> (orange): Enter moves the pen there, no walls (before a walk starts, the start point moves). <b>Draw</b> (green): Enter draws the walls and the walk carries on. <b>Tab</b> switches; the choice stays for the rest of the walk. Esc drops the last leg.`)}
     </div>`;
     })() : ''}
     ${state.segments.length || state.rewalk ? `<div class="section">
@@ -3065,7 +3522,7 @@ function overlapNotes() {
         ? `<button disabled title="Can't: ${escapeHtml(res.error)}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;opacity:.55;">Add to &ldquo;${name}&rdquo;<br><small>can't: ${escapeHtml(res.error)}</small></button>`
         : `<button data-act="overlapGive" data-id="${i}:${side}" title="${name} keeps the overlap; it is cut out of ${escapeHtml(lose.label || 'the other area')}" style="flex:1;min-width:0;font-size:12px;padding:5px 6px;background:#fff;color:#b71c1c;border:1px solid #e57373;border-radius:4px;cursor:pointer;">Add to &ldquo;${name}&rdquo;</button>`;
     };
-    return `<div style="margin:0 0 8px;padding:6px 8px;background:#fdecea;border:1px solid #e57373;border-radius:4px;">
+    return `<div class="overlap-note" style="margin:0 0 8px;padding:6px 8px;background:#fdecea;border:1px solid #e57373;border-radius:4px;">
       <button data-act="overlapZoom" data-id="${i}" title="Zoom to the overlap" style="display:block;width:100%;text-align:left;padding:0;margin:0 0 6px;font-size:13px;background:none;border:none;color:#b71c1c;cursor:pointer;">&#9888; ${escapeHtml(o.a.label || 'Area')} and ${escapeHtml(o.b.label || 'Area')} overlap: ${Math.max(1, Math.round(o.area))} sf</button>
       <div style="display:flex;gap:6px;">${give(o.a, o.b, 'toA')}${give(o.b, o.a, 'toB')}</div>
     </div>`;
@@ -3316,7 +3773,7 @@ function sidebarTotals() {
 // SIDEBAR HANDLERS
 // =============================================================================
 function attachSidebarHandlers() {
-  document.querySelectorAll('#sidebar [data-act]').forEach(el => {
+  document.querySelectorAll('#sidebar [data-act], #quickbar [data-act]').forEach(el => {
     el.addEventListener('click', sidebarAction);
   });
   document.querySelectorAll('#sidebar [data-ann-row]').forEach(row => {
@@ -3328,15 +3785,32 @@ function attachSidebarHandlers() {
   const ARROW_DIR = { ArrowRight: 'r', ArrowLeft: 'l', ArrowUp: 'u', ArrowDown: 'd' };
   if (cmd) cmd.addEventListener('keydown', e => {
     if (e.key === 'Enter' && e.shiftKey && state.preview) { e.preventDefault(); commitWalkPreview(false, /*asJump=*/true); }
+    else if (e.key === 'Enter' && cmd.value.trim() === '' && kbCursor && state.segments.length === 0 && state.startPoint === null) { e.preventDefault(); startWalkAtCursor(); }
     else if (e.key === 'Enter') addCmd();
-    else if (e.key === 'Escape') { if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview(); cmd.value = ''; }
-    else if (e.key === 'Tab' && cmd.value === '' && currentCloseOffer()) { e.preventDefault(); closeOfferDismiss(); }
+    else if (e.key === 'Escape' && cmd.value === '' && clearCornerCursor()) { /* the corner cursor goes first */ }
+    // Clear the box first: dismissing an offer or preview redraws the panel, which keeps the box's text.
+    else if (e.key === 'Escape') { cmd.value = ''; if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview(); }
+    else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleWalkDrawMode(); }   // Move <-> Draw (Esc dismisses offers)
     else if ((e.key === 'n' || e.key === 'N') && cmd.value === '' && currentEnclose()) { e.preventDefault(); encloseNext(); }
-    else if (e.key in ARROW_DIR && cmd.value === '') {
-      // Empty input + arrow key → preview (or cycle) the wall to the next lined-up corner.
-      // Nothing is drawn until Enter; Shift+Enter moves the pen only.
+    else if ((e.key in ARROW_DIR || /^[lrudLRUD]$/.test(e.key)) && cmd.value === '' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      // Nothing typed: an arrow and its letter are the same key (preview; again = apply).
       e.preventDefault();
-      handleAutoExtendKey(ARROW_DIR[e.key]);
+      handleAutoExtendKey(ARROW_DIR[e.key] || e.key.toLowerCase());
+    }
+    else if (e.key === 'Backspace' && cmd.value === '' && state.preview) {
+      // Pending path: take back the last step (the last extension, or the leg).
+      e.preventDefault();
+      const pv = state.preview;
+      if (pv.custom) { pv.custom = null; render(); }
+      else if (pv.candIdx > 0) { pv.candIdx--; render(); }
+      else cancelWalkPreview();
+    }
+    else if (e.key === 'Backspace' && cmd.value === '' && lastApplyDepth > 0 && state.undoStack.length === lastApplyDepth) {
+      // Nothing typed: take back the last jump or wall applied from a preview.
+      e.preventDefault();
+      state.preview = null;
+      undoHistory();
+      lastApplyDepth = -1;
     }
     else if (e.key in ARROW_DIR && isLengthOnly(cmd.value)) {
       // A length typed + arrow key → add that wall in the arrow's direction
@@ -3394,12 +3868,17 @@ function attachSidebarHandlers() {
   if (gmove) attachLineUp(gmove, () => {
     const sel = state.fenceSelection;
     if (!sel) return null;
-    const moving = sel.shapeVerts.map(({ shapeId, idx }) => { const s = state.shapes.find(x => x.id === shapeId); return s && s.points[idx]; }).filter(Boolean);
+    const on = fenceOn(), wpts = state.segments.length ? pathPointsHere(state.segments) : [];
+    const moving = on.shapeVerts.map(({ shapeId, idx }) => { const s = state.shapes.find(x => x.id === shapeId); return s && s.points[idx]; }).filter(Boolean)
+      .concat(on.inProgVerts.map(i => wpts[i]).filter(Boolean));   // ticked walk points line up too
     return { moving, fixed: lineUpFixed(moving) };
   });
   if (gmove) gmove.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); applyGroupMove(); }
     else if (e.key === 'Escape') { e.preventDefault(); gmove.value = ''; gmove.blur(); }
+    // Delete with the box empty deletes what is fenced (as from the canvas). Backspace
+    // here only ever edits the text, so an emptied box can't delete by accident.
+    else if (e.key === 'Delete' && !gmove.value && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); deleteFenced(); }
     // The cursor stays here after a move, so with the box empty Ctrl+Z / Ctrl+Y act on
     // the sketch (undo the move) rather than the box's own text undo.
     else if ((e.ctrlKey || e.metaKey) && !gmove.value) {
@@ -3477,6 +3956,8 @@ function sidebarAction(e) {
     case 'clearFenceSelection': clearFenceSelection(); break;
     case 'commitPreview': commitWalkPreview(); break;
     case 'jumpPreview': commitWalkPreview(false, true); break;
+    case 'previewMove': if (walkDrawMode) toggleWalkDrawMode(); focusWalkInput(); break;
+    case 'previewDraw': if (!walkDrawMode) toggleWalkDrawMode(); focusWalkInput(); break;
     case 'cancelPreview': cancelWalkPreview(); break;
     case 'selectLabel': state.selectedLabel = parseInt(id); render(); break;
     case 'editLabel': editLabel(parseInt(id)); break;
@@ -3608,7 +4089,7 @@ function moveSelectedWall() {
     pushUndo();
     if (moveWithJoined(sh, 'wall', sel.idx, seg.dx, seg.dy)) state.selection = null;   // walls merged: the index moved   // walls merged: the index moved
     render();
-  } catch (err) { alert(err.message); }
+  } catch (err) { boxNote(document.getElementById('move-cmd'), err.message); }
 }
 
 function insertVertexAction() {
@@ -3716,7 +4197,7 @@ function moveSelectedVertex() {
     pushUndo();
     if (moveWithJoined(sh, 'vertex', sel.idx, seg.dx, seg.dy)) state.selection = null;
     render();
-  } catch (err) { alert(err.message); }
+  } catch (err) { boxNote(document.getElementById('move-cmd'), err.message); }
 }
 
 function deleteSelectedVertex() {
@@ -3769,9 +4250,9 @@ function moveSelectedShapeByOffset() {
   const input = document.getElementById('move-offset');
   if (!input) return;
   const raw = input.value.trim();
-  if (!raw) { alert("Enter an offset like 3' r or 2'6 d 1' l"); return; }
+  if (!raw) { boxNote(input, "Type a distance and direction, e.g. r 3 or 2'6 d 1' l"); return; }
   let seg;
-  try { seg = moveBoxSegment(input); } catch (err) { alert(err.message); return; }
+  try { seg = moveBoxSegment(input); } catch (err) { boxNote(input, err.message); return; }
   translateShape(sh, seg.dx, seg.dy);
   render();
 }
@@ -3828,9 +4309,9 @@ function copySelectedShape() {
   const input = document.getElementById('copy-offset');
   if (!input) return;
   const raw = input.value.trim();
-  if (!raw) { alert('Enter an offset like 10\' r or 5\'d 3\'l'); return; }
+  if (!raw) { boxNote(input, "Type a distance and direction, e.g. r 10 or 5'd 3'l"); return; }
   let seg;
-  try { seg = moveBoxSegment(input); } catch (err) { alert(err.message); return; }
+  try { seg = moveBoxSegment(input); } catch (err) { boxNote(input, err.message); return; }
   pushUndo();
   duplicateShape(sh, seg.dx, seg.dy);
   input.value = '';
@@ -3864,12 +4345,12 @@ function splitProject() {
   const raw = input.value.trim().toLowerCase();
   if (!raw) return;
   if (!(raw in DIR_BASE)) { alert('Direction must be r, l, u, or d.'); return; }
-  if (!state.splitSelection) { alert('Click the first vertex before projecting.'); return; }
+  if (!state.splitSelection) { boxNote(document.getElementById('split-dir'), 'Click the first corner, then type a direction.'); return; }
   const sh = state.shapes.find(s => s.id === state.splitSelection.shapeId);
   if (!sh) return;
   const origin = sh.points[state.splitSelection.idx];
   const hit = rayHitsWall(origin, raw, sh, state.splitSelection.idx);
-  if (!hit) { alert(`No wall hit by ray in direction "${raw}".`); return; }
+  if (!hit) { boxNote(document.getElementById('split-dir'), `No wall that way (${raw}).`); return; }
   state.splitPreview = { shapeId: sh.id, originIdx: state.splitSelection.idx, dir: raw, hit };
   input.value = '';
   render();
@@ -4039,7 +4520,12 @@ function compassDir(dir) {
 function addCmd() {
   const input = document.getElementById('cmd');
   if (!input) return;
+  dropDragFence();
   // Direction first, then a length: the length goes the previewed way.
+  // ...also right after Enter, with nothing shown: the number goes on in the direction
+  // last pressed (r Enter 3 Enter = 3' more right).
+  if (!state.preview && armedDir && state.mode === 'walk' && isLengthOnly(input.value) && parseLength(input.value.trim()) > 0)
+    state.preview = { dir: armedDir, candIdx: 0, candidates: [], chain: [] };
   if (state.preview && isLengthOnly(input.value)) {
     const L = parseLength(input.value.trim());
     if (L > 0) { state.preview.custom = typedPreviewCand(state.preview.dir, L); input.value = ''; commitWalkPreview(); return; }
@@ -4094,24 +4580,165 @@ function addCmd() {
     render();
     const cmdEl = document.getElementById('cmd');
     if (cmdEl) { cmdEl.focus(); }
-  } catch (err) { alert(err.message); }
+  } catch (err) { boxNote(document.getElementById('cmd'), err.message); }
 }
 
 // A direction alone previews the wall to the next lined-up corner; the same
 // direction again cycles further corners. Nothing is drawn until Enter.
-function handleAutoExtendKey(dir) {
+// ----- Keyboard corner cursor -----
+// Lets the drawing be worked from the keyboard before a walk starts. In Walk mode
+// with no walk and no start point, or in Edit mode with nothing selected, the
+// arrows (and l/r/u/d) move a ring from corner to corner: to the next corner lined
+// up that way (the walk's aligned-corner search), or else the nearest corner in
+// that direction. Enter starts a walk there (Edit switches to Walk first).
+// While the mouse rests on a wall or corner, the arrows behave as before.
+// Shift+Arrow still nudges a start point that already exists.
+let kbCursor = null;              // { x, y } world feet, or null
+let pointerOnDrawingTarget = false;
+svg.addEventListener('mouseover', e => { pointerOnDrawingTarget = !!(e.target.closest && e.target.closest('.hit-wall, .hit-vertex')); });
+svg.addEventListener('mouseleave', () => { pointerOnDrawingTarget = false; });
+function cursorCorners() {
+  const out = [];
+  shapesOnFloor(state.activeFloor).forEach(sh => sh.points.slice(0, -1).forEach(p => {
+    if (!out.some(q => Math.hypot(q.x - p.x, q.y - p.y) < 0.05)) out.push({ x: p.x, y: p.y });
+  }));
+  return out;
+}
+// Walk with no walk and no start yet, or Edit with nothing selected.
+function cursorContext() {
+  return (state.mode === 'walk' && state.segments.length === 0 && state.startPoint === null && !state.rewalk && !state.traceClick)
+    || (state.mode === 'edit' && !state.selection);
+}
+function cornerCursorActive() {
+  if (galleryActive() || pointerOnDrawingTarget || state.shapeMovePick || state.underlayCal) return false;
+  if (document.getElementById('modal-host').children.length || document.getElementById('floor-menu')) return false;
+  return cursorContext() && cursorCorners().length > 0;
+}
+function moveCornerCursor(dir) {
+  const corners = cursorCorners();
+  if (!corners.length) return false;
+  if (!kbCursor || !corners.some(c => Math.hypot(c.x - kbCursor.x, c.y - kbCursor.y) < 0.05)) {
+    // First press: start at the top-left corner of the drawing.
+    kbCursor = corners.reduce((b, c) => (c.x + c.y < b.x + b.y ? c : b));
+    render();
+    return true;
+  }
+  const [ux, uy] = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] }[dir];
+  let best = null, bestKey = Infinity;
+  for (const c of corners) {
+    const along = (c.x - kbCursor.x) * ux + (c.y - kbCursor.y) * uy;
+    if (along < 0.05) continue;
+    const off = Math.abs((c.x - kbCursor.x) * -uy + (c.y - kbCursor.y) * ux);
+    if (off > along) continue;                       // outside a 45-degree cone that way
+    const key = (off < 0.05 ? 0 : 1e6) + along + off * 2;   // lined up first, then nearest
+    if (key < bestKey) { bestKey = key; best = c; }
+  }
+  if (best) kbCursor = { x: best.x, y: best.y };
+  render();
+  return true;
+}
+// Enter on the cursor: start a walk there (from Edit, switch to Walk first).
+function startWalkAtCursor() {
+  if (!kbCursor) return false;
+  dropDragFence();
+  const p = kbCursor;
+  if (state.mode !== 'walk') document.querySelector('#mode-tabs button[data-mode="walk"]').click();
+  state.segments = []; state.preview = null;
+  state.startPoint = { x: p.x, y: p.y };
+  kbCursor = null;
+  render();
+  focusWalkInput();
+  return true;
+}
+function clearCornerCursor() { if (kbCursor) { kbCursor = null; render(); return true; } return false; }
+function renderCornerCursor(W) {
+  if (!kbCursor) return;
+  if (!cursorContext()) { kbCursor = null; return; }   // a walk started, or something got selected
+  const p = W(kbCursor);
+  addEl('circle', { cx: p.x, cy: p.y, r: 11, fill: 'none', stroke: '#fff', 'stroke-width': 5, class: 'ui-overlay', 'pointer-events': 'none' });
+  addEl('circle', { cx: p.x, cy: p.y, r: 11, fill: 'none', stroke: '#0a9396', 'stroke-width': 3, class: 'ui-overlay', 'pointer-events': 'none' });
+  const names = shapesOnFloor(state.activeFloor).filter(sh => sh.points.some(q => Math.hypot(q.x - kbCursor.x, q.y - kbCursor.y) < 0.05)).map(sh => sh.label || 'area');
+  const text = (names.length ? 'corner of ' + names.join(' / ') : 'corner') + ' \u00b7 Enter starts a walk here';
+  addEl('text', { x: p.x + 16, y: p.y - 14, 'font-size': 12, 'font-weight': 'bold', fill: '#0a7c7f', stroke: '#fff', 'stroke-width': 3, 'paint-order': 'stroke', class: 'ui-overlay', 'pointer-events': 'none' }, text);
+}
+
+// A direction (arrow, l/r/u/d with nothing typed, compass) arms a preview to the
+// first lined-up corner; nothing happens yet, since a distance may follow (r 3 Enter).
+// The same direction again reaches the leg on to the next stop (l l = one leg, two
+// steps); a different direction adds a leg from the end. Nothing counts until Enter.
+// quiet: no note when nothing lines up.
+let armedDir = null;   // the direction last pressed in this walk (for a typed distance)
+function handleAutoExtendKey(dir, quiet = false) {
+  dropDragFence();
+  if (state.mode === 'walk') armedDir = dir;
+  // Before a walk has a start, a direction moves the corner cursor instead.
+  if (state.mode === 'walk' && state.segments.length === 0 && state.startPoint === null && cornerCursorActive()) { moveCornerCursor(dir); return; }
+  // What is shown is the pending path; nothing counts until Enter. The same direction
+  // again extends the current leg to the next lined-up stop (L L = one leg, two steps).
   if (state.preview && state.preview.dir === dir) {
-    state.preview.candIdx = (state.preview.candIdx + 1) % state.preview.candidates.length;
-    state.preview.custom = null;
-    state.preview.armed = false;   // user is now actively choosing this preview
+    const pv = state.preview;
+    if (pv.custom) pv.custom = null;
+    else if (pv.candIdx < pv.candidates.length - 1) pv.candIdx++;
+    else { boxNote(document.getElementById('cmd'), `Nothing further ${DIR_WORD[dir]}.`, false); return; }
     render();
     return;
   }
-  const cands = findAlignedCandidatesHere(state.segments, dir);
-  if (!cands.length) { alert(`No corner lined up ${DIR_WORD[dir]} of the pen.`); return; }
-  state.preview = { dir, candIdx: 0, candidates: cands };
+  // A different direction while a preview you chose is up adds a leg from the end
+  // of it (a chain: e.g. ← to a wall line, then ↑ to the corner). The opposite
+  // direction, or a preview the app lined up by itself, is replaced instead.
+  const OPP = { r: 'l', l: 'r', u: 'd', d: 'u' };
+  let chain = [];
+  if (state.preview && !state.preview.armed && OPP[state.preview.dir] !== dir) chain = [...previewChain(), { ...previewCand().segment, _steps: legSteps() }];
+  else if (state.preview && OPP[state.preview.dir] === dir) chain = previewChain();
+  const cands = findAlignedCandidatesHere([...state.segments, ...chain], dir);
+  if (!cands.length) { if (!quiet) boxNote(document.getElementById('cmd'), `Nothing lines up ${DIR_WORD[dir]} of ${chain.length ? 'the end of the preview' : 'the pen'}.`, false); return; }
+  state.preview = { dir, candIdx: 0, candidates: cands, chain };
   render();
 }
+// Move or Draw for arrow previews. Tab toggles; it sticks for the rest of the walk and
+// goes back to Move when the walk closes, is cancelled or is emptied.
+let walkDrawMode = false, walkSegsSeen = 0;
+function toggleWalkDrawMode() {
+  walkDrawMode = !walkDrawMode;
+  render();
+  showWalkHint(walkDrawMode ? 'Draw \u2014 Enter draws walls (Tab: move)' : 'Move \u2014 Enter moves the pen (Tab: draw)');
+}
+function noteWalkProgress() {
+  if (walkSegsSeen > 0 && state.segments.length === 0) { walkDrawMode = false; lastLeftSpot = null; armedDir = null; }
+  walkSegsSeen = state.segments.length;
+}
+// The earlier legs of a chained preview (segments, not yet drawn).
+function previewChain() { return (state.preview && state.preview.chain) || []; }
+// True when the world segment a→b runs along an existing wall on this floor.
+function legOnExistingWall(a, b) {
+  const L = Math.hypot(b.x - a.x, b.y - a.y);
+  if (L < 0.05) return false;
+  return shapesOnFloor(state.activeFloor).some(sh => {
+    for (let i = 0; i < sh.points.length - 1; i++) {
+      const p = sh.points[i], q = sh.points[i + 1], u = projectOnto(p, a, b), v = projectOnto(q, a, b);
+      if (u.off > 0.05 || v.off > 0.05) continue;
+      if ((Math.min(1, Math.max(u.t, v.t)) - Math.max(0, Math.min(u.t, v.t))) * L > 0.05) return true;
+    }
+    return false;
+  });
+}
+// The stops along the current leg, as distances from its start (a typed length is one stop).
+function legSteps() {
+  const pv = state.preview;
+  if (!pv) return [];
+  if (pv.custom) return [pv.custom.along];
+  return pv.candidates.slice(0, pv.candIdx + 1).map(c => c.along);
+}
+function legStepsOf(seg) { return seg._steps || (seg === previewCand().segment ? legSteps() : [seg.length]); }
+// "← 6'3" + 2'9" = 9'0"" for a leg with several steps, else "← 9'0"".
+function legText(seg) {
+  const st = legStepsOf(seg);
+  if (st.length < 2) return `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)}`;
+  const inc = st.map((v, i) => v - (i ? st[i - 1] : 0));
+  return `${DIR_ARROW[seg.dir]} ${inc.map(formatLength).join(' + ')} = ${formatLength(seg.length)}`;
+}
+// Every leg of the preview, the current one last.
+function previewLegs() { return state.preview ? [...previewChain(), previewCand().segment] : []; }
 const DIR_ARROW = { r: '\u2192', l: '\u2190', u: '\u2191', d: '\u2193' };
 const DIR_WORD = { r: 'to the right', l: 'to the left', u: 'above', d: 'below' };
 const DIR_UNIT = { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] };
@@ -4120,7 +4747,7 @@ function previewCand() {
   return state.preview.custom || state.preview.candidates[state.preview.candIdx];
 }
 function typedPreviewCand(dir, L) {
-  const pts = pathPointsHere(state.segments), pen = pts[pts.length - 1];
+  const pts = pathPointsHere([...state.segments, ...previewChain()]), pen = pts[pts.length - 1];
   const [ux, uy] = DIR_UNIT[dir];
   return { along: L, point: { x: pen.x + ux * L, y: pen.y + uy * L },
     segment: { length: L, dir, angle: 0, dx: ux * L, dy: uy * L, raw: `${formatLength(L)} ${dir}` } };
@@ -4145,25 +4772,32 @@ function snapWalkToPoint(target) {
 
 // Enter draws the previewed wall; Shift+Enter (or "Move pen only") moves the pen
 // there without a wall.
-function commitWalkPreview(silent, asJump = false) {
+// Enter on a preview: in Move mode (the default) the pen goes to the end of the
+// preview with no walls (before a walk has begun, the start point moves there);
+// in Draw mode (Tab) the legs become walls. forceMove: Shift+Enter, always a move.
+function commitWalkPreview(silent, forceMove = false) {
   if (!state.preview) return;
   const { dir } = state.preview;
-  const cand = previewCand();
-  pushUndo();
-  if (asJump) {
-    state.segments.push({ ...cand.segment, jump: true, raw: `${DIR_ARROW[dir]} ${formatLength(cand.along)} move pen (no wall)` });
+  const legs = previewLegs();
+  const move = forceMove || !walkDrawMode;
+  pushUndo();   // one undo step for the whole chain
+  if (move && state.segments.length === 0) {
+    const from = getStart();
+    lastLeftSpot = { x: from.x, y: from.y, dir: legs[legs.length - 1].dir };   // a stop for the way back only
+    const end = legs.reduce((p, g) => ({ x: p.x + g.dx, y: p.y + g.dy }), from);
+    state.startPoint = { x: end.x, y: end.y };
   } else {
-    state.segments.push(cand.segment);
+    for (const leg of legs) {
+      const seg = { ...leg }; delete seg._steps;
+      if (move) state.segments.push({ ...seg, jump: true, raw: `${DIR_ARROW[seg.dir]} ${formatLength(seg.length)} move pen (no wall)` });
+      else state.segments.push(seg);
+    }
   }
   state.preview = null;
-  // Step-mode chaining: an explicit (non-silent) commit immediately re-arms the
-  // next aligned snap in the SAME direction from the new pen, so you can walk
-  // successive alignments with r⏎ … ⏎ ⏎ (then u⏎ ⏎) without retyping the direction.
-  if (!silent) {
-    const next = findAlignedCandidatesHere(state.segments, dir);
-    if (next.length) state.preview = { dir, candIdx: 0, candidates: next, armed: true };
-    render();
-  }
+  lastApplyDepth = state.undoStack.length;
+  // No preview is lined up by itself afterwards: a preview only ever comes from an
+  // arrow, the compass or a typed direction, so the next Enter never acts on its own.
+  if (!silent) render();
 }
 // Turn the walk's pen moves into walls (the pop-up offers this when one is in the way).
 function jumpsToWalls() {
@@ -4178,8 +4812,22 @@ function jumpsToWalls() {
 
 function cancelWalkPreview() {
   if (!state.preview) return;
-  state.preview = null;
+  const chain = previewChain();
+  if (chain.length) {
+    // Drop the last leg; the one before becomes the current leg again, at its length.
+    const prev = chain[chain.length - 1], rest = chain.slice(0, -1);
+    const cands = findAlignedCandidatesHere([...state.segments, ...rest], prev.dir);
+    const k = cands.findIndex(c => Math.abs(c.along - prev.length) < 0.01);
+    state.preview = { dir: prev.dir, chain: rest, candidates: cands.length ? cands : [typedPreviewCandFrom(rest, prev.dir, prev.length)], candIdx: Math.max(0, k) };
+    if (k < 0 && cands.length) state.preview.custom = typedPreviewCandFrom(rest, prev.dir, prev.length);
+  } else {
+    state.preview = null;
+  }
   render();
+}
+function typedPreviewCandFrom(chain, dir, L) {
+  const saved = state.preview; state.preview = { chain };
+  try { return typedPreviewCand(dir, L); } finally { state.preview = saved; }
 }
 
 // ----- Re-walk a wall -------------------------------------------------------
@@ -4786,6 +5434,65 @@ function focusWalkInput() {
   const el = document.getElementById('cmd');
   if (el && document.activeElement !== el) el.focus();
 }
+// Esc with nothing left to clear: back to Walk with the walk box focused, and a
+// short hint so it's clear where typing goes.
+function escapeToWalk() {
+  if (state.mode !== 'walk') document.querySelector('#mode-tabs button[data-mode="walk"]').click();
+  setTimeout(focusWalkInput, 0);
+  showWalkHint(state.segments.length ? 'Walk \u2014 carry on: type a wall or use the arrows' : 'Walk \u2014 type a wall or use the arrows');
+}
+function showWalkHint(text) {
+  const wrap = document.getElementById('canvas-wrap');
+  if (!wrap) return;
+  let h = document.getElementById('walk-hint');
+  if (!h) {
+    h = document.createElement('div');
+    h.id = 'walk-hint';
+    h.style.cssText = 'position:absolute;left:50%;top:10px;transform:translateX(-50%);z-index:7;padding:6px 12px;border-radius:14px;font-size:13px;font-weight:bold;background:var(--panel);color:var(--text);border:1px solid var(--line);box-shadow:0 2px 8px rgba(0,0,0,.2);pointer-events:none;transition:opacity .4s;';
+    wrap.appendChild(h);
+  }
+  h.textContent = text;
+  h.style.opacity = '1';
+  clearTimeout(showWalkHint._t);
+  showWalkHint._t = setTimeout(() => { h.style.opacity = '0'; }, 1800);
+}
+// In Walk, a click on the drawing (picking a start, dragging a label, panning, Measure)
+// or closing a menu hands the keyboard back to the walk box, so typing never goes nowhere.
+svg.addEventListener('mouseup', () => {
+  if (state.mode === 'walk' && !document.getElementById('modal-host').children.length && !document.getElementById('floor-menu'))
+    setTimeout(() => { if (state.fenceSelection) { const gm = document.getElementById('group-move'); if (gm) gm.focus(); } else focusWalkInput(); }, 0);
+});
+// ----- Drag to fence in Walk and Edit -----
+// A left-drag that starts on empty canvas or inside an area's fill (not a wall,
+// corner, label or dimension) draws a fence once the mouse has moved more than
+// FENCE_DRAG_PX; a plain click keeps its meaning (Walk: drop the start; Edit: select).
+const FENCE_DRAG_PX = 8;   // a click with a small wobble (3-4 px) stays a click
+let fencePending = null, fenceDragEnded = 0;
+svg.addEventListener('mousedown', e => {
+  if (e.button !== 0 || (state.mode !== 'walk' && state.mode !== 'edit') || galleryActive() || panMode) return;
+  if (state.offsetPick || traceActive() || state.shapeDrag || state.shapeMovePick) return;
+  const t = e.target;
+  if (!(t === svg || (t.classList && t.classList.contains('shape-fill')))) return;
+  fencePending = { x: e.clientX, y: e.clientY, start: screenToWorld(e.clientX, e.clientY) };
+});
+window.addEventListener('mousemove', e => {
+  if (!fencePending || state.fenceDraw) return;
+  if (Math.hypot(e.clientX - fencePending.x, e.clientY - fencePending.y) <= FENCE_DRAG_PX) return;
+  state.fenceDraw = { start: fencePending.start, end: screenToWorld(e.clientX, e.clientY) };
+  fencePending.dragging = true;
+  render();
+});
+window.addEventListener('mouseup', () => {
+  if (!fencePending) return;
+  const dragged = fencePending.dragging;
+  fencePending = null;
+  if (!dragged) return;
+  fenceDragEnded = Date.now();
+  // fenceMouseUp (also on window) finalizes the selection; then hand the keys to its box.
+  setTimeout(() => { const gm = document.getElementById('group-move'); if (gm && state.fenceSelection) gm.focus(); }, 0);
+});
+// The click that ends a drag must not also drop a start point or select an area.
+svg.addEventListener('click', e => { if (Date.now() - fenceDragEnded < 250) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
 document.querySelectorAll('#mode-tabs button').forEach(b => {
   b.addEventListener('click', () => { if (b.dataset.mode === 'walk') setTimeout(focusWalkInput, 0); });
 });
@@ -4811,7 +5518,13 @@ document.querySelectorAll('#mode-tabs button').forEach(b => {
 // cycle floors from the keyboard. A double-click's two single clicks would have
 // dropped a Walk start point, so that is put back first.
 let _startBeforeClick = undefined;
-function closeFloorMenu() { const m = document.getElementById('floor-menu'); if (m) m.remove(); }
+function closeFloorMenu() {
+  const m = document.getElementById('floor-menu');
+  if (!m) return;
+  m.remove();
+  // Back to the walk box (unless a dialog or a menu step's input took over).
+  setTimeout(() => { if (!document.getElementById('modal-host').children.length && !document.getElementById('floor-menu')) focusWalkInput(); }, 0);
+}
 function openFloorMenu(clientX, clientY) {
   closeFloorMenu();
   const menu = document.createElement('div');
@@ -4849,11 +5562,34 @@ function elementMenuItems(kind) {
   return [['moveOffset', 'Move point by offset…'], ['deleteVertex', 'Delete point']];
 }
 // "10 6 r" is 10'6" right: a bare feet-and-inches pair becomes 10'6 before parsing.
+// The one offset parser for every move box (corner/wall, area move/copy, fence) and the
+// right-click menu. Accepts length first (10 r, 10r, 10 6 r, 10'6 r) and direction first
+// (r10, r 10, r 10 6, r 10'6); a bare direction is a line-up, handled by moveBoxSegment.
 function menuOffsetSegment(raw) {
-  const text = raw.trim().replace(/(^|[\s,])(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?=\s*[rlud]\b)/gi, "$1$2'$3");
-  const seg = parseSegment(text);
-  if (seg.autoExtend) throw new Error("Give a length and direction, e.g. 10 6 r or 3' d 2' l");
+  let t = raw.trim();
+  const m = /^([rlud])\s*(\d[\d'".\s\/+\-]*)$/i.exec(t);
+  if (m) t = m[2].trim() + ' ' + m[1].toLowerCase();
+  const text = t.replace(/(^|[\s,])(\d+(?:\.\d+)?)\s+(\d+(?:\.\d+)?)(?=\s*[rlud]\b)/gi, "$1$2'$3");
+  let seg;
+  try { seg = parseSegment(text); } catch (e) { throw new Error("Type a distance and direction, e.g. r 10, 10 6 r or 3' d 2' l"); }
+  if (seg.autoExtend) throw new Error("Type a distance and direction, e.g. r 10, 10 6 r or 3' d 2' l");
   return seg;
+}
+// A short note under a typing box instead of a blocking alert: red for an error,
+// muted otherwise (e.g. nothing lines up). The next keystroke in the box clears it.
+function boxNote(input, text, isError = true) {
+  if (!input || !input.isConnected) { if (isError) alert(text); return; }
+  let n = input._note;
+  if (!n || !n.isConnected) {
+    n = document.createElement('div');
+    n.className = 'box-note';
+    (input.closest('.field, .input-row') || input).insertAdjacentElement('afterend', n);
+    input._note = n;
+    input.addEventListener('input', () => { if (n.dataset.msg) { n.textContent = ''; delete n.dataset.msg; } });
+  }
+  n.textContent = text;
+  n.dataset.msg = '1';
+  n.style.cssText = 'font-size:12px;margin:3px 0;' + (isError ? 'color:#c62828;font-weight:bold;' : 'color:#6b7785;');
 }
 // Line up: a direction alone (r l u d, or an arrow key) in a move box moves to the
 // next corner lined up that way; the same direction again goes to the one after.
@@ -4874,6 +5610,7 @@ function attachLineUp(input, getMoving) {
   note.className = 'lineup-note';
   note.style.cssText = 'font-size:12px;font-weight:bold;color:#cc5500;margin:3px 0;min-height:0;';
   (input.closest('.field, .input-row') || input).insertAdjacentElement('afterend', note);
+  input._note = note;
   const lu = input._lineUp = { dir: null, idx: 0, steps: [] };
   const refresh = () => {
     const v = input.value.trim().toLowerCase();
@@ -5336,10 +6073,15 @@ function openSettings() {
     <div class="modal">
       <h3>Settings</h3>
       <div class="settings-grid">
+        <div class="row"><div><label for="set-theme">Theme</label><div class="desc">Auto follows your computer's light/dark setting. Exports always print light.</div></div>
+          <select id="set-theme">${[['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']].map(([v, t]) => `<option value="${v}"${themePref() === v ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
+        <div class="row"><div><label for="set-ui-scale">Interface text size</label><div class="desc">Menus, side panel and dialogs. Label size (on the floor bar) sets the drawing's labels.</div></div>
+          <select id="set-ui-scale">${UI_SCALES.map(v => `<option value="${v}"${Math.abs(uiScale() - v) < 0.001 ? ' selected' : ''}>${Math.round(v * 100)}%</option>`).join('')}</select></div>
         ${settingRow('showSegmentLabels', 'Show dimension labels on walls')}
         ${settingRow('showCentroidLabels', 'Show area label + sq ft at center')}
         ${settingRow('showVertexDots', 'Show vertex dots when not in edit mode')}
         ${settingRow('showFloorGhosts', 'Show other floors faded as ghosts')}
+        ${settingRow('touchpadPan', 'Touchpad: two-finger slide pans the drawing (pinch zooms). Turn off if your mouse wheel pans instead of zooming')}
         ${settingRow('exportIncludeTitle', 'Include subject as title on SVG/PNG exports')}
         ${settingRow('exportIncludeLegend', 'Include legend (fill/line key) on SVG/PNG exports')}
         ${settingRow('confirmDelete', 'Confirm before deleting walls/vertices/shapes')}
@@ -5442,7 +6184,7 @@ function settingsBrandRows() {
         <div style="font-size:12px; font-weight:bold; margin-bottom:2px;">Your branding <span style="font-weight:normal; color:#888;">(saved in this browser, not in sketch files)</span></div>
         <div class="help">Your name and logo go on the app header and in the title block of every export. Exports carry no other notice unless you tick the credit.</div>
         <label style="font-size:12px; display:flex; align-items:center; gap:8px; margin-top:6px;">Firm name
-          <input id="set-brand-name" value="${escapeHtml(b.firmName || '')}" style="flex:1;" placeholder="e.g. Rayburn Appraisals Ltd."></label>
+          <input id="set-brand-name" value="${escapeHtml(b.firmName || '')}" style="flex:1;" placeholder="e.g. Example Appraisals Ltd."></label>
         <div style="display:flex; align-items:center; gap:10px; margin-top:6px; font-size:12px;">
           <span>Logo</span>
           <img id="set-brand-logo-preview" src="${b.logo || ''}" alt="" style="height:28px; max-width:140px; object-fit:contain; border:1px solid #ddd; background:#fff; ${b.logo ? '' : 'display:none;'}">
@@ -5479,12 +6221,16 @@ function settingRow(key, label) {
 }
 
 function applySettings() {
-  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
+  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
     state.settings[k] = document.getElementById('set-'+k).checked;
   });
   state.settings.defaultLengthEditMode = document.getElementById('set-default-mode').value;
   state.settings.autoCloseFeet = parseFloat(document.getElementById('set-close').value) || 0.05;
   state.settings.ghostOpacity = parseFloat(document.getElementById('set-ghost-opacity').value) || 0.45;
+  const th = document.getElementById('set-theme');
+  if (th) setThemePref(th.value);
+  const us = document.getElementById('set-ui-scale');
+  if (us) setUiScale(parseFloat(us.value));
   // Fill palette: store only what differs from the built-in default for each type
   const ts = {};
   document.querySelectorAll('[data-pal-color]').forEach(inp => {
@@ -5507,6 +6253,53 @@ function applySettings() {
   renderAutosaveChip();
 }
 
+// ----- Theme (light / dark / auto) -----
+// The <head> script sets data-theme before the first paint; these keep it current.
+// The drawing's colours stay in its SVG attributes (what exports use); the dark
+// look comes from the theme-dark stylesheet, so nothing here touches exports.
+function themePref() { try { return localStorage.getItem('cvalrTheme') || 'auto'; } catch (e) { return 'auto'; } }
+function themeIsDark() {
+  const p = themePref();
+  return p === 'dark' || (p === 'auto' && !!(window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches));
+}
+function applyTheme() {
+  const dark = themeIsDark();
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+  const b = document.getElementById('theme-toggle');
+  if (b) b.textContent = dark ? '\u2600 Light' : '\u263E Dark';
+}
+function setThemePref(p) {
+  try { if (p === 'auto') localStorage.removeItem('cvalrTheme'); else localStorage.setItem('cvalrTheme', p); } catch (e) {}
+  applyTheme();
+}
+// ----- Interface text size -----
+// A per-browser scale for the chrome (see --ui-scale in the stylesheet). Browser
+// zoom (Ctrl + / Ctrl -) still zooms the whole page, drawing included; the A- / A+
+// buttons and Settings change only the interface.
+const UI_SCALES = [0.9, 1, 1.15, 1.3, 1.5];
+function uiScale() { try { return parseFloat(localStorage.getItem('cvalrUiScale')) || 1; } catch (e) { return 1; } }
+function setUiScale(v) {
+  v = Math.max(UI_SCALES[0], Math.min(UI_SCALES[UI_SCALES.length - 1], v || 1));
+  try { if (Math.abs(v - 1) < 0.001) localStorage.removeItem('cvalrUiScale'); else localStorage.setItem('cvalrUiScale', String(v)); } catch (e) {}
+  document.documentElement.style.setProperty('--ui-scale', v);
+  const up = document.getElementById('ui-size-up');
+  if (up) up.parentElement.title = `Interface text ${Math.round(v * 100)}%`;
+  render();   // the drawing refits to the space the bars leave
+}
+function stepUiScale(d) {
+  const cur = uiScale();
+  let i = UI_SCALES.findIndex(v => Math.abs(v - cur) < 0.001);
+  if (i < 0) i = UI_SCALES.indexOf(1);
+  setUiScale(UI_SCALES[Math.max(0, Math.min(UI_SCALES.length - 1, i + d))]);
+}
+// The header button flips to the other look (an explicit choice; Settings has Auto).
+function toggleTheme() { setThemePref(themeIsDark() ? 'light' : 'dark'); }
+if (window.matchMedia) {
+  const mq = matchMedia('(prefers-color-scheme: dark)');
+  const follow = () => { if (themePref() === 'auto') applyTheme(); };
+  if (mq.addEventListener) mq.addEventListener('change', follow); else if (mq.addListener) mq.addListener(follow);
+}
+
 function saveSettings() {
   localStorage.setItem('sketchWalkerSettings', JSON.stringify(state.settings));
 }
@@ -5522,6 +6315,8 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. A preview counts only when you press Enter: l l reaches one leg on to the second stop (its steps and total are shown), l l u adds a leg up, a typed number sets the last leg, and Backspace takes back the last step (letters and arrows alike). In Walk and Edit, drag on empty space or inside an area to fence what you want to move, and Delete removes it. A touchpad pinch zooms only the drawing now, never the whole page, so the toolbars stay in reach, and a two-finger slide pans it (Settings has a switch if your mouse wheel pans instead of zooming). Zooming and panning are smooth: during the gesture the drawing moves as a whole, and it is redrawn once when you stop.'],
+  ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
   ['0.47.0', '2026-11-28', 'When a walk can close next to an area, a choice pops up: a new area as before, or add it to the area it touches (a corner added to a mechanical room), and cut it out of the area it was walked inside so the basement does not count it twice. The sidebar offers are now a short headline with big buttons; the explanations sit behind ?. The basement finished and unfinished split now comes from the finished and unfinished areas drawn on the basement floor (Set % by hand still works). Arrow keys and the compass now preview a wall to the next lined-up corner and Enter draws it; type a length to change it, and Shift+Enter moves the pen without a wall. Moving a wall or corner another area shares now moves the wall of that area too (untick Also move … in the sidebar to stop it). Areas that overlap on the same floor are outlined in dashed red and listed above the areas, with Add to buttons (also on the right-click menu inside the red strip) that settle which area keeps it. Undo puts it all back.'],
   ['0.46.0', '2026-11-27', 'Right-click an area, wall or corner for a menu: move or copy an area by a typed offset or by dragging (it lines up with other areas), rename it, change its floor or delete it; move a wall or corner by an offset, insert or delete a corner. In Walk mode, right-click a corner or a wall to move it, delete it or open it in Edit mode. In any move box, a direction alone (r, l, u, d or an arrow) lines the point, wall or area up with the next corner that way. In Edit mode, just start typing with something selected: r then Enter lines a corner up.'],
   ['0.45.3', '2026-11-23', 'Measure no longer makes the pointer lag. Moving the mouse with Measure on used to redraw the whole sketch on every move; now only the measuring line and its length are redrawn, once per screen refresh. Measure also works in Fence mode now: measuring no longer wipes out what you fenced, and clicking a corner to measure can no longer drag that corner by accident. And with a fence selected, just type the move (e.g. 3 r for 3 ft right) and press Enter: no need to click into the box or press Move. Exports: wall lengths and area labels stay readable when the drawing is shrunk to fit a page, and each floor caption lists living area apart from carport, deck and other areas. The Label size slider now goes to 300%. Measurements: click one on the drawing to select it, then press Delete or its red × to remove it; pointing at a row in the Measurements list highlights it on the drawing, and Clear all now clears only the floor you are on. Export preview: a Text size slider updates the preview as you drag, and the preview window is bigger and resizable from its bottom-right corner. The preview also has a Subtitle box for the line under the title (empty prints the standard Not to scale note). Bigger labels no longer make area names overlap their square footage, and saved images use a sans-serif font. You can also drag wall lengths and area labels right on the preview page to tidy the layout before saving.'],
@@ -5788,8 +6583,8 @@ function openHelp() {
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
     <p><b>Compass:</b> type a length, then click a direction on the compass (or pick it in the list) — the wall goes that way. Directions are absolute: up is the top of the drawing. Pick the direction first and Enter adds the wall the same way; <code>&#8592; &#8593; &#8594; &#8595;</code> still work for the four cardinals. The bracketed command in the list is what you would type or say. <i>Steps</i> switches between 8 and 16 directions.</p>
     <p><b>Start point:</b> click a green vertex to start there, or a blank spot; Shift+Arrow then steps the start onto aligned vertices. <i>Offset</i> nudges the start along a wall (or any direction) by a typed distance.</p>
-    <p><b>Direction first:</b> with the box empty, an arrow key (<code>&#8592; &#8593; &#8594; &#8595;</code>), a compass direction, or just <code>r</code> + Enter <i>previews</i> the wall to the next lined-up corner; the same direction again goes to the next corner. Type a length and the preview becomes that long. <b>Enter draws the wall</b> — and lines up the next corner the same way, so <code>&#8594; ⏎ ⏎ ⏎</code> walks three corners right. Esc stops.</p>
-    <p><b>Move the pen without a wall:</b> with a preview showing, <b>Shift+Enter</b> (or <i>Move pen only</i>) moves the pen there without drawing. The step list shows it as a pen move; if it later stops a walk closing, you are asked whether to make it a wall.</p>
+    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); nothing counts until <b>Enter</b>. The <b>same direction again</b> reaches that leg on to the next stop (<code>l l</code> = one leg, shown as its steps and total, e.g. &larr; 6'3" + 2'9" = 9'0"); another direction adds a leg from the end (<code>l l u</code>); a typed length sets the last leg (<code>r 3</code> Enter = 3' right). Letters and arrows are the same. Backspace in the empty box takes back the last step of the preview, or after Enter the last applied path. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg.</p>
+    <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
     <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Land on an existing wall and the area you have fenced off is offered instead. <i>Dictate</i> takes the same commands by voice.</p>
     </section>
     <section data-topic="edit">
@@ -5847,7 +6642,7 @@ function openHelp() {
     <section data-topic="keys">
     <h4>Keyboard</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="undo">↶ Undo</a><a href="#" class="help-do" data-do="measure">📏 Measure</a></div>
-    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · mouse wheel or pinch zooms, middle-drag pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: arrows preview a wall to the next lined-up corner, Enter draws it, Shift+Enter moves the pen only; Shift+arrows step the start point.</p>
+    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, a two-finger slide on a touchpad (or middle-drag) pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again reaches further, another adds a leg, Enter applies the path (Tab switches Move / Draw), Backspace takes back the last step; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
     </section>
     </div>`;
   document.body.appendChild(el);
@@ -5938,7 +6733,7 @@ function openExportPreview() {
   const m = createModal();
   const s = state.settings;
   const div = document.createElement('div');
-  div.className = 'modal';
+  div.className = 'modal export-modal';
   // Big and resizable (drag the bottom-right corner); the page preview refits to it.
   Object.assign(div.style, {
     maxWidth: 'none', width: 'min(1100px, 96vw)', height: '88vh', maxHeight: '96vh',
@@ -6187,18 +6982,49 @@ function withFitView(fn) {
   try { return fn(); } finally { userView = saved; render(); }
 }
 function svgPoint(clientX, clientY) {
-  const rect = svg.getBoundingClientRect();
+  const rect = (viewGestureOn ? svg.parentNode : svg).getBoundingClientRect();   // the canvas box, not its transformed drawing
   const vbW = svg.viewBox.baseVal.width || rect.width, vbH = svg.viewBox.baseVal.height || rect.height;
   return { x: (clientX - rect.left) * (vbW / rect.width), y: (clientY - rect.top) * (vbH / rect.height), kx: vbW / rect.width, ky: vbH / rect.height };
 }
 function zoomAt(factor, sx, sy) {
   if (galleryActive() || !viewTransform) return;
-  const fit = fitView(), base = userView || viewTransform;
+  const fit = viewGestureFit || (viewGestureFit = fitView()), base = userView || viewTransform;
   const scale = Math.max(fit.scale * 0.25, Math.min(fit.scale * 50, base.scale * factor));
   const f = scale / base.scale;
-  if (sx === undefined) { const r = svg.getBoundingClientRect(); const c = svgPoint(r.left + r.width / 2, r.top + r.height / 2); sx = c.x; sy = c.y; }
+  const button = sx === undefined;
+  if (button) { const r = svg.parentNode.getBoundingClientRect(); const c = svgPoint(r.left + r.width / 2, r.top + r.height / 2); sx = c.x; sy = c.y; }
   userView = { scale, tx: sx - (sx - base.tx) * f, ty: sy - (sy - base.ty) * f };
-  render();
+  if (button) { viewGestureFit = null; requestViewRender(); } else viewGesture();
+}
+// Shift the view by screen pixels (two-finger slide, Shift+wheel).
+function panBy(dxPx, dyPx) {
+  if (galleryActive() || !viewTransform) return;
+  const base = userView || viewTransform, k = svgPoint(0, 0);
+  userView = { scale: base.scale, tx: base.tx + dxPx * k.kx, ty: base.ty + dyPx * k.ky };
+  viewGesture();
+}
+// Chrome doesn't say whether a wheel event came from a mouse or a touchpad, so guess,
+// once per gesture (the guess holds until the events pause for 150 ms):
+//  - ctrlKey: a touchpad pinch (or Ctrl+wheel) -> zoom;
+//  - line or page units (deltaMode 1/2) -> a mouse wheel -> zoom;
+//  - any sideways movement -> a touchpad slide (or Shift+wheel) -> pan;
+//  - a large whole-number step straight up or down (|deltaY| >= 50, e.g. 100 or 120 a
+//    notch) -> a mouse wheel -> zoom;
+//  - anything else (small or fractional steps) -> a touchpad slide -> pan.
+// Settings > "Touchpad: two-finger slide pans" off: every wheel zooms, as before.
+const WHEEL_GESTURE_GAP_MS = 150;
+let wheelGesture = { kind: null, at: 0 };
+function classifyWheel(e) {
+  if (e.ctrlKey) return 'pinch';
+  const now = performance.now();
+  if (wheelGesture.kind && now - wheelGesture.at < WHEEL_GESTURE_GAP_MS) { wheelGesture.at = now; return wheelGesture.kind; }
+  let kind;
+  if (state.settings.touchpadPan === false || e.deltaMode !== 0) kind = 'wheel';
+  else if (e.deltaX !== 0) kind = 'pan';
+  else if (Math.abs(e.deltaY) >= 50 && Number.isInteger(e.deltaY)) kind = 'wheel';
+  else kind = 'pan';
+  wheelGesture = { kind, at: now };
+  return kind;
 }
 function zoomFit() { userView = null; render(); }
 function togglePanMode() { panMode = !panMode; svg.classList.toggle('pan-mode', panMode); updateZoomBar(); }
@@ -6211,10 +7037,14 @@ function updateZoomBar() {
   bar.querySelector('.zb-pan').classList.toggle('on', panMode);
 }
 svg.addEventListener('wheel', (e) => {
-  if (galleryActive()) return;
+  if (pageMagnified()) return;   // let the pinch reach the browser so it can zoom the page back out
+  if (galleryActive()) { if (e.ctrlKey) e.preventDefault(); return; }
   e.preventDefault();
+  const kind = classifyWheel(e);
+  // A two-finger slide moves the drawing with the fingers, as scrolling a page does.
+  if (kind === 'pan') { const u = e.deltaMode === 1 ? 16 : 1; panBy(-e.deltaX * u, -e.deltaY * u); return; }
   const p = svgPoint(e.clientX, e.clientY);
-  const step = e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);   // ctrl = trackpad pinch
+  const step = kind === 'pinch' ? Math.exp(-e.deltaY * 0.01) : (e.deltaY < 0 ? ZOOM_STEP : 1 / ZOOM_STEP);
   zoomAt(step, p.x, p.y);
 }, { passive: false });
 svg.addEventListener('mousedown', (e) => {
@@ -6230,15 +7060,60 @@ window.addEventListener('mousemove', (e) => {
   const dx = (e.clientX - panDrag.x) * k.kx, dy = (e.clientY - panDrag.y) * k.ky;
   if (Math.abs(dx) + Math.abs(dy) > 2) panDrag.moved = true;
   userView = { scale: panDrag.scale, tx: panDrag.tx + dx, ty: panDrag.ty + dy };
-  render();
+  viewGesture(null);
 });
-window.addEventListener('mouseup', () => { if (panDrag) { panDrag.endedAt = Date.now(); window._panEnded = panDrag; panDrag = null; } });
+window.addEventListener('mouseup', () => { if (panDrag) { settleViewGesture(); panDrag.endedAt = Date.now(); window._panEnded = panDrag; panDrag = null; } });
 // A click that ends a pan drag (or any click while ✋ is on) must not also draw, pick or select.
 svg.addEventListener('click', (e) => {
   const ended = window._panEnded;
   if (panMode || (ended && ended.moved && Date.now() - ended.endedAt < 300)) { e.stopImmediatePropagation(); e.preventDefault(); }
 }, true);
 svg.addEventListener('auxclick', (e) => { if (e.button === 1) e.preventDefault(); });
+
+// A touchpad pinch arrives as wheel events with ctrlKey. Anywhere the drawing's own
+// handler doesn't take it (header, side panel, zoom bar, gallery), the browser would
+// magnify the whole page, and with no page scrolling the toolbars can't be reached
+// again. So a pinch (or Ctrl+wheel) never zooms the page; over the drawing area it
+// zooms the drawing. Ctrl+plus / Ctrl+minus still change the browser zoom.
+function pageMagnified() { const vv = window.visualViewport; return !!vv && Math.abs(vv.scale - 1) > 0.01; }
+document.addEventListener('wheel', (e) => {
+  if (!e.ctrlKey || e.defaultPrevented || pageMagnified()) return;
+  e.preventDefault();
+  const wrap = document.getElementById('canvas-wrap');
+  const r = (wrap || svg).getBoundingClientRect();
+  if (!galleryActive() && wrap && wrap.contains(e.target) && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) {
+    const pt = svgPoint(e.clientX, e.clientY);
+    zoomAt(Math.exp(-e.deltaY * 0.01), pt.x, pt.y);
+  }
+}, { passive: false });
+// If the page got magnified anyway (an older build, or a browser gesture we can't
+// catch), pin a note inside what is visible saying how to get the toolbars back.
+(function pageZoomChip() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const chip = document.createElement('div');
+  chip.id = 'page-zoom-chip';
+  chip.hidden = true;
+  chip.setAttribute('role', 'status');
+  // Chrome keeps a pinch magnification through Ctrl+R, but not through a fresh navigation
+  // (location.replace), so the button reloads that way; the sketch comes back from the
+  // session autosave (undo history does not, as with any reload).
+  chip.innerHTML = 'The page is magnified, so the toolbars are out of view.<br><button type="button" style="margin:6px 0 4px;font:bold 14px/1 inherit;padding:6px 10px;border-radius:6px;border:0;background:#fff;color:#b3261e;cursor:pointer;">Reset page zoom</button><br><span style="font-weight:normal;font-size:12px;">Reloads the page; your sketch is kept. Or pinch to zoom out (fingers moving together).</span>';
+  chip.querySelector('button').addEventListener('click', () => {
+    try { writeAutosave(); } catch (e) {}
+    try { history.scrollRestoration = 'manual'; } catch (e) {}
+    location.replace(location.href);
+  });
+  document.body.appendChild(chip);
+  const place = () => {
+    const on = pageMagnified() && vv.scale > 1;
+    chip.hidden = !on;
+    if (on) chip.style.transform = `translate(${vv.offsetLeft}px, ${vv.offsetTop}px) scale(${1 / vv.scale})`;
+  };
+  vv.addEventListener('resize', place);
+  vv.addEventListener('scroll', place);
+  place();
+})();
 
 function captureLivePanel() {
   if (userView) return withFitView(() => captureLivePanel());
@@ -7281,6 +8156,17 @@ async function saveBlob(blob, filename, mime) {
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 window.addEventListener('resize', render);
+// The drawing area also changes size when the header or floor bar wraps (or the
+// sidebar's width changes) without a window resize: redraw to fit it then too.
+if (window.ResizeObserver) {
+  let lastW = 0, lastH = 0, raf = 0;
+  new ResizeObserver(entries => {
+    const r = entries[0].contentRect;
+    if (Math.round(r.width) === lastW && Math.round(r.height) === lastH) return;
+    lastW = Math.round(r.width); lastH = Math.round(r.height);
+    cancelAnimationFrame(raf); raf = requestAnimationFrame(() => render());
+  }).observe(document.getElementById('canvas-wrap'));
+}
 // Touching the shape's colour/pattern controls means "own style" — untick "type default" for the user.
 document.addEventListener('input', (e) => {
   if (e.target && (e.target.id === 'sh-color' || e.target.id === 'sh-pattern')) {
@@ -7291,22 +8177,70 @@ document.addEventListener('input', (e) => {
 window.addEventListener('keydown', (e) => {
   const t = e.target;
   if (e.key === 'Escape' && document.getElementById('floor-menu')) { closeFloorMenu(); return; }   // the open menu wins even if a field kept focus
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === '\\' || e.code === 'Backslash')) { e.preventDefault(); runUiAction('toggleSidebar'); return; }
+  // In an empty command box (walk, Move, area Move/Copy, fence), Ctrl+Z / Ctrl+Y act on the
+  // sketch, as the fence box already did: the box has the keyboard most of the time now.
+  // With text in the box, the browser's own text undo is left alone.
+  if (!e.defaultPrevented && (e.ctrlKey || e.metaKey) && !e.altKey && t && t.matches && t.matches('#cmd, #move-cmd, #move-offset, #copy-offset, #group-move') && t.value === '') {
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); undoHistory(); return; }
+    if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); redoHistory(); return; }
+  }
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
   if (document.getElementById('modal-host')?.childElementCount) return;   // a dialog owns the keyboard; never pull typing into the walk box
   if (state.shapeDrag) { if (e.key === 'Escape') endShapeDrag(true); return; }   // a shape on the move owns the keyboard until it drops
   const mod = e.ctrlKey || e.metaKey;
   if (!mod && !e.altKey && (e.key === 'm' || e.key === 'M') && !galleryActive()) { e.preventDefault(); toggleMeasure(); return; }
   if (e.key === 'F1' || (!mod && !e.altKey && e.key === '?')) { e.preventDefault(); openHelp(); return; }
+  // A fence selection (Fence mode, or dragged in Walk / Edit): typing an offset goes
+  // straight into its move box, and Enter there moves it. Delete/Backspace/Esc keep their
+  // fence meaning. An arrow does the same as typing its direction: a line-up preview.
+  const fenceTicked = state.fenceSelection && (o => o.shapeVerts.length + o.inProgVerts.length + o.annEnds.length > 0)(fenceOn());
+  if (!mod && !e.altKey && fenceTicked && !galleryActive()) {
+    const gm = document.getElementById('group-move'), arrow = LINEUP_KEYS[e.key];
+    if (gm && arrow) { e.preventDefault(); gm.focus(); gm.value = arrow; gm.dispatchEvent(new Event('input')); return; }
+    if (gm && e.key.length === 1 && e.key !== ' ') { gm.focus(); return; }
+  }
+  // Walk mode: an arrow with nothing focused acts as it does in the walk box (preview a
+  // wall, or move the corner cursor before a start); Shift+Arrow keeps stepping the start.
+  if (!mod && !e.altKey && !e.shiftKey && state.mode === 'walk' && LINEUP_KEYS[e.key] && !galleryActive() && !pointerOnDrawingTarget) {
+    const cmd = document.getElementById('cmd');
+    if (cmd) { e.preventDefault(); cmd.focus(); handleAutoExtendKey(LINEUP_KEYS[e.key]); return; }
+  }
+  if (!mod && !e.altKey && state.mode === 'walk' && e.key === 'Tab' && !galleryActive()) {
+    const cmd = document.getElementById('cmd');
+    if (cmd) { e.preventDefault(); cmd.focus(); toggleWalkDrawMode(); return; }
+  }
+  // ...and Enter / Shift+Enter as in the walk box: start at the corner cursor, draw the
+  // preview (or move the pen), take a closing offer.
+  if (!mod && !e.altKey && state.mode === 'walk' && e.key === 'Enter' && !galleryActive() && !currentWallRemoval()) {
+    const cmd = document.getElementById('cmd');
+    if (cmd) {
+      e.preventDefault(); cmd.focus();
+      if (e.shiftKey) { if (state.preview) commitWalkPreview(false, true); }
+      else if (kbCursor && state.segments.length === 0 && state.startPoint === null) startWalkAtCursor();
+      else addCmd();
+      return;
+    }
+  }
+  // Walk mode, nothing focused: l/r/u/d are the arrows (the walk box is empty then).
+  if (!mod && !e.altKey && state.mode === 'walk' && /^[lrudLRUD]$/.test(e.key) && !galleryActive()) {
+    const cmd = document.getElementById('cmd');
+    if (cmd && cmd.value === '') { e.preventDefault(); cmd.focus(); handleAutoExtendKey(e.key.toLowerCase()); return; }
+  }
   // Walk mode: a printable key with nothing focused starts typing in the segment box.
   if (!mod && !e.altKey && state.mode === 'walk' && e.key.length === 1 && !galleryActive()) {
     const cmd = document.getElementById('cmd');
     if (cmd) { cmd.focus(); return; }   // the key lands in the newly focused input
   }
-  // Fence mode with a selection: typing an offset (e.g. 3'6 r) goes straight into the
-  // move box, and Enter there moves the fence. Delete/Backspace/Esc keep their fence meaning.
-  if (!mod && !e.altKey && state.mode === 'fence' && state.fenceSelection && e.key.length === 1 && e.key !== ' ' && !galleryActive()) {
-    const gm = document.getElementById('group-move');
-    if (gm) { gm.focus(); return; }
+  // Keyboard corner cursor (see moveCornerCursor): arrows, or l/r/u/d in Edit with
+  // nothing selected, step it; Enter starts a walk there; Esc clears it.
+  if (!mod && !e.altKey && !e.shiftKey && cornerCursorActive()) {
+    const dir = { ArrowRight: 'r', ArrowLeft: 'l', ArrowUp: 'u', ArrowDown: 'd' }[e.key]
+      || (state.mode === 'edit' && /^[rlud]$/i.test(e.key) ? e.key.toLowerCase() : null);
+    if (dir) { e.preventDefault(); moveCornerCursor(dir); return; }
+    if (e.key === 'Enter' && kbCursor) { e.preventDefault(); startWalkAtCursor(); return; }
+    if (e.key === 'Escape' && kbCursor) { clearCornerCursor(); return; }
   }
   // Edit mode with a corner, wall or area selected: typing an offset (or just a
   // direction, to line up with the next corner) goes straight into its Move box,
@@ -7334,8 +8268,8 @@ window.addEventListener('keydown', (e) => {
   else if (currentWallRemoval() && e.key === 'Enter') { e.preventDefault(); applyWallRemoval(); }
   else if (e.key === 'Escape' && currentWallRemoval()) { cancelWallRemoval(); }
   else if (e.key === 'Escape' && state.mode === 'edit' && state.selection) { state.selection = null; render(); }
-  else if ((e.key === 'Delete' || e.key === 'Backspace') && state.mode === 'fence' && state.fenceSelection) { e.preventDefault(); deleteFenced(); }
-  else if (e.key === 'Escape' && state.mode === 'fence' && (state.fenceSelection || state.fenceDraw)) { state.fenceDraw = null; state.fenceSelection = null; render(); }
+  else if ((e.key === 'Delete' || e.key === 'Backspace') && state.fenceSelection) { e.preventDefault(); deleteFenced(); }
+  else if (e.key === 'Escape' && (state.fenceSelection || state.fenceDraw)) { state.fenceDraw = null; state.fenceSelection = null; render(); focusWalkInput(); }
   else if (state.mode === 'text' && state.selectedLabel !== null && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); deleteLabel(state.selectedLabel); }
   else if (e.key === 'Escape' && state.mode === 'text' && state.selectedLabel !== null) { state.selectedLabel = null; render(); }
   else if (e.shiftKey && !mod && state.mode === 'walk' && state.segments.length === 0 && state.startPoint !== null &&
@@ -7346,8 +8280,18 @@ window.addEventListener('keydown', (e) => {
     else if (e.key === 'ArrowUp') stepStartAlign('y', -1);
     else if (e.key === 'ArrowDown') stepStartAlign('y', 1);
   }
+  // Last rung of the Esc ladder: nothing open, selected or half-done is left, so Esc
+  // takes you back to drawing (Walk, walk box focused). A walk in progress is only
+  // refocused, never cancelled.
+  else if (e.key === 'Escape' && state.mode === 'walk' && (state.preview || currentEnclose() || currentCloseOffer())) {
+    // As in the walk box: an offer first, then the last preview leg.
+    if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview();
+    focusWalkInput();
+  }
+  else if (e.key === 'Escape' && !mod) { escapeToWalk(); }
 });
 
+applyTheme();           // header toggle label; data-theme itself was set in <head>
 autoRestoreSession();   // silently reopen the last session before the first paint
 if (helpPrefs().pinned && helpPrefs().open) openHelp();   // a pinned Help panel comes back with the app
 restoreFileHandle();    // pick the autosave file back up (or offer to resume it)
