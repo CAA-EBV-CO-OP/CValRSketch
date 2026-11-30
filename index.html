@@ -6861,7 +6861,7 @@ const GUIDE_TOURS = [
       done: () => state.startPoint !== null || state.segments.length > 0 },
     { at: () => guideWorldBox(getStart(), 22), need: { focus: 'cmd' }, title: 'Draw from here', text: 'With the walk box empty, press [Enter]: the pin reads <b>START · DRAW</b> and the start stays put. [Tab] switches between <b>Move</b> (orange: moves the pen) and <b>Draw</b> (green: draws walls).',
       done: () => walkDrawMode || state.segments.length > 0 },
-    { at: 'cmd', need: { focus: 'cmd' }, title: 'Preview a wall', text: 'Press an arrow key [←] [↑] [→] [↓] (or l r u d) to preview a wall to the next lined-up corner. The same arrow again reaches further, another arrow adds a leg, [Backspace] takes a step back. Nothing lined up? Type a length and direction, like <code>12 r</code>.',
+    { at: 'cmd', need: { focus: 'cmd' }, title: 'Preview a wall', text: '<b>Just type; no need to click this box first.</b> Arrows, letters and lengths go into the glowing <b>walk box</b> by themselves (unless you are typing in another box). It shows what you typed, so you can check or fix it there. Press an arrow key [←] [↑] [→] [↓] (or l r u d) to preview a wall to the next lined-up corner. The same arrow again reaches further, another arrow adds a leg, [Backspace] takes a step back. Nothing lined up? Type a length and direction, like <code>12 r</code>.',
       done: c => !!state.preview || state.segments.length > c.segs },
     { at: 'cmd', need: { focus: 'cmd' }, title: 'Enter draws it', text: 'Press [Enter] to draw the previewed walls; nothing counts until Enter. A typed wall such as <code>12 r</code> draws on [Enter] too. [Ctrl+Z] takes a wall back.',
       done: c => state.segments.length > c.segs },
