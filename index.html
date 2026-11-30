@@ -85,6 +85,18 @@
   #guide-card.guide-menu { width: calc(400px * var(--ui-scale)); max-height: calc(100vh - 16px); overflow: auto; }
   #guide-card .g-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
   #guide-card .g-count { font-size: .85em; color: var(--muted); }
+  /* The step card must stand out from the panel's own cards: an amber header strip, a
+     heavy border and a real shadow, and a short pop when the step changes. */
+  #guide-card.guide-step { border-width: 3px; box-shadow: 0 14px 36px rgba(0,0,0,.5), 0 0 0 5px rgba(245,158,11,.28); }
+  #guide-card.guide-step .g-head { margin: calc(-10px * var(--ui-scale)) calc(-12px * var(--ui-scale)) 8px; padding: .4em .8em; background: #f59e0b; color: #1c1206;
+    border-radius: 6px 6px 0 0; cursor: move; user-select: none; }
+  #guide-card.guide-step .g-head .g-count, #guide-card.guide-step .g-head .g-x { color: #1c1206; font-weight: bold; }
+  #guide-card.g-dragging { opacity: .92; }
+  #guide-card .g-arrow { position: absolute; width: 16px; height: 16px; background: #f59e0b; transform: rotate(45deg); pointer-events: none; }
+  #guide-card .g-arrow.g-right { right: -10px; } #guide-card .g-arrow.g-left { left: -10px; }
+  #guide-card .g-arrow.g-top { top: -10px; } #guide-card .g-arrow.g-bottom { bottom: -10px; }
+  #guide-card.g-pop { animation: guidePop .6s ease-out; }
+  @keyframes guidePop { 0% { transform: scale(.94); box-shadow: 0 0 0 0 rgba(245,158,11,.9), 0 14px 36px rgba(0,0,0,.5); } 60% { transform: scale(1.02); box-shadow: 0 0 0 14px rgba(245,158,11,0), 0 14px 36px rgba(0,0,0,.5); } 100% { transform: none; } }
   #guide-card .g-title { font-weight: bold; font-size: 1.1em; margin-bottom: 4px; }
   #guide-card .g-text { margin: 0 0 6px; }
   #guide-card kbd, #guide-offer kbd { display: inline-block; min-width: 1.4em; text-align: center; padding: 0 .35em; border: 1px solid var(--line); border-bottom-width: 2px;
@@ -108,7 +120,7 @@
   #guide-card .g-keys td:first-child { white-space: nowrap; }
   #guide-offer { position: absolute; right: 12px; bottom: 12px; z-index: 8; background: var(--panel); color: var(--text); border: 2px solid #f59e0b; border-radius: 10px;
     padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.22); font: calc(13px * var(--ui-scale)) -apple-system, Segoe UI, Arial, sans-serif; }
-  @media (prefers-reduced-motion: reduce) { #guide-ring { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { #guide-ring, #guide-card.g-pop { animation: none; } }
   @media print { #guide-ring, #guide-card, #guide-offer { display: none !important; } }
   @keyframes helpFlash { 0%, 100% { outline: 3px solid rgba(245,158,11,0); box-shadow: 0 0 0 0 rgba(245,158,11,0); } 50% { outline: 3px solid #f59e0b; box-shadow: 0 0 0 6px rgba(245,158,11,.35); } }
   .help-body section { border-left: 3px solid transparent; padding-left: 7px; margin-left: -10px; }
@@ -6929,6 +6941,7 @@ function guideEls() {
     // Clicking the card never takes the keyboard from the walk box.
     card.addEventListener('mousedown', e => { if (!e.target.closest('input, textarea, select')) e.preventDefault(); });
     card.addEventListener('click', guideClick);
+    card.addEventListener('mousedown', e => { if (e.target.closest('.g-head') && card.classList.contains('guide-step')) guideDragStart(e); });
     document.body.appendChild(card);
   }
   return { ring, card };
@@ -6967,7 +6980,7 @@ function startTour(id) {
   if (!tour) return;
   closeGuideOffer();
   saveGuidePrefs({ offered: true });
-  guide = { tour, i: 0 };
+  guide = { tour, i: 0, pos: null, drag: null };
   guideGo(0);
   startGuideLoop();
 }
@@ -6989,13 +7002,16 @@ function guideGo(i) {
   guide.already = guide.done; guide.doneAt = 0; guide.lastRect = null; guide.scrolled = false;
   guideRenderCard();
   guidePosition(true);
+  const card = document.getElementById('guide-card');
+  card.classList.remove('g-pop'); void card.offsetWidth; card.classList.add('g-pop');
 }
 function guideRenderCard() {
   const { card } = guideEls();
   const t = guide.tour, st = t.steps[guide.i], n = t.steps.length, last = guide.i === n - 1;
   card.className = 'ui-overlay guide-step';
   card.innerHTML = `
-    <div class="g-head"><span class="g-count">${t.title} · ${guide.i + 1} of ${n}</span><span style="flex:1"></span><button type="button" class="g-x" data-g="close" title="Close the guide (Esc when nothing else uses it)">✕</button></div>
+    <div class="g-arrow" hidden></div>
+    <div class="g-head" title="Drag to move this card"><span class="g-count">${t.title} · ${guide.i + 1} of ${n}</span><span style="flex:1"></span><button type="button" class="g-x" data-g="close" title="Close the guide (Esc when nothing else uses it)">✕</button></div>
     <div class="g-title">${st.title}</div>
     <div class="g-text">${guideKeys(st.text)}</div>
     <div class="g-status">${st.done ? (guide.done ? '<span class="g-ok">✓ Done</span>' : '<span class="g-try">Try it now; it moves on when you have.</span>') : ''}<span class="g-missing" hidden></span></div>
@@ -7015,30 +7031,103 @@ function guideTarget(st) {
   }
   return el;
 }
+// The card lives on the drawing, never on the side panel or header (it got lost among
+// the panel's own cards): for a target in the panel it sits at the drawing's right
+// edge level with it, for one in the header or floor bar at the drawing's top below
+// it, and otherwise in a corner of the drawing, keeping clear of the target, the
+// floating command bar, the zoom bar, the panel tab and the pinned buttons, and of
+// the sketch itself when the step is about clicking the drawing. It stays where it
+// was between steps whenever that spot still works, and a dragged card stays put.
+const guideOvl = (a, b) => a && b ? Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) : 0;
+const guideBox = (x, y, w, h) => ({ left: x, top: y, right: x + w, bottom: y + h });
+function guideElRect(sel) {
+  const e = document.querySelector(sel);
+  if (!e || e.hidden || !e.offsetParent && getComputedStyle(e).position !== 'fixed') return null;
+  const r = e.getBoundingClientRect();
+  return r.width && r.height ? guideBox(r.left - 6, r.top - 6, r.width + 12, r.height + 12) : null;
+}
+// Screen box of what is drawn on this floor (areas and the walk), or null.
+function guideDrawingBox() {
+  if (!viewTransform || galleryActive()) return null;
+  const pts = [];
+  shapesOnFloor(state.activeFloor).forEach(sh => sh.points.forEach(p => pts.push(p)));
+  if (state.segments.length || state.startPoint) pathPointsHere(state.segments).forEach(p => pts.push(p));
+  if (!pts.length) return null;
+  const b = svg.getBoundingClientRect(), v = viewTransform;
+  const xs = pts.map(p => b.left + p.x * v.scale + v.tx), ys = pts.map(p => b.top + p.y * v.scale + v.ty);
+  return { left: Math.min(...xs) - 30, top: Math.min(...ys) - 40, right: Math.max(...xs) + 30, bottom: Math.max(...ys) + 30 };
+}
 function guidePosition(first) {
   if (!guide) return;
   const { ring, card } = guideEls();
   const st = guide.tour.steps[guide.i];
   let r = guideTarget(st);
   if (r && r.el && first && r.el.closest('#sidebar')) { r.el.scrollIntoView({ block: 'nearest' }); r = guideTarget(st); }
-  const key = r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : 'none';
-  const vw = window.innerWidth, vh = window.innerHeight;
-  if (!first && key === guide.lastRect && vw === guide.vw && vh === guide.vh) return;
-  guide.lastRect = key; guide.vw = vw; guide.vh = vh;
+  const wrap = guideCanvas(), C = wrap ? wrap.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight };
+  const vw = window.innerWidth, vh = window.innerHeight, cw = card.offsetWidth, ch = card.offsetHeight;
+  const key = [r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : 'none', vw, vh, cw, ch, Math.round(C.left), Math.round(C.top), Math.round(C.width), Math.round(C.height),
+    sidebarCollapsed(), guide.drag ? guide.drag.x + ',' + guide.drag.y : ''].join('|');
+  if (!first && key === guide.lastRect) return;
+  guide.lastRect = key;
   const miss = card.querySelector('.g-missing');
   if (miss) { miss.hidden = !!r; miss.textContent = r ? '' : 'It is not on screen right now; the steps still apply when it is.'; }
-  if (!r) { ring.hidden = true; guidePlaceCenter(card); return; }
   const pad = 6;
-  ring.hidden = false;
-  Object.assign(ring.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px' });
-  // The card goes beside the target: below, above, right, left, else inside a large one.
-  const cw = card.offsetWidth, ch = card.offsetHeight, gap = 14, m = 8;
-  const fits = (x, y) => x >= m && y >= m && x + cw <= vw - m && y + ch <= vh - m;
-  const cx = Math.min(Math.max(r.left + r.width / 2 - cw / 2, m), vw - cw - m), cy = Math.min(Math.max(r.top + r.height / 2 - ch / 2, m), vh - ch - m);
-  const spots = [[cx, r.top + r.height + pad + gap], [cx, r.top - pad - gap - ch], [r.left + r.width + pad + gap, cy], [r.left - pad - gap - cw, cy]];
-  let p = spots.find(([x, y]) => fits(x, y));
-  if (!p) p = [Math.min(Math.max(r.left + r.width - cw - 16, m), vw - cw - m), Math.min(Math.max(r.top + r.height - ch - 16, m), vh - ch - m)];
+  ring.hidden = !r;
+  if (r) Object.assign(ring.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + 2 * pad + 'px', height: r.height + 2 * pad + 'px' });
+  const clampN = (x, a, b) => Math.max(a, Math.min(x, b));
+  let p;
+  if (guide.drag) p = [clampN(guide.drag.x, 8, vw - cw - 8), clampN(guide.drag.y, 8, vh - ch - 8)];
+  else {
+    const m = 12;
+    const big = !!r && (r.el === wrap || r.width * r.height > 0.3 * vw * vh);
+    const T = r ? guideBox(r.left - pad - 4, r.top - pad - 4, r.width + 2 * pad + 8, r.height + 2 * pad + 8) : null;
+    const inCanvasX = C.width >= cw + 2 * m;
+    const xMin = inCanvasX ? C.left + m : 8, xMax = inCanvasX ? C.right - cw - m : vw - cw - 8;
+    const inCanvasY = C.height >= ch + 2 * m;
+    const yMin = inCanvasY ? C.top + m : 8, yMax = inCanvasY ? C.bottom - ch - m : vh - ch - 8;
+    const hard = [big ? null : T, guideElRect('#quickbar'), guideElRect('#zoom-bar'), guideElRect('#sidebar-tab'), guideElRect('#ui-size'), guideElRect('#page-zoom-chip')].filter(Boolean);
+    const soft = big ? guideDrawingBox() : null;
+    const cands = [];
+    if (guide.pos) cands.push(guide.pos);
+    if (r && !big) {
+      const tcx = r.left + r.width / 2, tcy = r.top + r.height / 2;
+      if (r.left >= C.right - 1) cands.push([xMax, tcy - ch / 2]);                 // in the side panel: beside it, on the drawing
+      else if (r.top + r.height <= C.top + 1) cands.push([tcx - cw / 2, yMin]);    // in the header / floor bar: just below it
+      else cands.push([tcx - cw / 2, r.top + r.height + pad + 16], [tcx - cw / 2, r.top - pad - 16 - ch], [r.left + r.width + pad + 16, tcy - ch / 2], [r.left - pad - 16 - cw, tcy - ch / 2]);
+    }
+    cands.push([xMax - 40, yMin], [xMin, yMin], [(xMin + xMax) / 2, yMin], [xMax, yMax], [xMin + 200, yMax], [(xMin + xMax) / 2, yMax]);
+    // Last resort, when the drawing area is under twice the card's height and too small to
+    // hold it clear of the drawing and the target (a short window at large text): above it,
+    // over the header and floor bar, still never over the side panel.
+    const above = Math.max(8, Math.min(C.top - ch - 8, vh - ch - 8));
+    if (C.height < 2 * ch) cands.push({ above: true, xy: [xMax - 40, above] }, { above: true, xy: [xMin, above] }, { above: true, xy: [(xMin + xMax) / 2, above] });
+    let best = null;
+    cands.forEach((c, k) => {
+      const up = !Array.isArray(c), xy = up ? c.xy : c;
+      const q = [clampN(xy[0], xMin, xMax), up ? xy[1] : clampN(xy[1], yMin, yMax)], B = guideBox(q[0], q[1], cw, ch);
+      const h = hard.reduce((a, R) => a + guideOvl(B, R), 0), sft = guideOvl(B, soft);
+      const score = h * 1000 + sft + (up ? 0.5 * cw * ch : 0) + (k === 0 && guide.pos ? -1 : 0);   // a tie keeps the card where it was
+      if (!best || score < best.score) best = { q, score, up };
+    });
+    p = best.q;
+    guide.pos = best.up ? { above: true, xy: p } : p;
+  }
   card.style.left = Math.round(p[0]) + 'px'; card.style.top = Math.round(p[1]) + 'px';
+  // A pointer on the card's edge toward a target outside it.
+  const arrow = card.querySelector('.g-arrow');
+  if (arrow) {
+    const big = !!r && (r.el === wrap || r.width * r.height > 0.3 * vw * vh);
+    const L = p[0], Tp = p[1], R2 = L + cw, B2 = Tp + ch;
+    let side = null;
+    if (r && !big) {
+      const tcx = r.left + r.width / 2, tcy = r.top + r.height / 2;
+      if (r.left >= R2) side = 'right'; else if (r.left + r.width <= L) side = 'left'; else if (r.top + r.height <= Tp) side = 'top'; else if (r.top >= B2) side = 'bottom';
+      if (side === 'right' || side === 'left') arrow.style.top = clampN(tcy - Tp - 8, 14, ch - 30) + 'px';
+      else if (side) arrow.style.left = clampN(tcx - L - 8, 14, cw - 30) + 'px';
+    }
+    arrow.className = 'g-arrow' + (side ? ' g-' + side : '');
+    arrow.hidden = !side;
+  }
 }
 function guidePlaceCenter(card) {
   const w = guideCanvas(), b = w ? w.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
@@ -7048,6 +7137,16 @@ function guidePlaceCenter(card) {
   const top = b.top + Math.min(40, Math.max(8, (b.height - h) / 2));
   card.style.left = Math.round(Math.max(8, Math.min(b.left + (b.width - cw) / 2, vw - cw - 8))) + 'px';
   card.style.top = Math.round(Math.max(8, Math.min(top, vh - h - 8))) + 'px';
+}
+// Drag the step card by its header; it then stays there for the rest of the tour.
+function guideDragStart(e) {
+  if (!guide || e.button !== 0 || e.target.closest('button')) return;
+  const card = document.getElementById('guide-card'), r = card.getBoundingClientRect();
+  const dx = e.clientX - r.left, dy = e.clientY - r.top;
+  card.classList.add('g-dragging');
+  const move = ev => { if (guide) { guide.drag = { x: Math.round(ev.clientX - dx), y: Math.round(ev.clientY - dy) }; guidePosition(false); } };
+  const up = () => { card.classList.remove('g-dragging'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
 }
 function guideTick() {
   if (!guide) return;

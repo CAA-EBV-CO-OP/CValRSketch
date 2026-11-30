@@ -24,7 +24,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   - **Fence: move or delete**, **Measure**, **Floors and buildings**, **Export and saving**.
   - **View and layout:** zoom and pan, A− / A+, dark mode, hiding the panel, folding sections, Help.
   - Finished tours get a tick. The list also has a **Keyboard shortcuts** sheet.
-- **Each step** puts a soft glowing ring round the part of the screen it is about, with the rest slightly dimmed and still usable. A small card beside the ring says what to do, shows the keys as key caps, and has Back / Next / Skip tour and a step count.
+- **Each step** puts a soft glowing ring round the part of the screen it is about, with the rest slightly dimmed and still usable. A card says what to do, shows the keys as key caps, and has Back / Next / Skip tour and a step count.
+- **The card floats on the drawing,** never on the side panel, so it can't be lost among the panel's own cards.
+  - For a target in the panel it sits at the drawing's right edge, level with it; for one in the header it sits just below; a small pointer shows which way.
+  - It keeps clear of the target, the floating command bar, the zoom bar, the panel tab, the pinned buttons, and of the sketch when the step is about clicking the drawing.
+  - It stays put between steps when it can. Drag it by its amber header and it stays there for the rest of the tour.
+  - Only when the drawing area is under twice the card's height (a short window at large text) does it go above the drawing, over the header.
+  - It has an amber header strip and a strong shadow, and pops briefly on each new step (not with reduced motion).
 - **Steps you can do** move on by themselves once you have done them, for example clicking a start, Enter, or drawing a wall. Next always works too.
 - **Following the screen:** the ring follows its target as you scroll, zoom, pan, resize or fold the panel. A step that needs the side panel or a folded section opens it. A target that isn't on screen just gets no ring.
 - **Your sketch is never changed:** the tour doesn't even switch the mode for you; it asks you to. Nothing of it appears in the drawing, exports, print or saved files.
