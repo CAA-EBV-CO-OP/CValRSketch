@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.51.0"></script>
-<script src="dictation.js?v=0.51.0"></script>
+<script src="core.js?v=0.51.1"></script>
+<script src="dictation.js?v=0.51.1"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -560,7 +560,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.51.0</span>
+  <span class="version-chip" id="app-version">v0.51.1</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -1647,6 +1647,44 @@ function patternOptions(selected) {
 // Area-label boxes (screen px) drawn this render, so another floor's faded label can
 // step down out of the way instead of printing over the active floor's.
 let drawnLabelBoxes = [];
+
+// How an area's name is laid out at its label point. Auto keeps one line while it
+// fits between the walls either side; a name too wide is stacked on up to three
+// lines, or turned to run up a shape that is much taller than it is wide.
+const LABEL_LAYOUTS = { auto: 'Auto', line: 'One line', stacked: 'Stacked', rotated: 'Rotated' };
+const LABEL_WALL_GAP = 8;   // px kept clear of the walls, both sides together
+let _labelMeasure = null;
+function labelTextWidth(text, px) {
+  if (!_labelMeasure) {
+    const ctx = document.createElement('canvas').getContext('2d');
+    _labelMeasure = { ctx, fam: getComputedStyle(svg).fontFamily || 'Arial, sans-serif' };
+  }
+  if (!_labelMeasure.ctx) return String(text).length * px * 0.6;
+  _labelMeasure.ctx.font = `bold ${px}px ${_labelMeasure.fam}`;
+  return _labelMeasure.ctx.measureText(text).width;
+}
+// -> { lines, rot, widest }: the name's lines, whether the block is turned 90°, and
+// the widest line in px. `pts` are the shape's corners and `c` the label point, both
+// in screen px.
+function areaLabelLayout(sh, pts, c, nameSize) {
+  const mode = LABEL_LAYOUTS[sh.labelLayout] ? sh.labelLayout : 'auto';
+  const parts = labelParts(sh.label);
+  const one = parts.join(' ');
+  const m = t => labelTextWidth(t, nameSize);
+  const span = horizontal => { const s = insideSpan(pts, c, horizontal); return s == null ? Infinity : Math.max(0, s - LABEL_WALL_GAP); };
+  const availW = span(true), availH = span(false);
+  const need = parts.reduce((a, p) => Math.max(a, m(p)), 0);
+  const wrapTo = maxW => parts.flatMap(p => m(p) > maxW ? wrapLabelWords(p, maxW, 3, m) : [p]);
+  let lines, rot = false;
+  if (mode === 'line') lines = [one];
+  else if (mode === 'rotated') { rot = true; lines = parts; }
+  else if (mode === 'stacked') lines = parts.length > 1 ? wrapTo(availW) : wrapLabelWords(one, Math.min(availW, m(one) - 1), 3, m);
+  else if (need <= availW) lines = parts;
+  else if (availW < availH / 2) { rot = true; lines = parts; }   // one line: stacking would widen it across the narrow way
+  else lines = wrapTo(availW);
+  if (!lines.length) lines = [''];
+  return { lines, rot, widest: lines.reduce((a, l) => Math.max(a, m(l)), 0) };
+}
 function renderShape(sh, W, isGhost) {
   const t = TYPES[sh.type] || TYPES.living;
   const screenPts = sh.points.map(W);
@@ -1787,25 +1825,35 @@ function renderShape(sh, W, isGhost) {
     const base = polygonCentroid(sh.points);
     const off = sh.labelOffset || { dx: 0, dy: 0 };
     const c = W({ x: base.x + off.dx, y: base.y + off.dy });
-    const box = () => ({ x0: c.x - Math.max(44, sh.label.length * 8) / 2, x1: c.x + Math.max(44, sh.label.length * 8) / 2, y0: c.y - skFont(20), y1: c.y + skFont(14) });
-    const hits = b => drawnLabelBoxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
-    if (isGhost) for (let k = 0; k < 4 && hits(box()); k++) c.y += 36;
-    drawnLabelBoxes.push(box());
-    const area = shapeArea(sh);
-    const halo = { stroke: 'white', 'stroke-width': 3.5, 'paint-order': 'stroke fill' };
     // Other-floor (ghost) labels render a touch smaller and in a muted blue-grey so
     // they stay distinguishable from the active floor's label even at high opacity.
     const nameSize = isGhost ? skFont(11.5) : skFont(14);
     const areaSize = isGhost ? skFont(9.5)  : skFont(11);
     const nameFill = isGhost ? '#5a6b80' : '#222';
     const areaFill = isGhost ? '#7c8a9c' : '#555';
+    // The name may stack on several lines or turn 90° to stay inside the walls. Extra
+    // lines grow the block evenly up and down, so a one-line label sits where it always
+    // did. Each line is its own <text>: the export preview drags them as a group.
+    const lay = areaLabelLayout(sh, screenPts, c, nameSize);
+    const lineH = nameSize * 1.15;
+    const grow = (lay.lines.length - 1) * lineH / 2;
+    const hw = Math.max(44, lay.widest + 12) / 2;
+    const up = skFont(20) + grow, down = skFont(14) + grow;
+    const box = () => lay.rot
+      ? { x0: c.x - up, x1: c.x + down, y0: c.y - hw, y1: c.y + hw }
+      : { x0: c.x - hw, x1: c.x + hw, y0: c.y - up, y1: c.y + down };
+    const hits = b => drawnLabelBoxes.some(o => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+    if (isGhost) for (let k = 0; k < 4 && hits(box()); k++) c.y += 36;
+    drawnLabelBoxes.push(box());
+    const area = shapeArea(sh);
+    const halo = { stroke: 'white', 'stroke-width': 3.5, 'paint-order': 'stroke fill' };
+    const turn = lay.rot ? { transform: `rotate(-90 ${c.x} ${c.y})` } : {};
     const labelEls = [
-      addEl('text', { x: c.x, y: c.y - skFont(7), 'text-anchor':'middle', 'font-size':nameSize, 'font-weight':'bold', fill:nameFill, ...halo, class: cls, 'data-area': sh.id }, sh.label),
-      addEl('text', { x: c.x, y: c.y + skFont(9), 'text-anchor':'middle', 'font-size':areaSize, fill:areaFill, ...halo, class: cls, 'data-area': sh.id }, `${Math.round(area)} sq ft`),
+      ...lay.lines.map((line, i) => addEl('text', { x: c.x, y: c.y - skFont(7) + grow - (lay.lines.length - 1 - i) * lineH, 'text-anchor':'middle', 'font-size':nameSize, 'font-weight':'bold', fill:nameFill, ...halo, ...turn, class: cls, 'data-area': sh.id }, line)),
+      addEl('text', { x: c.x, y: c.y + skFont(9) + grow, 'text-anchor':'middle', 'font-size':areaSize, fill:areaFill, ...halo, ...turn, class: cls, 'data-area': sh.id }, `${Math.round(area)} sq ft`),
     ];
     if (!isGhost && labelsDraggable()) {
-      const hw = Math.max(44, sh.label.length * 8);
-      const hit = addEl('rect', { x: c.x - hw/2, y: c.y - skFont(20), width: hw, height: skFont(34), fill: 'rgba(0,0,0,0)', class: 'ui-overlay' });
+      const hit = addEl('rect', { x: c.x - hw, y: c.y - up, width: hw * 2, height: up + down, fill: 'rgba(0,0,0,0)', ...turn, class: 'ui-overlay' });
       hit.style.cursor = 'move';
       hit.addEventListener('mousedown', (ev) => startShapeLabelDrag(ev, sh.id));
       labelEls.push(hit);
@@ -3386,7 +3434,7 @@ function sidebarEdit() {
     const arc = wallArc(sh, sel.idx);
     return `
       <div class="section">
-        <h2>Wall ${sel.idx+1} of "${escapeHtml(sh.label)}"${arc ? ' (curved)' : ''}</h2>
+        <h2>Wall ${sel.idx+1} of "${escapeHtml(plainLabel(sh.label))}"${arc ? ' (curved)' : ''}</h2>
         ${wallRemovalBlock()}
         <div class="field"><label>Length</label><input id="edit-len" value="${formatLength(len)}"></div>
         <div class="field"><label>Mode</label><select id="edit-mode">
@@ -3430,7 +3478,7 @@ function sidebarEdit() {
     const p = sh.points[sel.idx];
     return `
       <div class="section">
-        <h2>Vertex ${sel.idx+1} of "${escapeHtml(sh.label)}"</h2>
+        <h2>Vertex ${sel.idx+1} of "${escapeHtml(plainLabel(sh.label))}"</h2>
         <div class="help">Position: (${p.x.toFixed(2)}, ${p.y.toFixed(2)}) ft</div>
         <h2 style="margin-top:10px;">Move</h2>
         <div class="field"><label>By</label><input id="move-cmd" placeholder="e.g. 3'6 r, or just r to line up"></div>
@@ -3447,9 +3495,12 @@ function sidebarEdit() {
   if (sel.kind === 'shape') {
     return `
       <div class="section">
-        <h2>Shape "${escapeHtml(sh.label)}"</h2>
+        <h2>Shape "${escapeHtml(plainLabel(sh.label))}"</h2>
         ${sh.floor === 'basement' && FOUNDATION_TYPES.includes(sh.type) ? basementMatchBlock(sh.building || DEFAULT_BUILDING) : ''}
-        <div class="field"><label>Label</label><input id="sh-label" value="${escapeHtml(sh.label)}"></div>
+        <div class="field"><label>Label</label><input id="sh-label" value="${escapeHtml(sh.label)}" title="Type | where you want the name to break onto a new line"></div>
+        <div class="field"><label>Label fit</label><select id="sh-label-layout" title="Auto keeps one line while it fits between the walls, then stacks or turns the name. Type | in the label to choose the break yourself.">
+          ${Object.entries(LABEL_LAYOUTS).map(([k,v])=>`<option value="${k}"${k===(LABEL_LAYOUTS[sh.labelLayout]?sh.labelLayout:'auto')?' selected':''}>${v}</option>`).join('')}
+        </select></div>
         <div class="field"><label>Type</label><select id="sh-type">
           ${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${k===sh.type?' selected':''}>${v.name}</option>`).join('')}
         </select></div>
@@ -3553,7 +3604,7 @@ function sidebarShapes() {
     const area = shapeArea(sh);
     return `
       <div class="shape-item${isSel?' selected':''}">
-        <div class="hdr"><span>${escapeHtml(sh.label)}</span><span>${Math.round(area)} sf</span></div>
+        <div class="hdr"><span>${escapeHtml(plainLabel(sh.label))}</span><span>${Math.round(area)} sf</span></div>
         <div class="meta">${TYPES[sh.type].name} · ${sh.floor} · ${escapeHtml(sh.building||DEFAULT_BUILDING)}</div>
         <div class="actions">
           <button data-act="selectShape" data-id="${sh.id}">Select</button>
@@ -4299,6 +4350,8 @@ function applyShapeEdit() {
   const sh = state.shapes.find(s => s.id === sel.shapeId);
   pushUndo();
   sh.label = document.getElementById('sh-label').value;
+  const fit = (document.getElementById('sh-label-layout') || {}).value;
+  if (fit && fit !== 'auto' && LABEL_LAYOUTS[fit]) sh.labelLayout = fit; else delete sh.labelLayout;
   sh.type = document.getElementById('sh-type').value;
   sh.floor = document.getElementById('sh-floor').value;
   let b = document.getElementById('sh-building').value;
@@ -5771,7 +5824,7 @@ function openElementMenu(ev, kind, sh, idx) {
   const menu = document.createElement('div');
   menu.id = 'floor-menu';
   menu.className = 'floor-menu';
-  const titleOf = k => '<h4>' + escapeHtml(k === 'shape' ? (sh.label || 'Shape') : k === 'wall' ? 'Wall' : 'Point') + '</h4>';
+  const titleOf = k => '<h4>' + escapeHtml(k === 'shape' ? (plainLabel(sh.label) || 'Shape') : k === 'wall' ? 'Wall' : 'Point') + '</h4>';
   let title = titleOf(kind);
   // In Walk mode a corner's or wall's menu also carries its area's actions, below a divider.
   const withArea = kind !== 'shape' && state.mode !== 'edit';
@@ -5859,7 +5912,7 @@ function openElementMenu(ev, kind, sh, idx) {
   const ovHtml = ov ? '<h4>' + escapeHtml(ov.title) + '</h4>' + ov.items.map((it, k) => '<button data-ovmenu="' + k + '"' +
     (it.disabled ? ' disabled style="opacity:.55;cursor:default;" title="' + escapeHtml("Can't: " + it.reason) + '"' : '') + '><span>' + escapeHtml(it.text) + '</span>' +
     (it.disabled ? '<span class="area">can&rsquo;t</span>' : '') + '</button>').join('') : '';
-  menu.innerHTML = ovHtml + (ov ? title.replace('<h4>', '<h4 class="elmenu-sub">') : title) + items(kind) + (withArea ? '<h4 class="elmenu-sub">' + escapeHtml(sh.label || 'Area') + '</h4>' + items('shape') : '');
+  menu.innerHTML = ovHtml + (ov ? title.replace('<h4>', '<h4 class="elmenu-sub">') : title) + items(kind) + (withArea ? '<h4 class="elmenu-sub">' + escapeHtml(plainLabel(sh.label) || 'Area') + '</h4>' + items('shape') : '');
   document.body.appendChild(menu);
   place();
   menu.querySelectorAll('button[data-elmenu]').forEach(btn => btn.addEventListener('click', () => run(btn.dataset.elmenu, btn.dataset.elkind)));
@@ -6430,6 +6483,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.51.1', '2026-12-01', 'Area labels now fit their shape. A name too wide for the walls beside it (Covered entry porch on a 4 ft porch) stacks on two or three lines, breaking between words; in a shape much taller than it is wide it turns to run up the shape. Type | in the Label box to choose the break yourself. In Edit mode, Label fit (under Label) sets one area to Auto, One line, Stacked or Rotated. Labels that already fit look the same as before.'],
   ['0.51.0', '2026-12-01', 'Two new area types: Patio and Balcony. Like a deck or porch they are drawn with a dashed outline, show by name in the legend, totals and export captions, and never count in living or basement area. An existing area can be switched in Edit mode (Type). PDF import now brings in an area labelled PATIO or BALCONY as that type instead of as a deck.'],
   ['0.50.1', '2026-11-30', 'The first-run "New here?" tour offer now sits at the top left of the drawing, where you start reading, and Take the tour opens the tour list in the same place.'],
   ['0.50.0', '2026-11-30', 'Guided tours: 🧭 Guide (beside Help) lists short tours. Get started walks you through setting a start, drawing walls from the keyboard, closing and naming an area; others cover pieces, basements, fence, measure, floors and buildings, export and saving, and the view. Each step glows round the part of the screen it is about, shows the keys, and moves on when you have done it. Tours never change your sketch; Esc leaves when nothing else uses it.'],
@@ -7416,12 +7470,15 @@ function openExportPreview() {
     const group = t.dataset.area
       ? [...panel.querySelectorAll(`text[data-area="${t.dataset.area}"]`)]
       : [t];
-    const orig = group.map(el => ({ el, x: parseFloat(el.getAttribute('x')), y: parseFloat(el.getAttribute('y')) }));
+    const orig = group.map(el => ({ el, x: parseFloat(el.getAttribute('x')), y: parseFloat(el.getAttribute('y')), tr: el.getAttribute('transform') }));
     let dx = 0, dy = 0;
     const move = e => {
       const p = toUser(e.clientX, e.clientY);
       dx = p.x - start.x; dy = p.y - start.y;
-      orig.forEach(o => { o.el.setAttribute('x', o.x + dx); o.el.setAttribute('y', o.y + dy); });
+      orig.forEach(o => {
+        if (o.tr) o.el.setAttribute('transform', `translate(${dx} ${dy}) ${o.tr}`);
+        else { o.el.setAttribute('x', o.x + dx); o.el.setAttribute('y', o.y + dy); }
+      });
     };
     const up = () => {
       window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);

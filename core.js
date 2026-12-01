@@ -1032,3 +1032,60 @@ function cutOverlapFrom(loser, rings) {
   }
   return cur;
 }
+
+// ----- Area label layout ---------------------------------------------------------
+// A label may carry line breaks the user typed: "|", a typed "\n", or a real newline.
+// labelParts() gives the lines they asked for; plainLabel() the same text on one line
+// (lists, headings, menus).
+function labelParts(label) {
+  return String(label == null ? '' : label).split(/\s*(?:\||\\n|\r?\n)\s*/).map(s => s.trim()).filter(Boolean);
+}
+function plainLabel(label) { return labelParts(label).join(' '); }
+
+// Break `text` on spaces (never inside a word) into lines no wider than `maxW`, at most
+// `maxLines` of them, as even in width as that line count allows. `measure(str)` gives
+// a width in the same units as maxW. A single word wider than maxW stays whole.
+function wrapLabelWords(text, maxW, maxLines, measure) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  if (words.length < 2) return [words.join(' ')];
+  let count = 1, cur = words[0];
+  for (let i = 1; i < words.length; i++) {
+    if (measure(cur + ' ' + words[i]) <= maxW) cur += ' ' + words[i];
+    else { count++; cur = words[i]; }
+  }
+  const n = Math.min(count, maxLines, words.length);
+  if (n < 2) return [words.join(' ')];
+  // Fewest-width split into exactly n lines.
+  let best = null;
+  const walk = (start, left, lines, widest) => {
+    if (best && widest >= best.widest) return;
+    if (left === 1) {
+      const line = words.slice(start).join(' ');
+      const w = Math.max(widest, measure(line));
+      if (!best || w < best.widest) best = { widest: w, lines: [...lines, line] };
+      return;
+    }
+    for (let end = start + 1; end <= words.length - (left - 1); end++) {
+      const line = words.slice(start, end).join(' ');
+      walk(end, left - 1, [...lines, line], Math.max(widest, measure(line)));
+    }
+  };
+  walk(0, n, [], 0);
+  return best.lines;
+}
+
+// Width of the inside of a polygon along the horizontal (or vertical) line through
+// `c`: the stretch between the two walls either side of c. null when c is outside.
+// Walls are taken as straight.
+function insideSpan(pts, c, horizontal) {
+  const u = p => horizontal ? p.x : p.y, v = p => horizontal ? p.y : p.x;
+  const cv = v(c), cu = u(c), hits = [];
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i], b = pts[(i + 1) % pts.length];
+    if ((v(a) > cv) === (v(b) > cv)) continue;
+    hits.push(u(a) + (cv - v(a)) / (v(b) - v(a)) * (u(b) - u(a)));
+  }
+  hits.sort((p, q) => p - q);
+  for (let i = 0; i + 1 < hits.length; i += 2) if (cu >= hits[i] && cu <= hits[i + 1]) return hits[i + 1] - hits[i];
+  return null;
+}
