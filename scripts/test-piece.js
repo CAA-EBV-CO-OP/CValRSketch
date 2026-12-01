@@ -213,5 +213,25 @@ check('add touching only at a corner is refused', !!shapeWithPiece(mech(), ring(
   check('parseLength "12 ft" still 12', p.parseLength('12 ft') === 12, p.parseLength('12 ft'));
 }
 
+// --- Area label layout: typed breaks, word wrap, inside width ---
+{
+  const { labelParts, plainLabel, wrapLabelWords, insideSpan } = ctx;
+  const m = s => s.length * 10;   // 10 px a character
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  check('label "|" breaks', same(labelParts('Covered entry | porch'), ['Covered entry', 'porch']), JSON.stringify(labelParts('Covered entry | porch')));
+  check('label typed \\n breaks', same(labelParts('Covered\\nporch'), ['Covered', 'porch']), JSON.stringify(labelParts('Covered\\nporch')));
+  check('plainLabel joins breaks', plainLabel('Covered|entry porch') === 'Covered entry porch', plainLabel('Covered|entry porch'));
+  check('a label that fits stays one line', same(wrapLabelWords('Main Floor', 200, 3, m), ['Main Floor']), '');
+  check('wraps on spaces only', same(wrapLabelWords('Covered entry porch', 80, 3, m), ['Covered', 'entry', 'porch']), JSON.stringify(wrapLabelWords('Covered entry porch', 80, 3, m)));
+  check('two even lines', same(wrapLabelWords('Covered entry porch', 140, 3, m), ['Covered', 'entry porch']), JSON.stringify(wrapLabelWords('Covered entry porch', 140, 3, m)));
+  check('never more than three lines', wrapLabelWords('a bb cc dd ee ff', 20, 3, m).length === 3, '');
+  check('a long single word stays whole', same(wrapLabelWords('Conservatory', 30, 3, m), ['Conservatory']), '');
+  const porch = [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 10 }, { x: 0, y: 10 }, { x: 0, y: 0 }];
+  check('inside width of a 4 x 10 porch', insideSpan(porch, { x: 2, y: 5 }, true) === 4 && insideSpan(porch, { x: 2, y: 5 }, false) === 10, '');
+  check('no inside width outside the shape', insideSpan(porch, { x: 9, y: 5 }, true) === null, '');
+  const L = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 10 }, { x: 10, y: 10 }, { x: 10, y: 30 }, { x: 0, y: 30 }, { x: 0, y: 0 }];
+  check('inside width in the leg of an L', insideSpan(L, { x: 5, y: 20 }, true) === 10, insideSpan(L, { x: 5, y: 20 }, true));
+}
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('\nall passed');

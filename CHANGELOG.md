@@ -14,6 +14,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.51.1] — 2026-12-01
+
+### Changed
+- **Area labels fit their shape.** The name used to be one line however narrow the area, so "Covered entry porch" ran across the walls of a 4' x 10' porch. Now, when the name is wider than the space between the walls either side of the label:
+  - it **stacks** on two or three lines, breaking between words and never inside one, with the sq ft line under the last;
+  - it **turns 90°** to run up the shape only as a last resort: when even the stacked lines would cross the walls, and the name on one line up the shape crosses them by less.
+
+  A label that already fits is drawn exactly where it was. The white halo, the drag handle and the check that keeps another floor's faded label from printing over it follow the stacked or turned block.
+- **Choose the break yourself:** type `|` (or `\n`) in the Label box, e.g. `Covered entry | porch`. Lists, headings and menus show the name on one line without the mark; so does the phone page.
+- **Label fit** for one area: Auto, One line, Stacked or Rotated. Right-click the area (or its label) and choose **Label fit…**; the list stays open so you can click through the four and see each on the drawing. The same choice is in Edit mode under Label. It is saved with the sketch (`labelLayout` on the shape), carried by Copy, and used by the export preview, the exported image and the building gallery. Dragging a turned label in the export preview moves it the way the mouse moves.
+
+---
+
 ## [0.51.0] — 2026-12-01
 
 ### Added
