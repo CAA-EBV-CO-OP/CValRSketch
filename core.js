@@ -21,6 +21,8 @@ const TYPES = {
   porch:      { name: 'Open covered porch', fill: 'url(#porchHatch)', dashed: true },
   garage:     { name: 'Garage',             fill: '#e3e4e6', dashed: false },
   deck:       { name: 'Open deck',          fill: '#e8dcc8', dashed: true },
+  patio:      { name: 'Patio',              fill: '#e2e0d9', dashed: true },
+  balcony:    { name: 'Balcony',            fill: '#d8d6cd', dashed: true },
   upper:      { name: 'Upper floor area',   fill: '#f0e6f4', dashed: false },
   outbuilding:{ name: 'Outbuilding',        fill: '#e6e0d4', dashed: false },
   barn:       { name: 'Barn',               fill: '#e9d3c4', dashed: false },
@@ -993,7 +995,7 @@ function moveJoinedTargets(targets, dx, dy) {
 // ----- Overlapping areas -------------------------------------------------------
 // Pairs of areas on the same floor and building that cover the same ground by
 // more than `minArea` sq ft (a real double count, not rounding). Open types drawn
-// dashed (porch, deck, carport) may sit over or under other areas and are skipped.
+// dashed (porch, deck, patio, balcony, carport) may sit over or under other areas and are skipped.
 // Walls are taken as straight (curves ignored). Returns
 // [{ a, b, area, rings }] with `rings` the overlap outline(s).
 function findOverlaps(shapes, minArea = 0.5) {

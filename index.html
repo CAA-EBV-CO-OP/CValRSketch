@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.50.1"></script>
-<script src="dictation.js?v=0.50.1"></script>
+<script src="core.js?v=0.51.0"></script>
+<script src="dictation.js?v=0.51.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -539,7 +539,9 @@
   html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#d6e0e8"] { fill: #2b3c4b; }
   html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e6ddec"] { fill: #3f334b; }
   html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#ededed"] { fill: #3b3b3b; }
-  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill:not([fill="#f4f0e6"], [fill="#eaf4ea"], [fill="#e3e4e6"], [fill="#e8dcc8"], [fill="#f0e6f4"], [fill="#e6e0d4"], [fill="#e9d3c4"], [fill="#dfe6d2"], [fill="#d6e0e8"], [fill="#e6ddec"], [fill="#ededed"]):not([fill^="url(#unfinishedHatch"]):not([fill^="url(#porchHatch"]):not([fill^="url(#fp-hatch-"]) { filter: invert(1) hue-rotate(180deg) brightness(1.5); }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#e2e0d9"] { fill: #3e3d38; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill[fill="#d8d6cd"] { fill: #4a4840; }
+  html[data-theme="dark"] #canvas-wrap #canvas .shape-fill:not([fill="#f4f0e6"], [fill="#eaf4ea"], [fill="#e3e4e6"], [fill="#e8dcc8"], [fill="#f0e6f4"], [fill="#e6e0d4"], [fill="#e9d3c4"], [fill="#dfe6d2"], [fill="#d6e0e8"], [fill="#e6ddec"], [fill="#ededed"], [fill="#e2e0d9"], [fill="#d8d6cd"]):not([fill^="url(#unfinishedHatch"]):not([fill^="url(#porchHatch"]):not([fill^="url(#fp-hatch-"]) { filter: invert(1) hue-rotate(180deg) brightness(1.5); }
   html[data-theme="dark"] #canvas-wrap #canvas :is(#unfinishedHatch, #porchHatch) [stroke] { stroke: #8f9ba7; }
   /* Hatched fills (unfinished/mech by default: white ground, grey lines) take a partial
      invert, giving a mid-grey ground with lighter lines: clearly "unfinished", not a
@@ -558,7 +560,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.50.1</span>
+  <span class="version-chip" id="app-version">v0.51.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -1587,6 +1589,7 @@ const TYPE_STYLE_DEFAULTS = {
   porch:      { color: '#ffffff', pattern: 'hatch', line: '#9bb3cc' },
   unfinished: { color: '#ffffff', pattern: 'hatch', line: '#888888' },
   deck:       { color: '#f6efe3', pattern: 'planks' },
+  patio:      { color: '#e2e0d9', pattern: 'dots' },
 };
 function typeStyleDefault(key) {
   const t = TYPES[key] || TYPES.living;
@@ -6427,6 +6430,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.51.0', '2026-12-01', 'Two new area types: Patio and Balcony. Like a deck or porch they are drawn with a dashed outline, show by name in the legend, totals and export captions, and never count in living or basement area. An existing area can be switched in Edit mode (Type). PDF import now brings in an area labelled PATIO or BALCONY as that type instead of as a deck.'],
   ['0.50.1', '2026-11-30', 'The first-run "New here?" tour offer now sits at the top left of the drawing, where you start reading, and Take the tour opens the tour list in the same place.'],
   ['0.50.0', '2026-11-30', 'Guided tours: 🧭 Guide (beside Help) lists short tours. Get started walks you through setting a start, drawing walls from the keyboard, closing and naming an area; others cover pieces, basements, fence, measure, floors and buildings, export and saving, and the view. Each step glows round the part of the screen it is about, shows the keys, and moves on when you have done it. Tours never change your sketch; Esc leaves when nothing else uses it.'],
   ['0.49.2', '2026-11-29', 'Enter before any move starts drawing from the start shown: Draw goes on (the pin reads START · DRAW), the start stays put, and arrows then preview walls that Enter draws. Esc takes it back to Move. Enter on the corner cursor now starts there in Draw too.'],
@@ -7869,8 +7873,8 @@ const FLOOR_CAPTIONS = { basement: 'Basement', main: 'Main floor', upper: 'Upper
 function floorCaption(f) { return FLOOR_CAPTIONS[f] || (f.charAt(0).toUpperCase() + f.slice(1)); }
 let _exportLabelBoost = false;   // svgForExport is re-running with enlarged labels
 // Export caption area text: each area type on the panel with its own total, interior
-// types first ("Enclosed living 1,251 sq ft · Open deck 353 sq ft"), so a carport or
-// deck is never read as part of a floor's living area.
+// types first ("Enclosed living 1,251 sq ft · Open deck 353 sq ft"), so a carport,
+// deck, patio or balcony is never read as part of a floor's living area.
 const CAPTION_TYPE_ORDER = ['living', 'upper', 'finished', 'unfinished'];
 function captionAreaText(shapes) {
   const by = {};

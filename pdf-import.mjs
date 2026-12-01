@@ -16,7 +16,7 @@
 // On top of that, per floor: white rooms enclosed by walls (the brand's "excluded"
 // rooms — garages, unheated sun rooms) are cut off as their own areas, sized so
 // their total matches the excluded area the PDF states; labelled outdoor areas
-// (DECK, PORCH, PATIO) are traced from the thin outline around the label. Across
+// (DECK, PORCH, PATIO, BALCONY) are traced from the thin outline around the label. Across
 // floors: each page is turned by its compass to match the main floor, then slid to
 // where it overlaps the main floor best.
 
@@ -57,7 +57,7 @@ export const FORMAT_PROFILES = [
     // Room label inside an excluded room -> area type.
     excludedTypes: [[/garage|carport/i, 'garage'], [/sun\s*room|screen|porch|solarium|season/i, 'porch']],
     // Outdoor labels outside the footprint -> area type.
-    outdoorLabels: [[/\b(deck|sundeck|balcony|terrace|lanai|patio)\b/i, 'deck'], [/\b(porch|veranda|verandah)\b/i, 'porch']],
+    outdoorLabels: [[/\bpatio\b/i, 'patio'], [/\bbalcony\b/i, 'balcony'], [/\b(deck|sundeck|terrace|lanai)\b/i, 'deck'], [/\b(porch|veranda|verandah)\b/i, 'porch']],
   },
 ];
 
