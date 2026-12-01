@@ -249,6 +249,12 @@
   #walls-panel .wp-status.err { color: #b3261e; }
   #walls-panel .wp-status.ok { color: #1b7a43; }
   #walls-panel textarea[readonly] { background: #f3f5f7; color: #3a4654; }
+  #walls-panel textarea[hidden], #walls-panel .wp-rows[hidden] { display: none; }
+  #walls-panel .wp-rows { flex: 1 1 auto; min-height: 60px; overflow-y: auto; border: 1px solid #c0c8d0; border-radius: 5px; padding: 4px 0; background: #f3f5f7;
+    font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.5; color: #3a4654; }
+  #walls-panel .wp-row { padding: 0 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #walls-panel .wp-row:hover { background: #dfe8f1; }
+  #walls-panel .wp-row.hot { background: #2b6cb0; color: #fff; }
   .pdfimp-table th, .pdfimp-table td { padding: 4px 5px; vertical-align: top; }
   .pdfimp-table td:nth-last-child(-n+3), .pdfimp-table th:nth-last-child(-n+3) { white-space: nowrap; }
   .pdfimp-table select { max-width: 150px; font-size: 12px; }
@@ -512,6 +518,9 @@
   html[data-theme="dark"] #walls-panel .wp-status.err { color: #ff8a80; }
   html[data-theme="dark"] #walls-panel .wp-status.ok { color: #7ee2a8; }
   html[data-theme="dark"] #walls-panel textarea[readonly] { background: #1b2026; color: #b9c4cf; }
+  html[data-theme="dark"] #walls-panel .wp-rows { background: #1b2026; color: #b9c4cf; border-color: #46515c; }
+  html[data-theme="dark"] #walls-panel .wp-row:hover { background: #2a333d; }
+  html[data-theme="dark"] #walls-panel .wp-row.hot { background: #3d7fc4; color: #fff; }
 
   /* Inline colours written by the sidebar and dialogs (light greys, pale tints). */
   html[data-theme="dark"] :is(aside, .modal, .floor-menu, .help-panel, #floor-bar, #quickbar) :is([style*="color:#555"], [style*="color: #555"], [style*="color:#666"], [style*="color: #666"], [style*="color:#444"], [style*="color: #444"], [style*="color:#333"], [style*="color:#777"], [style*="color: #777"], [style*="color:#888"], [style*="color: #888"], [style*="color:#999"], [style*="color: #999"], [style*="color:#2b3a4a"]) { color: var(--muted) !important; }
@@ -657,6 +666,7 @@
       <div class="wp-title"><span>Walls</span><button type="button" onclick="toggleWallsPanel()" title="Close (the ☰ button by the zoom buttons opens it again)">×</button></div>
       <textarea id="walls-text" spellcheck="false" autocomplete="off" placeholder="Type walls here, one per line, then Enter. For example:&#10;&#10;23 r&#10;22 u&#10;l&#10;c"
         title="The walk in progress, one wall per line. Type or change a line and press Enter. A direction alone (l) lines up with the next corner; c closes."></textarea>
+      <div id="walls-rows" class="wp-rows" hidden></div>
       <div class="wp-status" id="walls-status"></div>
     </div>
     <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: two-finger slide on a touchpad, drag with the middle button, or turn on ✋ and drag.">
@@ -4691,6 +4701,7 @@ function compassDir(dir) {
 // away) applies the text to the walk as one undo step. A line that was not touched
 // keeps its wall exactly; only changed lines are read again.
 let wallsBusy = false;
+let wallsHot = null;   // the walk wall the text cursor is on (its line in the panel), lit on the drawing
 // Popped out or not is a per-browser choice, like the folded side panel.
 let wallsOpen = (() => { try { return localStorage.getItem('cvalrWalls') === 'open'; } catch (e) { return false; } })();
 function toggleWallsPanel() {
@@ -4810,12 +4821,13 @@ function renderWallsPanel() {
   if (btn) { btn.style.display = state.settings.showWallsText ? '' : 'none'; btn.classList.toggle('on', on); btn.disabled = !usable; }
   if (!on) return;
   const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
-  const title = box.querySelector('.wp-title span');
+  const title = box.querySelector('.wp-title span'), rows = document.getElementById('walls-rows');
   st.className = 'wp-status';
   // No walk under way: a selected area is listed, to read, not to change.
   const sh = wallsPanelShape();
   if (sh || state.mode !== 'walk') {
     ta.readOnly = true;
+    ta.hidden = !!sh; rows.hidden = !sh;
     if (!sh) {
       title.textContent = 'Walls';
       ta.value = '';
@@ -4825,13 +4837,30 @@ function renderWallsPanel() {
     }
     const w = shapeWallLines(sh);
     title.textContent = plainLabel(sh.label) || 'Area';
-    ta.value = w.lines.join('\n');
+    // One row per wall. The selected wall's row is lit, and clicking a row selects its wall.
+    const hot = state.selection.kind === 'wall' ? state.selection.idx : -1;
+    const sig = sh.id + '|' + hot + '|' + w.lines.join('\n');
+    if (rows.dataset.sig !== sig) {
+      rows.dataset.sig = sig;
+      rows.dataset.shape = sh.id;
+      rows.innerHTML = w.lines.map((t, i) => `<div class="wp-row${i === hot ? ' hot' : ''}" data-i="${i}" title="Click to select this wall on the drawing">${escapeHtml(t)}</div>`).join('');
+      const lit = rows.querySelector('.wp-row.hot');
+      if (lit) lit.scrollIntoView({ block: 'nearest' });
+    }
     st.textContent = `${w.lines.length} walls \u00b7 ${Math.round(shapeArea(sh))} sf \u00b7 ` +
-      (w.asTyped ? 'as it was typed.' : 'as it stands now.') + ' To change a wall, click it in Edit.';
+      (w.asTyped ? 'as it was typed.' : 'as it stands now.') + ' Click a row, or a wall on the drawing: each lights the other.';
     return;
   }
   ta.readOnly = false;
+  ta.hidden = false; rows.hidden = true; rows.dataset.sig = '';
   title.textContent = 'Walls';
+  // The line the text cursor is on, lit on the drawing.
+  if (wallsHot != null && document.activeElement === ta && viewTransform && wallsHot < state.segments.length) {
+    const pts = pathPointsHere(state.segments), v = viewTransform;
+    const a = pts[wallsHot], b = pts[wallsHot + 1];
+    addEl('line', { x1: a.x * v.scale + v.tx, y1: a.y * v.scale + v.ty, x2: b.x * v.scale + v.tx, y2: b.y * v.scale + v.ty,
+      stroke: '#2b6cb0', 'stroke-width': 9, 'stroke-opacity': 0.45, 'stroke-linecap': 'round', class: 'ui-overlay', 'pointer-events': 'none' });
+  }
   ta.placeholder = 'Type walls here, one per line, then Enter. For example:\n\n23 r\n22 u\nl\nc';
   if (document.activeElement !== ta) ta.value = state.segments.map((g, i) => wallLineOf(g, i)).join('\n');
   if (!state.segments.length) { st.textContent = 'One wall per line; Enter applies. c closes. Or click an area (Edit, or right-click it) to list its walls.'; return; }
@@ -4851,7 +4880,27 @@ function renderWallsPanel() {
   });
   // Enter: act once the new line is in the text.
   ta.addEventListener('input', ev => { if (ev.inputType === 'insertLineBreak' || ev.inputType === 'insertParagraph') applyWallsText(); });
-  ta.addEventListener('blur', () => { if (!wallsBusy) { applyWallsText(); renderWallsPanel(); } });
+  ta.addEventListener('blur', () => { if (!wallsBusy) { applyWallsText(); wallsHot = null; render(); } });
+  // Which wall is the cursor's line? Blank lines and the closing c are no wall.
+  const track = () => {
+    if (ta.readOnly || document.activeElement !== ta) return;
+    const before = ta.value.slice(0, ta.selectionStart).split('\n');
+    const here = ta.value.split('\n')[before.length - 1] || '';
+    const idx = here.trim() ? before.filter(l => l.trim()).length - (before[before.length - 1].trim() ? 1 : 0) : null;
+    const hot = idx != null && idx < state.segments.length ? idx : null;
+    if (hot !== wallsHot) { wallsHot = hot; render(); }
+  };
+  ['keyup', 'click', 'focus', 'select'].forEach(ev => ta.addEventListener(ev, track));
+  document.getElementById('walls-rows').addEventListener('click', ev => {
+    const row = ev.target.closest('.wp-row');
+    if (!row) return;
+    const id = +ev.currentTarget.dataset.shape, idx = +row.dataset.i;
+    const sh = state.shapes.find(x => x.id === id);
+    if (!sh) return;
+    // In Edit the wall's own controls come up in the side panel; elsewhere it is only lit.
+    state.selection = { kind: 'wall', shapeId: sh.id, idx };
+    render();
+  });
 })();
 function addCmd() {
   const input = document.getElementById('cmd');
@@ -7024,7 +7073,7 @@ function openHelp() {
     <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
     <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Or type <code>c</code> and press Enter: it draws the wall straight back to the start, if the pen is not there yet, and closes. It can end a list too: <code>5 r, 10 d, l, c</code>. Land on an existing wall and the area you have fenced off is offered instead. A piece that touches another area asks whether it is a new area or part of that one, and whether to cut it out of an area it was walked inside. <i>Dictate</i> takes the same commands by voice.</p>
     <p><b>Naming the area:</b> the dialog asks for a label and a type. The open types (Open deck, Open covered porch, Patio, Balcony, Carport) are drawn with a dashed outline, are listed by name in the legend and totals, and never count as living or basement area.</p>
-    <p><b>Walls panel:</b> the small <b>☰</b> button beside the zoom buttons pops out the walk in progress as text, one wall per line. Change a length, delete a line, or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. <code>l</code> alone lines up with the next corner, <code>move 5 l</code> moves the pen without a wall, and <code>c</code> on the last line closes. With no walk under way, click an area in Edit (or right-click it) and the panel lists that area's walls instead, to read: as they were typed where that is still known, otherwise as they stand now. ☰ or × puts it away; Settings can hide the button.</p>
+    <p><b>Walls panel:</b> the small <b>☰</b> button beside the zoom buttons pops out the walk in progress as text, one wall per line. Change a length, delete a line, or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. <code>l</code> alone lines up with the next corner, <code>move 5 l</code> moves the pen without a wall, and <code>c</code> on the last line closes. With no walk under way, click an area in Edit (or right-click it) and the panel lists that area's walls instead, to read: as they were typed where that is still known, otherwise as they stand now. Click a row and its wall lights up on the drawing; click a wall and its row lights up. While you type a walk, the wall for the line the cursor is on is lit too. ☰ or × puts it away; Settings can hide the button.</p>
     <p><b>Side panel hidden</b> (Ctrl+\\): the walk box, previews and offers float at the bottom of the drawing, so typing carries on.</p>
     </section>
     <section data-topic="edit">
