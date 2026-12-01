@@ -174,7 +174,7 @@
      on-screen position stays where the code puts it. The export preview keeps its
      own size (its page drags measure in its own pixels). */
   :root { --ui-scale: 1; }
-  header, #floor-bar, aside#sidebar, .modal:not(.export-modal), #sidebar-tab, #zoom-bar, #cmd-history,
+  header, #floor-bar, aside#sidebar, .modal:not(.export-modal), #sidebar-tab, #zoom-bar, #walls-panel,
   .floor-menu > *, #quickbar > *, .help-panel > * { zoom: var(--ui-scale); }
   .modal:not(.export-modal) { max-height: calc(80vh / var(--ui-scale)); }
   /* The theme switch and A- / A+ sit outside the (scaled) header, fixed in the window's
@@ -233,14 +233,16 @@
   #zoom-bar button:hover { background: #eef3f8; }
   #zoom-bar button.on { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
   #zoom-bar .zb-pct { min-width: 38px; text-align: center; color: #2b3a4a; font-variant-numeric: tabular-nums; }
-  /* Optional bar of what was typed in the walk box (Settings); sits right of the zoom bar. */
-  #cmd-history { position: absolute; left: 215px; right: 12px; bottom: 10px; display: none; align-items: center; gap: 4px; padding: 4px 6px; background: rgba(255,255,255,.92);
-    border: 1px solid #c9d3dd; border-radius: 8px; font-size: 12px; overflow-x: auto; white-space: nowrap; scrollbar-width: thin; }
-  #cmd-history.on { display: flex; }
-  #cmd-history .ch-title { flex: none; color: #5d6b7a; }
-  #cmd-history button { flex: none; border: 1px solid #c9d3dd; background: #fff; border-radius: 5px; height: 22px; padding: 0 7px; cursor: pointer; font-family: ui-monospace, monospace; font-size: 12px; color: #2b3a4a; }
-  #cmd-history button:hover { background: #eef3f8; }
-  #cmd-history button.ch-clear { font-family: inherit; margin-left: auto; color: #5d6b7a; }
+  /* Optional Walls panel (Settings): the walk in progress, one wall per line, editable. */
+  #walls-panel { position: absolute; right: 10px; top: 44px; bottom: 12px; width: 150px; display: none; flex-direction: column; gap: 4px; padding: 6px;
+    background: rgba(255,255,255,.94); border: 1px solid #c9d3dd; border-radius: 8px; font-size: 12px; }
+  #walls-panel.on { display: flex; }
+  #walls-panel .wp-title { font-weight: bold; color: #2b3a4a; }
+  #walls-panel textarea { flex: 1 1 auto; min-height: 60px; resize: none; border: 1px solid #c0c8d0; border-radius: 5px; padding: 5px 6px; font-family: ui-monospace, monospace;
+    font-size: 13px; line-height: 1.5; background: #fff; color: #222; }
+  #walls-panel .wp-status { color: #5d6b7a; line-height: 1.35; overflow-wrap: anywhere; }
+  #walls-panel .wp-status.err { color: #b3261e; }
+  #walls-panel .wp-status.ok { color: #1b7a43; }
   .pdfimp-table th, .pdfimp-table td { padding: 4px 5px; vertical-align: top; }
   .pdfimp-table td:nth-last-child(-n+3), .pdfimp-table th:nth-last-child(-n+3) { white-space: nowrap; }
   .pdfimp-table select { max-width: 150px; font-size: 12px; }
@@ -496,9 +498,12 @@
   html[data-theme="dark"] #zoom-bar button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
   html[data-theme="dark"] #zoom-bar button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   html[data-theme="dark"] #zoom-bar .zb-pct { color: #dbe3ea; }
-  html[data-theme="dark"] #cmd-history { background: rgba(31,37,44,.94); border-color: var(--line); }
-  html[data-theme="dark"] #cmd-history .ch-title, html[data-theme="dark"] #cmd-history button.ch-clear { color: #9fb0c2; }
-  html[data-theme="dark"] #cmd-history button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
+  html[data-theme="dark"] #walls-panel { background: rgba(31,37,44,.95); border-color: var(--line); }
+  html[data-theme="dark"] #walls-panel .wp-title { color: var(--text); }
+  html[data-theme="dark"] #walls-panel textarea { background: var(--panel-2); color: var(--text); border-color: #46515c; }
+  html[data-theme="dark"] #walls-panel .wp-status { color: #9fb0c2; }
+  html[data-theme="dark"] #walls-panel .wp-status.err { color: #ff8a80; }
+  html[data-theme="dark"] #walls-panel .wp-status.ok { color: #7ee2a8; }
 
   /* Inline colours written by the sidebar and dialogs (light greys, pale tints). */
   html[data-theme="dark"] :is(aside, .modal, .floor-menu, .help-panel, #floor-bar, #quickbar) :is([style*="color:#555"], [style*="color: #555"], [style*="color:#666"], [style*="color: #666"], [style*="color:#444"], [style*="color: #444"], [style*="color:#333"], [style*="color:#777"], [style*="color: #777"], [style*="color:#888"], [style*="color: #888"], [style*="color:#999"], [style*="color: #999"], [style*="color:#2b3a4a"]) { color: var(--muted) !important; }
@@ -640,7 +645,12 @@
     <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
     <button type="button" id="sidebar-tab" onclick="runUiAction('toggleSidebar')" title="Hide the side panel (Ctrl+\)">&#10217;</button>
     <div id="quickbar"></div>
-    <div id="cmd-history"></div>
+    <div id="walls-panel">
+      <div class="wp-title">Walls</div>
+      <textarea id="walls-text" spellcheck="false" autocomplete="off" placeholder="23 r&#10;22 u&#10;l&#10;c"
+        title="The walk in progress, one wall per line. Type or change a line and press Enter. A direction alone (l) lines up with the next corner; c closes."></textarea>
+      <div class="wp-status" id="walls-status"></div>
+    </div>
     <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: two-finger slide on a touchpad, drag with the middle button, or turn on ✋ and drag.">
       <button type="button" onclick="zoomAt(1/ZOOM_STEP)" title="Zoom out">−</button>
       <span class="zb-pct">Fit</span>
@@ -2021,7 +2031,7 @@ const UI_ACTIONS = [
 function runUiAction(id) { const a = UI_ACTIONS.find(x => x.id === id); if (a) a.run(); }
 
 function renderSidebar() {
-  renderCmdHistory();
+  renderWallsPanel();
   const collapsed = sidebarCollapsed();
   const aside = document.getElementById('sidebar'), qb = document.getElementById('quickbar');
   // Collapsed, the same panel HTML (same ids) goes into the floating bar instead, so
@@ -4666,48 +4676,112 @@ function compassDir(dir) {
   input.focus();
 }
 
-// ----- Command history bar (optional, Settings) --------------------------------
-// What was typed into the walk box and accepted, oldest first, for this session only
-// (not saved with the sketch, not touched by Undo). Clicking an entry puts it back in
-// the box to run again or change. Arrow-key and compass walls are not typed, so they
-// are not listed.
-const CMD_HISTORY_MAX = 40;
-let cmdHistory = [];
-function noteCmdHistory(text) {
-  cmdHistory.push(text);
-  if (cmdHistory.length > CMD_HISTORY_MAX) cmdHistory.shift();
-  renderCmdHistory();
+// ----- Walls panel (optional, Settings) ----------------------------------------
+// The walk in progress as text, one wall per line, editable in place: change a
+// length, delete a line, add walls at the end, finish with c. Enter (or clicking
+// away) applies the text to the walk as one undo step. A line that was not touched
+// keeps its wall exactly; only changed lines are read again.
+let wallsBusy = false;
+function wallLineOf(seg, i) {
+  if (seg.txt) return seg.txt;
+  let t = seg.raw || '';
+  let good = false;
+  if (!seg.jump) {
+    try { const p = parseSegment(t, i > 0 ? headingDeg(state.segments[i - 1]) : null); good = !p.autoExtend && Math.hypot(p.dx - seg.dx, p.dy - seg.dy) < 1e-6; } catch (e) {}
+  }
+  if (!good) t = segmentBetween({ x: 0, y: 0 }, { x: seg.dx, y: seg.dy }).raw;
+  return (seg.jump ? 'move ' : '') + t;
 }
-function renderCmdHistory() {
-  const bar = document.getElementById('cmd-history');
-  if (!bar) return;
-  const on = !!state.settings.showCmdHistory && state.mode === 'walk' && cmdHistory.length > 0;
-  bar.classList.toggle('on', on);
-  if (!on) { bar.innerHTML = ''; return; }
-  bar.innerHTML = '<span class="ch-title">Typed:</span>' +
-    cmdHistory.map((t, i) => `<button type="button" data-ch="${i}" title="Put this back in the walk box">${escapeHtml(t)}</button>`).join('') +
-    '<button type="button" class="ch-clear" data-ch="clear" title="Empty this list (the drawing is not changed)">Clear</button>';
-  bar.scrollLeft = bar.scrollWidth;   // newest in view
+// One typed line -> a segment, read as the walk box reads it, plus: "move 5 l" for a
+// pen move, the direction first ("L23'"), and a changed length on an angled wall
+// keeps that wall's direction.
+function wallLineSegment(line, prior, sofar, old) {
+  let t = line, jump = false;
+  const mv = t.match(/^(?:m|move|j|jump)\s+(.+)$/i);
+  if (mv) { jump = true; t = mv[1]; }
+  const df = t.match(/^([rlud])\s*([\d'"\s.\/]+)$/i);
+  if (df) t = df[2].trim() + ' ' + df[1];
+  let seg = null;
+  if (old && Math.hypot(old.dx, old.dy) > 1e-9) {
+    // "14'8 l -45.0" with only the length changed: same direction as before.
+    const canon = segmentBetween({ x: 0, y: 0 }, { x: old.dx, y: old.dy });
+    const tail = canon.raw.replace(/^\S+\s+/, '');
+    const m = t.match(/^(\S+)\s+(.+)$/);
+    if (m && /\s/.test(tail) && m[2].replace(/\s+/g, ' ').toLowerCase() === tail && parseLength(m[1]) > 0) {
+      const L = parseLength(m[1]), k = L / canon.length;
+      seg = { length: L, dir: canon.dir, angle: canon.angle, dx: old.dx * k, dy: old.dy * k, raw: `${formatLength(L)} ${tail}` };
+    }
+  }
+  if (!seg) {
+    const p = parseSegment(t, prior);
+    if (p.autoExtend) {
+      const cands = findAlignedCandidatesHere(sofar, p.dir);
+      if (!cands.length) throw new Error(`nothing lines up ${DIR_WORD[p.dir]} of the pen`);
+      seg = { ...cands[0].segment };
+    } else seg = p;
+  }
+  seg.txt = line;
+  if (jump) seg.jump = true;
+  return seg;
 }
-document.getElementById('cmd-history').addEventListener('click', ev => {
-  const b = ev.target.closest('button[data-ch]');
-  if (!b) return;
-  if (b.dataset.ch === 'clear') { cmdHistory = []; renderCmdHistory(); return; }
-  const input = document.getElementById('cmd');
-  if (!input) return;
-  input.value = cmdHistory[+b.dataset.ch] || '';
-  input.focus();
-});
+function applyWallsText() {
+  const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
+  if (!ta || wallsBusy || state.mode !== 'walk' || !state.settings.showWallsText) return;
+  const lines = ta.value.split('\n').map(l => l.trim()).filter(Boolean);
+  const closing = lines.length && /^(?:c|cl|close)$/i.test(lines[lines.length - 1]);
+  if (closing) lines.pop();
+  const old = state.segments, oldLines = old.map(wallLineOf);
+  const next = [];
+  let changed = lines.length !== old.length, prior = null;
+  for (let i = 0; i < lines.length; i++) {
+    let seg;
+    if (i < old.length && lines[i] === oldLines[i]) seg = old[i];
+    else {
+      changed = true;
+      try { seg = wallLineSegment(lines[i], prior, next, old[i]); }
+      catch (err) { st.className = 'wp-status err'; st.textContent = `Line ${i + 1}: ${err.message}`; return; }
+    }
+    next.push(seg);
+    prior = headingDeg(seg);
+  }
+  if (changed) { pushUndo(); state.segments = next; state.preview = null; }
+  if (closing) {
+    // The close dialog takes the focus; the text is refilled from the walk afterwards.
+    wallsBusy = true;
+    try { ta.blur(); render(); closeWalkToStart(); } finally { wallsBusy = false; }
+    renderWallsPanel();
+  } else if (changed) render();
+  else renderWallsPanel();
+}
+function renderWallsPanel() {
+  const box = document.getElementById('walls-panel');
+  if (!box) return;
+  const on = !!state.settings.showWallsText && state.mode === 'walk' && !galleryActive();
+  box.classList.toggle('on', on);
+  if (!on) return;
+  const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
+  if (document.activeElement !== ta) ta.value = state.segments.map(wallLineOf).join('\n');
+  st.className = 'wp-status';
+  if (!state.segments.length) { st.textContent = 'One wall per line; Enter applies. c closes.'; return; }
+  const pts = pathPointsHere(state.segments);
+  const a = pts[0], b = pts[pts.length - 1];
+  const gap = Math.hypot(b.x - a.x, b.y - a.y);
+  if (gap <= state.settings.autoCloseFeet && state.segments.length >= 3) {
+    st.className = 'wp-status ok';
+    st.textContent = `✓ closed · ${Math.round(polygonArea([...pts.slice(0, -1), a]))} sf · type c to name it`;
+  } else st.textContent = `gap ${formatLength(gap)} · c closes it`;
+}
+(() => {
+  const ta = document.getElementById('walls-text');
+  ta.addEventListener('keydown', ev => {
+    ev.stopPropagation();
+    if (ev.key === 'Escape') ta.blur();
+  });
+  // Enter: act once the new line is in the text.
+  ta.addEventListener('input', ev => { if (ev.inputType === 'insertLineBreak' || ev.inputType === 'insertParagraph') applyWallsText(); });
+  ta.addEventListener('blur', () => { if (!wallsBusy) { applyWallsText(); renderWallsPanel(); } });
+})();
 function addCmd() {
-  const before = document.getElementById('cmd');
-  const typed = before ? before.value.trim() : '';
-  // Accepted = it did something. (The box is no guide: a bare direction stays in it.)
-  const sig = () => [state.segments.length, state.shapes.length, state.preview ? state.preview.dir + ':' + state.preview.candIdx : '', document.getElementById('modal-host').children.length].join('|');
-  const was = sig();
-  addCmdRun();
-  if (typed && sig() !== was) noteCmdHistory(typed);
-}
-function addCmdRun() {
   const input = document.getElementById('cmd');
   if (!input) return;
   dropDragFence();
@@ -4737,7 +4811,7 @@ function addCmdRun() {
     const before = closing[1].trim();
     if (before) {
       input.value = before;
-      addCmdRun();
+      addCmd();
       const left = document.getElementById('cmd');
       if (left && left.value.trim()) { left.value = raw; return; }   // refused: its note is showing
     }
@@ -6351,7 +6425,7 @@ function openSettings() {
         ${settingRow('showVertexDots', 'Show vertex dots when not in edit mode')}
         ${settingRow('showFloorGhosts', 'Show other floors faded as ghosts')}
         ${settingRow('touchpadPan', 'Touchpad: two-finger slide pans the drawing (pinch zooms). Turn off if your mouse wheel pans instead of zooming')}
-        ${settingRow('showCmdHistory', 'Command history bar: list what you type in the walk box along the bottom of the drawing; click an entry to bring it back')}
+        ${settingRow('showWallsText', 'Walls panel: show the walk in progress as text at the right of the drawing, one wall per line, to change or add to')}
         ${settingRow('exportIncludeTitle', 'Include subject as title on SVG/PNG exports')}
         ${settingRow('exportIncludeLegend', 'Include legend (fill/line key) on SVG/PNG exports')}
         ${settingRow('confirmDelete', 'Confirm before deleting walls/vertices/shapes')}
@@ -6491,7 +6565,7 @@ function settingRow(key, label) {
 }
 
 function applySettings() {
-  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','showCmdHistory','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
+  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','showWallsText','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
     state.settings[k] = document.getElementById('set-'+k).checked;
   });
   state.settings.defaultLengthEditMode = document.getElementById('set-default-mode').value;
@@ -6589,7 +6663,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.52.0', '2026-12-01', 'Optional command history bar: turn it on in Settings and everything you type in the walk box is listed along the bottom of the drawing, oldest first. Click an entry to put it back in the box, to run it again or change it. Clear empties the list; the drawing is not touched.'],
+  ['0.52.0', '2026-12-01', 'Optional Walls panel: turn it on in Settings and the walk in progress is listed as text at the right of the drawing, one wall per line. Change a length, delete a line or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. A direction alone (l) lines up with the next corner, and c on the last line closes the walk.'],
   ['0.51.2', '2026-12-01', 'Type c in the walk box to close: it draws the wall straight back to the start, if the pen is not already there, and asks for the area name. It works last in a list too: 5 r, 10 d, l, c draws three walls and closes the rectangle.'],
   ['0.51.1', '2026-12-01', 'Area labels now fit their shape. A name too wide for the walls beside it (Covered entry porch on a 4 ft porch) stacks on two or three lines, breaking between words. It is turned to run up the shape only as a last resort, when even the stacked lines would cross the walls. Type | in the Label box to choose the break yourself. To pick for one area, right-click it and choose Label fit, then click through Auto, One line, Stacked and Rotated; the same choice is in Edit mode under Label. Labels that already fit look the same as before.'],
   ['0.51.0', '2026-12-01', 'Two new area types: Patio and Balcony. Like a deck or porch they are drawn with a dashed outline, show by name in the legend, totals and export captions, and never count in living or basement area. An existing area can be switched in Edit mode (Type). PDF import now brings in an area labelled PATIO or BALCONY as that type instead of as a deck.'],

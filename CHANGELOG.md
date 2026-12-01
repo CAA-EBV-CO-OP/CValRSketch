@@ -17,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [0.52.0] — 2026-12-01
 
 ### Added
-- **Command history bar (optional).** Tick **Command history bar** in Settings and every entry typed into the walk box and accepted is listed along the bottom of the drawing, oldest first, newest in view. Click one to put it back in the box, to run it again or change it first; **Clear** empties the list without touching the drawing. The list is for the session only: it is not saved with the sketch and Undo does not change it. Walls made with the arrow keys or the compass are not typed, so they are not listed. Off by default; desktop only.
+- **Walls panel (optional).** Tick **Walls panel** in Settings and the walk in progress is shown as text at the right of the drawing, one wall per line, as typed (`23r`, `22u`, `L23'`). It is editable: change a length, delete a line, or add walls at the end, then press Enter (or click away) and the drawing follows as one undo step. A line that was not touched keeps its wall exactly. A direction alone (`l`) lines up with the next corner; `move 5 l` moves the pen without a wall; `c` (or `cl`) on the last line draws the wall back to the start and closes. Under the text: the gap still open, or ✓ closed with the area. A line that cannot be read is named there and nothing changes. Walls added from the walk box, arrow keys or the compass appear in the list too. Walk mode only, for the walk in progress (a finished area is edited in Edit mode as before); off by default; desktop only. The idea comes from the walls box in oldgreybeard's Appraisal Sketch.
 
 ---
 

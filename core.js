@@ -52,7 +52,7 @@ const SETTINGS_DEFAULTS = {
   exportIncludeLegend: true,
   exportPageSize: 'auto',  // 'auto' | 'letter-portrait' | 'letter-landscape'
   exportLayout: 'active',  // 'active' (live canvas) | 'horizontal' | 'vertical' (every floor as its own panel)
-  showCmdHistory: false,  // a bar along the bottom of the drawing listing what was typed in the walk box
+  showWallsText: false,   // an editable list of the walk's walls, one per line, at the right of the drawing
   touchpadPan: true,      // a two-finger slide on a touchpad pans the drawing (pinch zooms; a mouse wheel zooms)
   autosaveToFile: true,    // after Save As / Load via the picker, rewrite that file after every change (Chrome/Edge)
   typeStyles: {},          // fill palette overrides per area type: { [typeKey]: { color: '#rrggbb', pattern: 'none'|'planks'|'hatch'|'crosshatch'|'dots' } }
