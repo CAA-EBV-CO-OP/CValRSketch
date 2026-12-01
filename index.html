@@ -254,6 +254,7 @@
     font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.5; color: #3a4654; }
   #walls-panel .wp-row { padding: 0 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #walls-panel .wp-row:hover { background: #dfe8f1; }
+  #walls-panel .wp-rows:focus { outline: 2px solid #e08a00; outline-offset: 1px; }
   #walls-panel .wp-row.hot { background: #e08a00; color: #fff; }
   /* The wall a panel row (or the text cursor's line) points at: a wide amber band that
      breathes, so it is found at a glance on a busy drawing in either theme. */
@@ -674,7 +675,7 @@
       <div class="wp-title"><span>Walls</span><button type="button" onclick="toggleWallsPanel()" title="Close (the ☰ button by the zoom buttons opens it again)">×</button></div>
       <textarea id="walls-text" spellcheck="false" autocomplete="off" placeholder="Type walls here, one per line, then Enter. For example:&#10;&#10;23 r&#10;22 u&#10;l&#10;c"
         title="The walk in progress, one wall per line. Type or change a line and press Enter. A direction alone (l) lines up with the next corner; c closes."></textarea>
-      <div id="walls-rows" class="wp-rows" hidden></div>
+      <div id="walls-rows" class="wp-rows" tabindex="0" hidden></div>
       <div class="wp-status" id="walls-status"></div>
     </div>
     <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: two-finger slide on a touchpad, drag with the middle button, or turn on ✋ and drag.">
@@ -4866,7 +4867,7 @@ function renderWallsPanel() {
       litWall(wallArc(sh, hot) ? wallPathD(sh, hot, W) : `M${a.x} ${a.y} L${b.x} ${b.y}`);
     }
     st.textContent = `${w.lines.length} walls \u00b7 ${Math.round(shapeArea(sh))} sf \u00b7 ` +
-      (w.asTyped ? 'as it was typed.' : 'as it stands now.') + ' Click a row, or a wall on the drawing: each lights the other.';
+      (w.asTyped ? 'as it was typed.' : 'as it stands now.') + ' Click a row or a wall: each lights the other. \u2191 \u2193 step through the rows.';
     return;
   }
   ta.readOnly = false;
@@ -4908,15 +4909,34 @@ function renderWallsPanel() {
     if (hot !== wallsHot) { wallsHot = hot; render(); }
   };
   ['keyup', 'click', 'focus', 'select'].forEach(ev => ta.addEventListener(ev, track));
-  document.getElementById('walls-rows').addEventListener('click', ev => {
-    const row = ev.target.closest('.wp-row');
-    if (!row) return;
-    const id = +ev.currentTarget.dataset.shape, idx = +row.dataset.i;
-    const sh = state.shapes.find(x => x.id === id);
+  const rowsEl = document.getElementById('walls-rows');
+  // In Edit the wall's own controls come up in the side panel; elsewhere it is only lit.
+  const pickRow = idx => {
+    const sh = state.shapes.find(x => x.id === +rowsEl.dataset.shape);
     if (!sh) return;
-    // In Edit the wall's own controls come up in the side panel; elsewhere it is only lit.
     state.selection = { kind: 'wall', shapeId: sh.id, idx };
     render();
+    rowsEl.focus({ preventScroll: true });   // the list keeps the keyboard, so the arrows go on stepping
+  };
+  rowsEl.addEventListener('click', ev => {
+    const row = ev.target.closest('.wp-row');
+    if (row) pickRow(+row.dataset.i);
+  });
+  // Up / Down step from wall to wall (round the corner at either end); Home / End jump.
+  // Kept from the page's own arrow keys, which would otherwise step the corner cursor.
+  rowsEl.addEventListener('keydown', ev => {
+    const n = rowsEl.querySelectorAll('.wp-row').length;
+    if (!n) return;
+    const cur = state.selection && state.selection.kind === 'wall' ? state.selection.idx : -1;
+    let to = null;
+    if (ev.key === 'ArrowDown') to = cur < 0 ? 0 : (cur + 1) % n;
+    else if (ev.key === 'ArrowUp') to = cur < 0 ? n - 1 : (cur - 1 + n) % n;
+    else if (ev.key === 'Home') to = 0;
+    else if (ev.key === 'End') to = n - 1;
+    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.stopPropagation(); return; }
+    else return;
+    ev.preventDefault(); ev.stopPropagation();
+    pickRow(to);
   });
 })();
 function addCmd() {
@@ -7090,7 +7110,7 @@ function openHelp() {
     <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
     <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Or type <code>c</code> and press Enter: it draws the wall straight back to the start, if the pen is not there yet, and closes. It can end a list too: <code>5 r, 10 d, l, c</code>. Land on an existing wall and the area you have fenced off is offered instead. A piece that touches another area asks whether it is a new area or part of that one, and whether to cut it out of an area it was walked inside. <i>Dictate</i> takes the same commands by voice.</p>
     <p><b>Naming the area:</b> the dialog asks for a label and a type. The open types (Open deck, Open covered porch, Patio, Balcony, Carport) are drawn with a dashed outline, are listed by name in the legend and totals, and never count as living or basement area.</p>
-    <p><b>Walls panel:</b> the small <b>☰</b> button beside the zoom buttons pops out the walk in progress as text, one wall per line. Change a length, delete a line, or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. <code>l</code> alone lines up with the next corner, <code>move 5 l</code> moves the pen without a wall, and <code>c</code> on the last line closes. With no walk under way, click an area in Edit (or right-click it) and the panel lists that area's walls instead, to read: as they were typed where that is still known, otherwise as they stand now. Click a row and its wall lights up on the drawing; click a wall and its row lights up. While you type a walk, the wall for the line the cursor is on is lit too. ☰ or × puts it away; Settings can hide the button.</p>
+    <p><b>Walls panel:</b> the small <b>☰</b> button beside the zoom buttons pops out the walk in progress as text, one wall per line. Change a length, delete a line, or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. <code>l</code> alone lines up with the next corner, <code>move 5 l</code> moves the pen without a wall, and <code>c</code> on the last line closes. With no walk under way, click an area in Edit (or right-click it) and the panel lists that area's walls instead, to read: as they were typed where that is still known, otherwise as they stand now. Click a row and its wall lights up on the drawing; click a wall and its row lights up; with the list clicked, the Up and Down arrows step from wall to wall. While you type a walk, the wall for the line the cursor is on is lit too. ☰ or × puts it away; Settings can hide the button.</p>
     <p><b>Side panel hidden</b> (Ctrl+\\): the walk box, previews and offers float at the bottom of the drawing, so typing carries on.</p>
     </section>
     <section data-topic="edit">
