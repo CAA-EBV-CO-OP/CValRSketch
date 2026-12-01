@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.49.1"></script>
-<script src="dictation.js?v=0.49.1"></script>
+<script src="core.js?v=0.50.0"></script>
+<script src="dictation.js?v=0.50.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -74,6 +74,67 @@
   .help-do.help-missing { background: #f3f4f6; border-color: #c7ccd3; color: #6b7280; }
   .help-spot { outline: 3px solid #f59e0b !important; outline-offset: 2px; position: relative; z-index: 5; }
   .help-flash { animation: helpFlash 0.8s ease-in-out 3; outline-offset: 2px; position: relative; z-index: 5; }
+  /* Guided tours: a glowing ring round the step's target, the rest dimmed by the ring's
+     own shadow (clicks pass through it), and a card beside it. Sizes follow --ui-scale. */
+  /* One amber for the ring, the card's border and its header, so the eye links them:
+     bright on dark, a deeper amber on light (pale amber vanishes on a white page). The
+     ring is a 4px line with glow on both sides; everything else is dimmed by its shadow. */
+  :root { --g-amber: #ff9f0a; --g-glow: 255,159,10; --g-dim: rgba(15,23,42,.38); }
+  html[data-theme="dark"] { --g-amber: #ffb627; --g-glow: 255,182,39; --g-dim: rgba(0,0,0,.5); }
+  #guide-ring { position: fixed; z-index: 950; pointer-events: none; border-radius: 10px; box-sizing: border-box; border: 4px solid var(--g-amber);
+    box-shadow: inset 0 0 18px 4px rgba(var(--g-glow),.55), 0 0 22px 8px rgba(var(--g-glow),.8), 0 0 0 9999px var(--g-dim); animation: guideGlow 1.4s ease-in-out infinite; }
+  @keyframes guideGlow {
+    0%, 100% { border-color: var(--g-amber); box-shadow: inset 0 0 18px 4px rgba(var(--g-glow),.55), 0 0 22px 8px rgba(var(--g-glow),.8), 0 0 0 9999px var(--g-dim); }
+    50% { border-color: #ffe08a; box-shadow: inset 0 0 30px 10px rgba(var(--g-glow),.75), 0 0 44px 18px rgba(var(--g-glow),.95), 0 0 0 9999px var(--g-dim); } }
+  #guide-card { position: fixed; z-index: 960; width: calc(330px * var(--ui-scale)); max-width: calc(100vw - 16px); box-sizing: border-box;
+    background: var(--panel); color: var(--text); border: 2px solid var(--g-amber); border-radius: 10px; padding: calc(10px * var(--ui-scale)) calc(12px * var(--ui-scale));
+    box-shadow: 0 6px 24px rgba(0,0,0,.28); font: calc(13px * var(--ui-scale))/1.45 -apple-system, Segoe UI, Arial, sans-serif; }
+  #guide-card.guide-menu { width: calc(400px * var(--ui-scale)); max-height: calc(100vh - 16px); overflow: auto; }
+  #guide-card .g-head { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  #guide-card .g-count { font-size: .85em; color: var(--muted); }
+  /* The step card must stand out from the panel's own cards: an amber header strip, a
+     heavy border and a real shadow, and a short pop when the step changes. */
+  #guide-card.guide-step { border-width: 4px; box-shadow: 0 14px 36px rgba(0,0,0,.5), 0 0 22px 8px rgba(var(--g-glow),.8); animation: guideCardGlow 1.4s ease-in-out infinite; }
+  @keyframes guideCardGlow { 50% { border-color: #ffe08a; box-shadow: 0 14px 36px rgba(0,0,0,.5), 0 0 40px 14px rgba(var(--g-glow),.95); } }
+  #guide-card.guide-step .g-head { margin: calc(-10px * var(--ui-scale)) calc(-12px * var(--ui-scale)) 8px; padding: .4em .8em; background: var(--g-amber); color: #1c1206;
+    border-radius: 6px 6px 0 0; cursor: move; user-select: none; }
+  #guide-card.guide-step .g-head .g-count, #guide-card.guide-step .g-head .g-x { color: #1c1206; font-weight: bold; }
+  #guide-card.g-dragging { opacity: .92; }
+  #guide-card .g-arrow { position: absolute; width: 16px; height: 16px; background: var(--g-amber); transform: rotate(45deg); pointer-events: none; }
+  #guide-card .g-arrow.g-right { right: -10px; } #guide-card .g-arrow.g-left { left: -10px; }
+  #guide-card .g-arrow.g-top { top: -10px; } #guide-card .g-arrow.g-bottom { bottom: -10px; }
+  #guide-card.g-pop { animation: guidePop .6s ease-out, guideCardGlow 1.4s ease-in-out infinite; }
+  @keyframes guidePop { 0% { transform: scale(.94); } 60% { transform: scale(1.02); } 100% { transform: none; } }
+  #guide-card .g-title { font-weight: bold; font-size: 1.1em; margin-bottom: 4px; }
+  #guide-card .g-text { margin: 0 0 6px; }
+  #guide-card kbd, #guide-offer kbd { display: inline-block; min-width: 1.4em; text-align: center; padding: 0 .35em; border: 1px solid var(--line); border-bottom-width: 2px;
+    border-radius: 4px; background: var(--panel-2); color: var(--text); font: bold .9em ui-monospace, monospace; }
+  #guide-card .g-status { min-height: 1.2em; font-size: .92em; margin-bottom: 6px; }
+  #guide-card .g-ok { color: #1f7a45; font-weight: bold; }
+  #guide-card .g-try { color: var(--muted); font-style: italic; }
+  #guide-card .g-missing { display: block; color: #b45309; font-size: .92em; margin-bottom: 6px; }
+  #guide-card .g-missing[hidden] { display: none; }
+  #guide-card .g-btns, #guide-offer .g-btns { display: flex; gap: 6px; align-items: center; margin-top: 6px; }
+  #guide-card button, #guide-offer button { font: inherit; padding: .35em .8em; border-radius: 5px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; }
+  #guide-card button:disabled { opacity: .45; cursor: default; }
+  #guide-card button.g-primary, #guide-offer button.g-primary { background: #d97706; border-color: #d97706; color: #fff; font-weight: bold; }
+  #guide-card button.g-plain, #guide-offer button.g-plain { background: none; border-color: transparent; color: var(--muted); }
+  #guide-card .g-x { padding: 0 .4em; background: none; border: none; color: var(--muted); }
+  #guide-card .g-tours { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+  #guide-card .g-tour { display: flex; gap: 8px; text-align: left; align-items: flex-start; }
+  #guide-card .g-tour small { color: var(--muted); }
+  #guide-card .g-tick { width: 1.1em; color: #1f7a45; font-weight: bold; flex: none; }
+  #guide-card .g-ex { border-collapse: collapse; margin: 4px 0 6px; }
+  #guide-card .g-ex td { padding: 1px 10px 1px 0; vertical-align: top; }
+  #guide-card .g-ex td:first-child, #guide-card .g-keys td:first-child code { white-space: nowrap; }
+  #guide-card code { font: .95em ui-monospace, monospace; background: var(--panel-2); padding: 0 3px; border-radius: 3px; }
+  #guide-card .g-keys summary { cursor: pointer; font-weight: bold; margin: 4px 0; }
+  #guide-card .g-keys td { padding: 2px 6px 2px 0; vertical-align: top; font-size: .92em; }
+  #guide-card .g-keys td:first-child { white-space: nowrap; }
+  #guide-offer { position: absolute; right: 12px; bottom: 12px; z-index: 8; background: var(--panel); color: var(--text); border: 2px solid #f59e0b; border-radius: 10px;
+    padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.22); font: calc(13px * var(--ui-scale)) -apple-system, Segoe UI, Arial, sans-serif; }
+  @media (prefers-reduced-motion: reduce) { #guide-ring, #guide-card.guide-step, #guide-card.g-pop { animation: none; } }   /* steady, at full brightness */
+  @media print { #guide-ring, #guide-card, #guide-offer { display: none !important; } }
   @keyframes helpFlash { 0%, 100% { outline: 3px solid rgba(245,158,11,0); box-shadow: 0 0 0 0 rgba(245,158,11,0); } 50% { outline: 3px solid #f59e0b; box-shadow: 0 0 0 6px rgba(245,158,11,.35); } }
   .help-body section { border-left: 3px solid transparent; padding-left: 7px; margin-left: -10px; }
   .help-body section.here { border-left-color: #2b6cb0; background: #f5f9fd; }
@@ -497,10 +558,11 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.49.1</span>
+  <span class="version-chip" id="app-version">v0.50.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
+  <button onclick="openGuide()" title="Guided tours: get started, common next steps and the keyboard shortcuts, with the part of the screen each step is about glowing">🧭 Guide</button>
   <a class="osasi-chip" href="https://osasi.org" target="_blank" rel="noopener" title="CValRSketch is part of OSASI, the Open Source Appraisal Software Initiative — free software under AGPL-3.0">provided by <b>osasi.org</b></a>
   <div class="mode-tabs" id="mode-tabs">
     <button data-mode="walk" class="active">Walk</button>
@@ -1389,7 +1451,7 @@ function render() {
       if (verts.some(p => Math.abs(p.y - start.y) < tol))
         addEl('line', { x1: 0, y1: startScreen.y, x2: svg.clientWidth, y2: startScreen.y, stroke: '#2e8b57', 'stroke-width': 1, 'stroke-dasharray': '4,4', opacity: 0.45, class: 'ui-overlay' });
     }
-    drawStartPin(startScreen, state.startPoint ? 'START (picked)' : 'START', false);
+    drawStartPin(startScreen, walkDrawMode && state.startPoint ? 'START · DRAW' : state.startPoint ? 'START (picked)' : 'START', false);
   }
 
   // Walk preview (auto-extend or pen-jump candidate)
@@ -1887,6 +1949,7 @@ const UI_ACTIONS = [
   { id: 'export',        label: 'Export / Preview',          icon: '\uD83D\uDDA8', run: () => openExportPreview() },
   { id: 'settings',      label: 'Settings',                  icon: '\u2699', run: () => openSettings() },
   { id: 'help',          label: 'Help',                      icon: '?', keys: 'F1', run: () => openHelp() },
+  { id: 'guide',         label: 'Guided tours',              icon: '\uD83E\uDDED', run: () => openGuide() },
 ];
 function runUiAction(id) { const a = UI_ACTIONS.find(x => x.id === id); if (a) a.run(); }
 
@@ -3170,7 +3233,8 @@ function sidebarWalk() {
     ? `(${state.startPoint.x.toFixed(2)}, ${state.startPoint.y.toFixed(2)}) ft — picked`
     : 'origin (0, 0)';
   const startHint = state.segments.length === 0
-    ? 'Click a green vertex (or a blank spot) to start there; Offset nudges it by a typed distance.'
+    ? (walkDrawMode && state.startPoint ? '<b style="color:#1f7a45;">Draw from here:</b> arrows preview walls from the start, Enter draws them. Tab: move instead; Esc: back to Move.'
+      : 'Click a green vertex (or a blank spot) to start there; Offset nudges it by a typed distance. Enter on the empty walk box: draw from the start.')
     : 'Cancel current segments to change start point.';
   const offsetSection = state.segments.length === 0 ? `
     <div class="input-row" style="margin-top:8px;">
@@ -3797,7 +3861,11 @@ function attachSidebarHandlers() {
     else if (e.key === 'Enter') addCmd();
     else if (e.key === 'Escape' && cmd.value === '' && clearCornerCursor()) { /* the corner cursor goes first */ }
     // Clear the box first: dismissing an offer or preview redraws the panel, which keeps the box's text.
-    else if (e.key === 'Escape') { cmd.value = ''; if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview(); }
+    else if (e.key === 'Escape') {
+      const typed = cmd.value !== ''; cmd.value = '';
+      if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else if (state.preview) cancelWalkPreview();
+      else if (!leaveDrawFromStart() && !typed && guideOpen()) closeGuide();   // nothing else used Esc: leave the guided tour
+    }
     else if (e.key === 'Tab' && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleWalkDrawMode(); }   // Move <-> Draw (Esc dismisses offers)
     else if ((e.key === 'n' || e.key === 'N') && cmd.value === '' && currentEnclose()) { e.preventDefault(); encloseNext(); }
     else if ((e.key in ARROW_DIR || /^[lrudLRUD]$/.test(e.key)) && cmd.value === '' && !e.ctrlKey && !e.metaKey && !e.altKey) {
@@ -4538,6 +4606,13 @@ function addCmd() {
     const L = parseLength(input.value.trim());
     if (L > 0) { state.preview.custom = typedPreviewCand(state.preview.dir, L); input.value = ''; commitWalkPreview(); return; }
   }
+  // A direction first, then something that is not one length ("r 10 45"): say what to
+  // type instead of "direction must be r, l, u, or d" (it used to draw 10' and drop the 45).
+  const dirFirst = state.preview ? state.preview.dir : (state.mode === 'walk' ? armedDir : null);
+  if (dirFirst && roseHeading === null && input.value.trim() && isLengthOnly(input.value) && !(parseLength(input.value.trim()) > 0)) {
+    boxNote(input, `"${input.value.trim()}": after a direction, type one length, feet then inches (10 6 = 10'6"). For an angle, put the length first: 10 6 ${dirFirst} 45`);
+    return;
+  }
   if (roseHeading !== null && isLengthOnly(input.value)) input.value = input.value.trim() + ' ' + headingToCmd(roseHeading);
   const raw = input.value.trim();
 
@@ -4547,6 +4622,7 @@ function addCmd() {
     if (currentEnclose()) { closeShape(); return; }
     if (currentCloseOffer()) { closeShape(); return; }
     if (state.preview) commitWalkPreview();
+    else if (state.mode === 'walk' && state.segments.length === 0 && !state.rewalk && !state.traceClick) drawFromStart();
     return;
   }
 
@@ -4584,6 +4660,7 @@ function addCmd() {
     }
     pushUndo();
     state.segments.push(...resolved);
+    guideTypedWalls += resolved.length;
     input.value = '';
     render();
     const cmdEl = document.getElementById('cmd');
@@ -4654,8 +4731,10 @@ function startWalkAtCursor() {
   state.segments = []; state.preview = null;
   state.startPoint = { x: p.x, y: p.y };
   kbCursor = null;
+  walkDrawMode = true; drawFromStartOn = true;
   render();
   focusWalkInput();
+  showWalkHint('Draw from here — arrows preview walls, Enter draws them (Tab: move, Esc: back)');
   return true;
 }
 function clearCornerCursor() { if (kbCursor) { kbCursor = null; render(); return true; } return false; }
@@ -4706,13 +4785,34 @@ function handleAutoExtendKey(dir, quiet = false) {
 // Move or Draw for arrow previews. Tab toggles; it sticks for the rest of the walk and
 // goes back to Move when the walk closes, is cancelled or is emptied.
 let walkDrawMode = false, walkSegsSeen = 0;
+// Enter before any wall, with nothing pending, means "start drawing from here": Draw goes
+// on (the same sticky Draw as Tab) and the start stays put; nothing is drawn or previewed.
+// With no start picked, the START shown (the default one) becomes the picked start.
+// Esc (before a wall) takes it back to Move; so does losing the start.
+let drawFromStartOn = false;
+function drawFromStart() {
+  if (state.startPoint === null) setStartPoint(getStart());
+  walkDrawMode = true; drawFromStartOn = true;
+  render();
+  showWalkHint('Draw from here — arrows preview walls, Enter draws them (Tab: move, Esc: back)');
+}
+function leaveDrawFromStart() {
+  if (!drawFromStartOn || !walkDrawMode || state.segments.length) return false;
+  walkDrawMode = false; drawFromStartOn = false;
+  render();
+  showWalkHint('Move — Enter moves the start (Enter on an empty box: draw from here)');
+  return true;
+}
 function toggleWalkDrawMode() {
+  drawFromStartOn = false;
   walkDrawMode = !walkDrawMode;
   render();
   showWalkHint(walkDrawMode ? 'Draw \u2014 Enter draws walls (Tab: move)' : 'Move \u2014 Enter moves the pen (Tab: draw)');
 }
 function noteWalkProgress() {
   if (walkSegsSeen > 0 && state.segments.length === 0) { walkDrawMode = false; lastLeftSpot = null; armedDir = null; }
+  if (state.segments.length) drawFromStartOn = false;   // from the first wall on, the usual sticky rule
+  else if (drawFromStartOn && state.startPoint === null) { walkDrawMode = false; drawFromStartOn = false; }
   walkSegsSeen = state.segments.length;
 }
 // The earlier legs of a chained preview (segments, not yet drawn).
@@ -6327,6 +6427,8 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.50.0', '2026-11-30', 'Guided tours: 🧭 Guide (beside Help) lists short tours. Get started walks you through setting a start, drawing walls from the keyboard, closing and naming an area; others cover pieces, basements, fence, measure, floors and buildings, export and saving, and the view. Each step glows round the part of the screen it is about, shows the keys, and moves on when you have done it. Tours never change your sketch; Esc leaves when nothing else uses it.'],
+  ['0.49.2', '2026-11-29', 'Enter before any move starts drawing from the start shown: Draw goes on (the pin reads START · DRAW), the start stays put, and arrows then preview walls that Enter draws. Esc takes it back to Move. Enter on the corner cursor now starts there in Draw too.'],
   ['0.49.1', '2026-11-29', 'The light / dark switch (now an icon: ☾ for dark, ☀ for light) and A− / A+ (interface text size) stay in the top-right corner at one size, so you can click any of them again and again without chasing it as the header rewraps.'],
   ['0.49.0', '2026-11-29', 'Hide the side panel with the tab at the top-right of the drawing or Ctrl+\\. Typing still works: the command box, previews and offers float at the bottom of the drawing. In the panel, Areas, Measurements, Basement and Totals fold with a click on their heading. Before a walk starts (or in Edit with nothing selected), the arrow keys step a cursor from corner to corner and Enter starts a walk there. While a wall preview shows, another direction adds a leg from its end (e.g. left to a wall, then up to the corner); Enter draws them all, Esc drops the last. Previews are glowing orange dashes; walls you have drawn in the walk are solid green. Fence lists what it caught as tick boxes, and only ticked groups move or delete; an area the fence only clips starts unticked when it also holds a whole walk. A− / A+ in the header (or Settings) change the interface text size. Esc steps back one thing at a time and, with nothing left, returns you to Walk ready to type (it never cancels a walk). Arrow previews: Enter moves there (orange); press Tab to Draw (green), then Enter draws walls. A preview counts only when you press Enter: l l reaches one leg on to the second stop (its steps and total are shown), l l u adds a leg up, a typed number sets the last leg, and Backspace takes back the last step (letters and arrows alike). In Walk and Edit, drag on empty space or inside an area to fence what you want to move, and Delete removes it. A touchpad pinch zooms only the drawing now, never the whole page, so the toolbars stay in reach, and a two-finger slide pans it (Settings has a switch if your mouse wheel pans instead of zooming). Zooming and panning are smooth: during the gesture the drawing moves as a whole, and it is redrawn once when you stop.'],
   ['0.48.0', '2026-11-29', 'Dark mode: Settings > Theme (Auto follows your computer, or pick Light or Dark), or the Dark / Light button in the header. The drawing, menus, dialogs and Help all follow it; exports and prints always come out light.'],
@@ -6587,16 +6689,17 @@ function openHelp() {
     </div>
     <div class="help-body">
     <div class="help-nav"><a href="#" data-follow title="Also show the section for what you are doing now; it changes as you switch modes">Follow</a>${HELP_TOPICS.map(([k, t]) => `<a href="#" data-help="${k}" title="Show or hide this section">${t}</a>`).join('')}<a href="#" data-all title="Show every section, or clear your picks">All</a></div>
+    <p class="help-guide"><a href="#" data-guide>🧭 Guided tours</a>: Get started, then common next steps, with the keys for each and the part of the screen glowing.</p>
     <p class="help-empty" hidden>Pick one or more topics above, or turn on <b>Follow</b> to see help for what you are doing.</p>
     <section data-topic="walk">
     <h4>Walk — typing walls</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="walk">▶ Walk</a><a href="#" class="help-do" data-do="cmd">⌨ Segment box</a><a href="#" class="help-do" data-do="compass">🧭 Compass</a><a href="#" class="help-do" data-do="dictate">🎤 Dictate</a><a href="#" class="help-do" data-do="offset">↔ Start offset</a></div>
-    <p><code>&lt;length&gt; &lt;dir&gt; [angle]</code> — length <code>16'4</code>, <code>3'6"</code>, <code>8</code>, <code>0.5</code>; direction <code>r l u d</code>.</p>
+    <p><code>&lt;length&gt; &lt;dir&gt; [angle]</code> — length <code>16'4</code>, <code>3'6"</code>, <code>8</code>, <code>0.5</code>, or feet then inches with a space: <code>10 6</code> is 10'6", <code>0 8</code> is 8" (inches under 12); direction <code>r l u d</code>.</p>
     <p><b>Angles:</b> after <code>r</code> / <code>l</code>, the angle is degrees turned from your previous heading — <code>r</code> turns right, <code>l</code> turns left. On the first wall, or with <code>u</code> / <code>d</code>, it is degrees clockwise from that direction.</p>
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
     <p><b>Compass:</b> type a length, then click a direction on the compass (or pick it in the list) — the wall goes that way. Directions are absolute: up is the top of the drawing. Pick the direction first and Enter adds the wall the same way; <code>&#8592; &#8593; &#8594; &#8595;</code> still work for the four cardinals. The bracketed command in the list is what you would type or say. <i>Steps</i> switches between 8 and 16 directions.</p>
     <p><b>Start point:</b> click a green vertex to start there, or a blank spot; Shift+Arrow then steps the start onto aligned vertices. <i>Offset</i> nudges the start along a wall (or any direction) by a typed distance.</p>
-    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); nothing counts until <b>Enter</b>. The <b>same direction again</b> reaches that leg on to the next stop (<code>l l</code> = one leg, shown as its steps and total, e.g. &larr; 6'3" + 2'9" = 9'0"); another direction adds a leg from the end (<code>l l u</code>); a typed length sets the last leg (<code>r 3</code> Enter = 3' right). Letters and arrows are the same. Backspace in the empty box takes back the last step of the preview, or after Enter the last applied path. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg.</p>
+    <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); nothing counts until <b>Enter</b>. The <b>same direction again</b> reaches that leg on to the next stop (<code>l l</code> = one leg, shown as its steps and total, e.g. &larr; 6'3" + 2'9" = 9'0"); another direction adds a leg from the end (<code>l l u</code>); a typed length sets the last leg (<code>r 3</code> Enter = 3' right). Letters and arrows are the same. Backspace in the empty box takes back the last step of the preview, or after Enter the last applied path. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg. <b>Enter before any wall</b>, with nothing previewed, starts drawing from the start shown: Draw goes on (the pin reads START · DRAW) and the start stays put; Esc takes it back to Move. Enter on the corner cursor does the same at that corner.</p>
     <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
     <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Land on an existing wall and the area you have fenced off is offered instead. <i>Dictate</i> takes the same commands by voice.</p>
     </section>
@@ -6660,6 +6763,7 @@ function openHelp() {
     </div>`;
   document.body.appendChild(el);
   el.querySelector('.help-x').addEventListener('click', closeHelp);
+  el.querySelector('[data-guide]').addEventListener('click', ev => { ev.preventDefault(); openGuide(); });
   el.querySelectorAll('.help-nav a').forEach(a => a.addEventListener('click', ev => { ev.preventDefault(); toggleHelpChip(a); }));
   el.querySelectorAll('.help-do').forEach(a => {
     const k = a.dataset.do;
@@ -6720,6 +6824,447 @@ function closeHelp() {
   const el = document.getElementById('help-panel');
   if (el) el.remove();
   saveHelpPrefs({ open: false });
+}
+
+// =============================================================================
+// GUIDED TOURS
+// =============================================================================
+// Short tours that point at the real controls: a glowing ring round the part of the
+// screen a step is about (the rest dimmed but still usable) and a small card with
+// what to do and the keys for it. A step that has a `done` test moves on by itself
+// when you actually do the thing; Next always works too. The tour never changes the
+// sketch (not even the mode, which is saved with it): it asks you to act, and only
+// opens the side panel or unfolds a section when a step needs to show it. Nothing
+// of it is in the drawing, exports or saved files; progress lives in this browser.
+//
+// To add a step: add an object to a tour's `steps` below.
+//   at:    where to glow — a HELP_ACTIONS key ('walk', 'cmd', 'export'…), a CSS
+//          selector, or a function returning an element or a screen rect
+//          ({left, top, width, height}); nothing found = no ring, the card still shows.
+//   title, text: what to do. [Enter], [Ctrl+Z], [←] etc. in text become key caps.
+//   need:  { panel: true } opens the side panel; { unfold: 'areas' } unfolds that
+//          section; { focus: 'cmd' } puts the cursor in the walk box.
+//   done:  optional (c) => true once the step is done; c is a snapshot taken when
+//          the step opened (guideSnap). It only counts when seen false and then true
+//          after the step opened, and only while it stays true. Steps without it wait
+//          for Next. So "!state.fenceSelection" means a fence was seen and is gone now.
+//   okAtOpen: text for when done is already true on arrival and that is fine
+//          ("Walk is already on."); without it an already-true test is ignored.
+const GUIDE_KEY = 'cvalrGuide';
+let guideTypedWalls = 0;   // walls typed into the walk box and drawn (addCmd)
+const guideCanvas = () => document.getElementById('canvas-wrap');
+const guideSection = key => () => { const s = sidebarSection(key); return s && (s.classList.contains('folded') ? s.querySelector('h2') : s); };
+// A screen box round a point of the drawing (world feet), or null when not on screen.
+function guideWorldBox(p, r = 16) {
+  if (!p || !viewTransform || galleryActive()) return null;
+  const b = svg.getBoundingClientRect(), v = viewTransform;
+  const x = b.left + p.x * v.scale + v.tx, y = b.top + p.y * v.scale + v.ty;
+  if (x < b.left || x > b.right || y < b.top || y > b.bottom) return null;
+  return { left: x - r, top: y - r, width: 2 * r, height: 2 * r };
+}
+const guidePen = () => { const pts = pathPointsHere(state.segments); return pts[pts.length - 1]; };
+function guideSig() {
+  let n = 0, a = 0;
+  state.shapes.forEach(sh => { n += sh.points.length; a += shapeArea(sh); });
+  return `${state.shapes.length}/${n}/${a.toFixed(2)}`;
+}
+function guideSnap() {
+  return { mode: state.mode, segs: state.segments.length, shapes: state.shapes.length, sig: guideSig(), floor: state.activeFloor,
+    ann: (state.annotations || []).length, typed: guideTypedWalls, theme: document.documentElement.dataset.theme, panel: sidebarCollapsed(), view: userView };
+}
+const GUIDE_TOURS = [
+  { id: 'start', title: 'Get started', blurb: 'Set a start, walk a few walls from the keyboard, close the shape and name it.', steps: [
+    { at: 'walk', title: 'Walk mode', text: 'Everything is drawn in <b>Walk</b>. Click it if it isn\'t already on.', done: () => state.mode === 'walk', okAtOpen: 'Walk is already on.' },
+    { at: guideCanvas, title: 'Pick a start', text: 'Click a green corner of an area, or any blank spot, to put the <b>START</b> there. From the keyboard: an arrow steps a ring from corner to corner and [Enter] starts there.',
+      done: () => state.startPoint !== null || state.segments.length > 0, okAtOpen: 'A start is already picked (click elsewhere to move it).' },
+    { at: () => guideWorldBox(getStart(), 22), need: { focus: 'cmd' }, title: 'Draw from here', text: 'With the walk box empty, press [Enter]: the pin reads <b>START · DRAW</b> and the start stays put. [Tab] switches between <b>Move</b> (orange: moves the pen) and <b>Draw</b> (green: draws walls).',
+      done: () => walkDrawMode || state.segments.length > 0, okAtOpen: 'Draw is already on.' },
+    { at: 'cmd', need: { focus: 'cmd' }, title: 'Preview a wall', text: '<b>Just type; no need to click this box first.</b> Arrows, letters and lengths go into the glowing <b>walk box</b> by themselves (unless you are typing in another box). It shows what you typed, so you can check or fix it there. Press an arrow key [←] [↑] [→] [↓] (or l r u d) to preview a wall to the next lined-up corner. The same arrow again reaches further, another arrow adds a leg, [Backspace] takes a step back. Nothing lined up? Type a length and direction, like <code>12 r</code>.',
+      done: c => !!state.preview || state.segments.length > c.segs, okAtOpen: 'A preview is already showing.' },
+    { at: 'cmd', need: { focus: 'cmd' }, title: 'Enter draws it', text: 'Press [Enter] to draw the previewed walls; nothing counts until Enter. A typed wall such as <code>12 r</code> draws on [Enter] too. [Ctrl+Z] takes a wall back.',
+      done: c => state.segments.length > c.segs },
+    { at: 'cmd', need: { focus: 'cmd' }, title: 'How to type a wall', text: `Type the <b>length</b> (feet, then inches), <b>then the direction</b>, then [Enter]:
+      <table class="g-ex"><tr><td><code>10 r</code></td><td>10'0" right</td></tr>
+      <tr><td><code>10 6 r</code></td><td>10'6" right (or with marks: <code>10'6" r</code>)</td></tr>
+      <tr><td><code>0 8 u</code></td><td>8" up (or <code>8" u</code>)</td></tr>
+      <tr><td><code>10 6 r 45</code></td><td>10'6", turning 45° right of your last wall</td></tr>
+      <tr><td><code>16'4 u, 26'9 r</code></td><td>two walls at once</td></tr></table>
+      An angle goes last, so length first is the safe habit.`,
+      done: c => guideTypedWalls > c.typed },
+    { at: () => state.segments.length ? guideWorldBox(getStart(), 22) : null, need: { focus: 'cmd' }, title: 'Walk back to the start', text: 'Keep going wall by wall. When the pen gets back to the START (glowing), the shape offers to close; [Enter] takes it. If the piece touches another area you are asked whether it is a new area or part of that one. [Esc] steps back one thing at a time and never cancels the walk.',
+      done: c => !!document.getElementById('na-label') || !!document.querySelector('[data-into]') || state.shapes.length > c.shapes, okAtOpen: 'The walk has closed.' },
+    { at: () => (document.getElementById('na-label') || {}).closest?.('.modal') || document.querySelector('[data-into]')?.closest('.modal') || guideSection('areas')(), title: 'Name the area',
+      text: 'When the walk closes, a dialog asks for the area: type a label, pick its type (Enclosed living, Garage, Open deck…) and click <b>OK</b>.', done: c => state.shapes.length > c.shapes },
+    { at: guideSection('areas'), need: { panel: true, unfold: 'areas' }, title: 'Your area', text: 'It is listed under <b>Areas</b> with its size, and <b>Totals</b> adds them up. To change it later, click it in <b>Edit</b>, or right-click it. The other tours cover the next steps.' },
+  ] },
+  { id: 'pieces', title: 'Add or cut a piece', blurb: 'Bump-outs and cut-outs: join a piece to an area, or cut it out of one.', steps: [
+    { at: guideCanvas, title: 'Start on an area', text: 'In <b>Walk</b>, click a corner of the area the piece belongs to, then [Enter] to draw from there.', done: () => state.segments.length > 0 || (state.startPoint !== null && walkDrawMode), okAtOpen: 'A start is set and Draw is on.' },
+    { at: 'cmd', need: { focus: 'cmd' }, title: 'Walk the piece', text: 'Walk round the bump-out (outside the area) or the cut-out (inside it) with the arrows and [Enter], back to the area\'s wall or to the start.',
+      done: () => !!document.querySelector('[data-into]') || !!document.getElementById('na-label'), okAtOpen: 'The piece is closed.' },
+    { at: () => document.querySelector('[data-into]')?.closest('.modal'), title: 'New piece', text: '<b>New area</b> keeps it separate. <b>Add to …</b> joins it to the area it touches. A ticked <b>Also cut out of …</b> removes it from an area it was walked inside, so nothing counts twice. [Enter] takes the highlighted button, [N] tries another outline, [Esc] keeps walking.',
+      done: c => guideSig() !== c.sig },
+    { at: guideSection('areas'), need: { panel: true, unfold: 'areas' }, title: 'Overlaps', text: 'Two areas on one floor that cover the same ground are outlined in dashed red and listed above the areas. <b>Add to “A”</b> keeps the strip in A and cuts it from the other; right-clicking the red strip offers the same.' },
+    { at: 'undo', title: 'One step back', text: 'Each of these is a single step: [Ctrl+Z] puts everything back, [Ctrl+Y] does it again.' },
+  ] },
+  { id: 'basement', title: 'Basement from the main floor', blurb: 'Basement floor, % finished, and copying the main floor\'s outline.', steps: [
+    { at: 'floors', title: 'The basement tab', text: 'Click the <b>basement</b> floor tab. [PageUp] / [PageDown] also step through the floors when you are not typing in a box. No basement floor yet? <b>+ Floor</b> adds one.', done: c => state.activeFloor !== c.floor },
+    { at: 'edit', title: 'Edit the basement', text: 'Draw the basement as usual, or, when the foundation agrees with the walls above, switch to <b>Edit</b> on the basement tab and use <b>Match to main floor outline</b>.', done: () => state.mode === 'edit', okAtOpen: 'Already in Edit.' },
+    { at: guideSection('basement'), need: { panel: true, unfold: 'basement' }, title: 'Basement panel', text: 'Sets the building\'s below-grade area and <b>% finished</b>. Its area follows the main floor unless you type one. (It shows once a building has areas.)' },
+    { at: '[data-act="matchBasement"]', need: { panel: true, unfold: 'basement' }, title: 'Match to main floor outline', text: 'Replaces the basement outline with a copy of the main floor\'s. It shows only when the two differ; [Ctrl+Z] undoes it.' },
+    { at: guideSection('totals'), need: { panel: true, unfold: 'totals' }, title: 'Totals', text: '<b>Totals</b> splits Above-Grade Living Area from the basement\'s finished and unfinished parts.' },
+  ] },
+  { id: 'fence', title: 'Fence: move or delete', blurb: 'Catch corners with a drag, then move them by a typed offset or delete them.', steps: [
+    { at: guideCanvas, title: 'Drag a fence', text: 'Press on empty space and drag a rectangle round the corners you want (in <b>Fence</b>, or in Walk or Edit). When you let go of the mouse, the corners inside are caught.', done: () => !!state.fenceSelection, okAtOpen: 'A fence is already up.' },
+    { at: () => document.getElementById('group-move')?.closest('.section'), need: { panel: true }, title: 'What it caught', text: 'Caught groups are listed with tick boxes; only ticked ones move or delete. Walls with one end caught stretch.' },
+    { at: '#group-move', need: { panel: true }, title: 'Move by an offset', text: 'Type an offset such as <code>3\'6 r</code> (or just <code>r</code> to line up with the next corner) and press [Enter].', done: c => guideSig() !== c.sig },
+    { at: '[data-act="deleteFenced"]', need: { panel: true }, title: 'Or delete it', text: '[Delete] (or <b>Delete fenced</b>) removes whatever was caught whole. [Ctrl+Z] brings it back.' },
+    { at: () => document.querySelector('[data-act="clearFenceSelection"]') || document.getElementById('group-move')?.closest('.section'), need: { panel: true }, title: 'Finished? Clear the fence',
+      text: 'When you are done with it, [Esc] or <b>Clear selection</b> drops the fence (press [Esc] twice if the cursor is in the move box). The corners stay where you put them.', done: () => !state.fenceSelection },   // counts once a fence has been seen during the step and is gone
+  ] },
+  { id: 'measure', title: 'Measure', blurb: 'Measure between any two points; measurements are kept per floor.', steps: [
+    { at: 'measure', okAtOpen: 'Measure is already on.', title: 'Turn on Measure', text: 'Click <b>📏 Measure</b>, or press [M] when the cursor is not in a typing box (an [M] typed in the walk box is just a letter).', done: () => !!state.offsetPick },
+    { at: guideCanvas, title: 'Click two points', text: 'Clicks snap to corners, then walls. Hold [Alt] for a free point, [Shift] to keep the line level or plumb. It stays on for the next one.', done: c => (state.annotations || []).length > c.ann },
+    { at: guideSection('measurements'), need: { panel: true, unfold: 'measurements' }, title: 'The list', text: 'Measurements are listed per floor; × removes one, or click one on the drawing to delete it.' },
+    { at: 'measure', title: 'Finished? Turn Measure off', text: 'When you are done measuring, [Esc] drops a half-made measurement and [Esc] again (or the button) turns Measure off. The measurements stay.', done: () => !state.offsetPick },
+  ] },
+  { id: 'floors', title: 'Floors and buildings', blurb: 'Floor tabs, more floors, and several buildings in one file.', steps: [
+    { at: 'floors', title: 'Floor tabs', text: 'Each floor has a tab. [PageUp] / [PageDown] step through them when you are not typing in a box. Other floors show faded under the one you are on.', done: c => state.activeFloor !== c.floor },
+    { at: 'addfloor', title: 'More floors', text: '<b>+ Floor</b> adds one; <b>Rename</b> and <b>Delete Floor</b> sit beside it. Double-click a blank spot for a floor menu.' },
+    { at: 'building', title: 'Buildings', text: '<b>Building</b> shows one building, or <b>All</b>: a gallery when there are several. Click a building in the gallery to work on it.' },
+    { at: '#floor-bar button[onclick="addBuilding()"]', title: 'Add a building', text: '<b>+ Building</b> adds a named one (Shop, Barn…); <b>Manage…</b> renames, merges or deletes them.' },
+    { at: 'addfiles', title: 'Bring in other sketches', text: '<b>➕ Add files…</b> merges other sketch files in as buildings, placed beside what is here.' },
+  ] },
+  { id: 'export', title: 'Export and saving', blurb: 'The printable sheet, saving, autosave and Recent.', steps: [
+    { at: '#subject-input', title: 'Subject', text: 'The <b>Subject</b> becomes the title on exports.' },
+    { at: 'export', title: 'Export / Preview', text: 'Shows the printable sheet: page size, title, legend, floors side by side or one per building. Save it as PNG or SVG from there.', done: () => !!document.querySelector('.export-modal'), okAtOpen: 'The preview is open.' },
+    { at: 'save', title: 'Save', text: '<b>Save</b> writes the sketch file ([Ctrl+S] too, when you are not typing in a box). In Chrome or Edge, from then on every change is saved to that file automatically.' },
+    { at: '#autosave-chip', title: 'Autosave', text: 'This shows whether autosave is on and when it last saved.' },
+    { at: 'recent', title: 'Recent and Save As', text: '<b>Recent</b> reopens sketches kept in this browser; <b>Save As…</b> saves under a new name and autosave follows it.' },
+    { at: 'appcopy', title: 'Save app copy', text: 'Keeps a frozen copy of this version of the app beside a job, so the sketch reopens the same way years later.' },
+  ] },
+  { id: 'view', title: 'View and layout', blurb: 'Zoom and pan, text size, dark mode, and folding the panel.', steps: [
+    { at: guideCanvas, title: 'Zoom and pan', text: 'The mouse wheel or a touchpad pinch zooms about the pointer; a two-finger slide on a touchpad pans (so does a middle-button drag).', done: c => userView !== c.view },
+    { at: '#zoom-bar', title: 'Zoom bar', text: '<b>−</b> / <b>＋</b> zoom, <b>Fit</b> shows the whole drawing again, and <b>✋</b> lets a plain drag pan.' },
+    { at: '#ui-size', title: 'Bigger or smaller text', text: '<b>A−</b> / <b>A+</b> change the size of the menus, panel and dialogs (Settings too). The drawing keeps its own label size.' },
+    { at: '#theme-toggle', title: 'Dark or light', text: '☾ switches to dark, ☀ to light; Settings has Auto. Exports always stay light.', done: c => document.documentElement.dataset.theme !== c.theme },
+    { at: '#sidebar-tab', title: 'Hide the side panel', text: 'This tab, or [Ctrl+\\], hides the panel; typing still works from the bar at the bottom of the drawing.', done: c => sidebarCollapsed() !== c.panel },
+    { at: () => document.querySelector('#sidebar .section[data-fold] > h2'), need: { panel: true }, title: 'Fold sections', text: 'Click a heading (Areas, Measurements, Basement, Totals) to fold it away or open it again.' },
+    { at: 'header button[onclick="openHelp()"]', title: 'Help and this guide', text: '<b>❓ Help</b> follows what you are doing ([F1] opens it too, when you are not typing in a box). <b>🧭 Guide</b> brings these tours back.' },
+  ] },
+];
+// The keys the app really has (Help > Keyboard), for the menu's cheat sheet.
+const GUIDE_KEYS = [
+  ['[Ctrl+Z]', 'undo'], ['[Ctrl+Y] or [Ctrl+Shift+Z]', 'redo'], ['[Ctrl+S]', 'save (not while typing in a box)'], ['[M]', 'measure (not while typing in a box)'], ['[F1] or [?]', 'help (not while typing in a box)'],
+  ['[PageUp] [PageDown]', 'previous / next floor (not while typing in a box)'], ['[Esc]', 'step back: cancel, deselect, drop a preview leg'], ['[Ctrl+\\]', 'hide / show the side panel'],
+  ['[Delete]', 'remove what the fence caught, or the selected note'],
+  ['[←] [↑] [→] [↓]', 'Walk, box empty: preview to the next lined-up corner (l r u d too)'], ['[Enter]', 'apply the preview; before any wall, draw from the start'],
+  ['[Tab]', 'switch Move / Draw'], ['[Backspace]', 'take back the last preview step'], ['[Shift+→]', 'step the start onto lined-up corners'],
+];
+// Typing a wall: every line checked against the walk box (length first; see PR #59).
+const GUIDE_WALL = [
+  ['10 r', '10\'0" right (<code>10r</code> too)'],
+  ['10 6 r', '10\'6" right: feet, a space, then inches. With marks if you prefer: <code>10\'6" r</code>, <code>10\'6 r</code>; also <code>10.5 r</code>, <code>126" r</code>'],
+  ['0 8 u', '8" up: zero feet, then the inches (<code>8" u</code> too)'],
+  ['10 14 r', 'refused: inches must be under 12 (with the mark, <code>10\'14 r</code> still means 11\'2")'],
+  ['10 6 r 45', '10\'6", turned 45° right of the last wall\'s direction (as the first wall: 45° clockwise from right, so down-right)'],
+  ['10 l 45', '10\'0", turned 45° left of the last wall\'s direction'],
+  ['10 u 45 · 10 d -45', 'angles from straight up or down: plus is clockwise, minus counter-clockwise'],
+  ['16\'4 u, 26\'9 r', 'two walls in one go (commas between walls)'],
+  ['5\'d 2\'l', 'one diagonal wall made of its parts'],
+];
+function guidePrefs() { try { return JSON.parse(localStorage.getItem(GUIDE_KEY)) || {}; } catch (e) { return {}; } }
+function saveGuidePrefs(p) { try { localStorage.setItem(GUIDE_KEY, JSON.stringify({ ...guidePrefs(), ...p })); } catch (e) { /* private window */ } }
+function guideKeys(html) {
+  return html.replace(/\[([^\]]+)\]/g, (m, k) => k === '+' ? '<kbd>+</kbd>' : k.split('+').map(x => `<kbd>${x}</kbd>`).join('+'));
+}
+let guide = null;   // { tour, i, snap, done, doneAt, raf, timer, lastRect }
+function guideOpen() { return !!guide || !!document.getElementById('guide-card'); }
+function guideEls() {
+  let ring = document.getElementById('guide-ring'), card = document.getElementById('guide-card');
+  if (!ring) { ring = document.createElement('div'); ring.id = 'guide-ring'; ring.className = 'ui-overlay'; document.body.appendChild(ring); }
+  if (!card) {
+    card = document.createElement('div'); card.id = 'guide-card'; card.className = 'ui-overlay';
+    card.setAttribute('role', 'dialog'); card.setAttribute('aria-live', 'polite');
+    // Clicking the card never takes the keyboard from the walk box.
+    card.addEventListener('mousedown', e => { if (!e.target.closest('input, textarea, select')) e.preventDefault(); });
+    card.addEventListener('click', guideClick);
+    card.addEventListener('mousedown', e => { if (e.target.closest('.g-head') && card.classList.contains('guide-step')) guideDragStart(e); });
+    document.body.appendChild(card);
+  }
+  return { ring, card };
+}
+function guideClick(e) {
+  const b = e.target.closest('[data-g]');
+  if (!b) return;
+  const a = b.dataset.g;
+  if (a === 'close') closeGuide();
+  else if (a === 'menu') openGuide();
+  else if (a === 'next') guideGo(guide.i + 1);
+  else if (a === 'back') guideGo(guide.i - 1);
+  else if (a === 'skip') openGuide();
+  else if (a === 'tour') startTour(b.dataset.id);
+  else if (a === 'offer-yes') { closeGuideOffer(); openGuide(); }
+  else if (a === 'offer-no') closeGuideOffer();
+}
+// The menu of tours (ticks for the ones finished) and the key cheat sheet.
+function openGuide() {
+  stopGuideLoop(); guide = null;
+  closeGuideOffer();
+  saveGuidePrefs({ offered: true });
+  const { ring, card } = guideEls();
+  ring.hidden = true;
+  const done = new Set(guidePrefs().done || []);
+  card.className = 'ui-overlay guide-menu';
+  card.innerHTML = `
+    <div class="g-head"><b>🧭 Guided tours</b><span style="flex:1"></span><button type="button" class="g-x" data-g="close" title="Close (Esc)">✕</button></div>
+    <p class="g-text">Short tours that point at the real controls. They never change your sketch: you do each step on what is open.</p>
+    <div class="g-tours">${GUIDE_TOURS.map(t => `<button type="button" class="g-tour" data-g="tour" data-id="${t.id}"><span class="g-tick">${done.has(t.id) ? '✓' : ''}</span><span><b>${t.title}</b> <small>${t.steps.length} steps</small><br><small>${t.blurb}</small></span></button>`).join('')}</div>
+    <details class="g-keys"><summary>Typing a wall</summary><table>${GUIDE_WALL.map(([k, d]) => `<tr><td><code>${k}</code></td><td>${d}</td></tr>`).join('')}
+      <tr><td>also works: <code>r</code>, then <code>10 6</code> ${guideKeys('[Enter]')}</td><td>direction first: <code>r</code> previews, the length sets it (feet then inches, as above). No angle (<code>r 10 45</code> is refused with a hint), and in Move (orange) it moves the pen instead of drawing a wall. Length first avoids both.</td></tr></table></details>
+    <details class="g-keys"><summary>Keyboard shortcuts</summary><table>${GUIDE_KEYS.map(([k, d]) => `<tr><td>${guideKeys(k)}</td><td>${d}</td></tr>`).join('')}</table></details>`;
+  guidePlaceCenter(card);
+}
+function startTour(id) {
+  const tour = GUIDE_TOURS.find(t => t.id === id);
+  if (!tour) return;
+  closeGuideOffer();
+  saveGuidePrefs({ offered: true });
+  guide = { tour, i: 0, pos: null, drag: null };
+  guideGo(0);
+  startGuideLoop();
+}
+function guideGo(i) {
+  if (!guide) return;
+  const t = guide.tour;
+  if (i >= t.steps.length) { const d = new Set(guidePrefs().done || []); d.add(t.id); saveGuidePrefs({ done: [...d] }); openGuide(); return; }
+  guide.i = Math.max(0, i);
+  const st = t.steps[guide.i];
+  const need = st.need || {};
+  if (need.panel && sidebarCollapsed()) setSidebarCollapsed(false);
+  if (need.unfold) {
+    const f = foldedSections();
+    if (f.delete(need.unfold)) { try { localStorage.setItem('cvalrFolds', JSON.stringify([...f])); } catch (e) {} document.querySelectorAll(`#sidebar .section[data-fold="${need.unfold}"]`).forEach(s => s.classList.remove('folded')); }
+  }
+  if (need.focus === 'cmd' && state.mode === 'walk' && !document.getElementById('modal-host').children.length) focusWalkInput();
+  guide.snap = guideSnap();
+  // A step counts as done only for a change seen after it opened (its test must be seen
+  // false first) and only while that holds. A test already true on arrival is ignored,
+  // unless the step says that is fine (okAtOpen): then it reads "✓ <okAtOpen>" and waits
+  // for Next. Otherwise a fence dropped before the step opened read as "✓ Done" while a
+  // new fence was plainly up.
+  const pre = guideDoneNow(st);
+  guide.already = pre && !!st.okAtOpen;
+  guide.done = guide.already;
+  guide.armed = !pre;
+  guide.doneAt = 0; guide.lastRect = null; guide.scrolled = false;
+  guideRenderCard();
+  guidePosition(true);
+  const card = document.getElementById('guide-card');
+  card.classList.remove('g-pop'); void card.offsetWidth; card.classList.add('g-pop');
+}
+function guideRenderCard() {
+  const { card } = guideEls();
+  const t = guide.tour, st = t.steps[guide.i], n = t.steps.length, last = guide.i === n - 1;
+  card.className = 'ui-overlay guide-step';
+  card.innerHTML = `
+    <div class="g-arrow" hidden></div>
+    <div class="g-head" title="Drag to move this card"><span class="g-count">${t.title} · ${guide.i + 1} of ${n}</span><span style="flex:1"></span><button type="button" class="g-x" data-g="close" title="Close the guide (Esc when nothing else uses it)">✕</button></div>
+    <div class="g-title">${st.title}</div>
+    <div class="g-text">${guideKeys(st.text)}</div>
+    <div class="g-status">${guideStatus(st)}</div><div class="g-missing" hidden></div>
+    <div class="g-btns"><button type="button" data-g="back" ${guide.i ? '' : 'disabled'}>Back</button><button type="button" class="g-next${guide.done || !st.done ? ' g-primary' : ''}" data-g="next">${last ? 'Finish' : 'Next'}</button><span style="flex:1"></span><button type="button" class="g-plain" data-g="skip" title="Leave this tour for the list of tours">Skip tour</button></div>`;
+}
+function guideTarget(st) {
+  let el = st.at;
+  try {
+    if (typeof el === 'function') el = el();
+    else if (typeof el === 'string') el = HELP_ACTIONS[el] ? HELP_ACTIONS[el].find() : document.querySelector(el);
+  } catch (e) { el = null; }
+  if (!el) return null;
+  if (el.getBoundingClientRect) {
+    const r = el.getBoundingClientRect();
+    if (!r.width && !r.height) return null;
+    return { el, left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+  return el;
+}
+// The card lives on the drawing, never on the side panel or header (it got lost among
+// the panel's own cards): for a target in the panel it sits at the drawing's right
+// edge level with it, for one in the header or floor bar at the drawing's top below
+// it, and otherwise in a corner of the drawing, keeping clear of the target, the
+// floating command bar, the zoom bar, the panel tab and the pinned buttons, and of
+// the sketch itself when the step is about clicking the drawing. It stays where it
+// was between steps whenever that spot still works, and a dragged card stays put.
+const guideOvl = (a, b) => a && b ? Math.max(0, Math.min(a.right, b.right) - Math.max(a.left, b.left)) * Math.max(0, Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)) : 0;
+const guideBox = (x, y, w, h) => ({ left: x, top: y, right: x + w, bottom: y + h });
+function guideElRect(sel) {
+  const e = document.querySelector(sel);
+  if (!e || e.hidden || !e.offsetParent && getComputedStyle(e).position !== 'fixed') return null;
+  const r = e.getBoundingClientRect();
+  return r.width && r.height ? guideBox(r.left - 6, r.top - 6, r.width + 12, r.height + 12) : null;
+}
+// Screen box of what is drawn on this floor (areas and the walk), or null.
+function guideDrawingBox() {
+  if (!viewTransform || galleryActive()) return null;
+  const pts = [];
+  shapesOnFloor(state.activeFloor).forEach(sh => sh.points.forEach(p => pts.push(p)));
+  if (state.segments.length || state.startPoint) pathPointsHere(state.segments).forEach(p => pts.push(p));
+  if (!pts.length) return null;
+  const b = svg.getBoundingClientRect(), v = viewTransform;
+  const xs = pts.map(p => b.left + p.x * v.scale + v.tx), ys = pts.map(p => b.top + p.y * v.scale + v.ty);
+  return { left: Math.min(...xs) - 30, top: Math.min(...ys) - 40, right: Math.max(...xs) + 30, bottom: Math.max(...ys) + 30 };
+}
+function guidePosition(first) {
+  if (!guide) return;
+  const { ring, card } = guideEls();
+  const st = guide.tour.steps[guide.i];
+  let r = guideTarget(st);
+  if (r && r.el && first && r.el.closest('#sidebar')) { r.el.scrollIntoView({ block: 'nearest' }); r = guideTarget(st); }
+  const wrap = guideCanvas(), C = wrap ? wrap.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight };
+  const vw = window.innerWidth, vh = window.innerHeight, cw = card.offsetWidth, ch = card.offsetHeight;
+  const key = [r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : 'none', vw, vh, cw, ch, Math.round(C.left), Math.round(C.top), Math.round(C.width), Math.round(C.height),
+    sidebarCollapsed(), guide.drag ? guide.drag.x + ',' + guide.drag.y : ''].join('|');
+  if (!first && key === guide.lastRect) return;
+  guide.lastRect = key;
+  const miss = card.querySelector('.g-missing');
+  if (miss) { miss.hidden = !!r; miss.textContent = r ? '' : 'It is not on screen right now; the steps still apply when it is.'; }
+  const pad = 6;
+  ring.hidden = !r;
+  // Round a control the ring sits outside it; round the whole drawing it sits 6px inside
+  // the edge, so it reads as a highlight rather than a page border.
+  const inset = !!r && (r.el === wrap || r.width * r.height > 0.3 * vw * vh), rp = inset ? -6 : pad;
+  if (r) Object.assign(ring.style, { left: r.left - rp + 'px', top: r.top - rp + 'px', width: r.width + 2 * rp + 'px', height: r.height + 2 * rp + 'px' });
+  const clampN = (x, a, b) => Math.max(a, Math.min(x, b));
+  let p;
+  if (guide.drag) p = [clampN(guide.drag.x, 8, vw - cw - 8), clampN(guide.drag.y, 8, vh - ch - 8)];
+  else {
+    const m = 12;
+    const big = !!r && (r.el === wrap || r.width * r.height > 0.3 * vw * vh);
+    const T = r ? guideBox(r.left - pad - 4, r.top - pad - 4, r.width + 2 * pad + 8, r.height + 2 * pad + 8) : null;
+    const inCanvasX = C.width >= cw + 2 * m;
+    const xMin = inCanvasX ? C.left + m : 8, xMax = inCanvasX ? C.right - cw - m : vw - cw - 8;
+    const inCanvasY = C.height >= ch + 2 * m;
+    const yMin = inCanvasY ? C.top + m : 8, yMax = inCanvasY ? C.bottom - ch - m : vh - ch - 8;
+    const hard = [big ? null : T, guideElRect('#quickbar'), guideElRect('#zoom-bar'), guideElRect('#sidebar-tab'), guideElRect('#ui-size'), guideElRect('#page-zoom-chip')].filter(Boolean);
+    const soft = big ? guideDrawingBox() : null;
+    const cands = [];
+    if (guide.pos) cands.push(guide.pos);
+    if (r && !big) {
+      const tcx = r.left + r.width / 2, tcy = r.top + r.height / 2;
+      if (r.left >= C.right - 1) cands.push([xMax, tcy - ch / 2]);                 // in the side panel: beside it, on the drawing
+      else if (r.top + r.height <= C.top + 1) cands.push([tcx - cw / 2, yMin]);    // in the header / floor bar: just below it
+      else cands.push([tcx - cw / 2, r.top + r.height + pad + 16], [tcx - cw / 2, r.top - pad - 16 - ch], [r.left + r.width + pad + 16, tcy - ch / 2], [r.left - pad - 16 - cw, tcy - ch / 2]);
+    }
+    cands.push([xMax - 40, yMin], [xMin, yMin], [(xMin + xMax) / 2, yMin], [xMax, yMax], [xMin + 200, yMax], [(xMin + xMax) / 2, yMax]);
+    // Last resort, when the drawing area is under twice the card's height and too small to
+    // hold it clear of the drawing and the target (a short window at large text): above it,
+    // over the header and floor bar, still never over the side panel.
+    const above = Math.max(8, Math.min(C.top - ch - 8, vh - ch - 8));
+    if (C.height < 2 * ch) cands.push({ above: true, xy: [xMax - 40, above] }, { above: true, xy: [xMin, above] }, { above: true, xy: [(xMin + xMax) / 2, above] });
+    let best = null;
+    cands.forEach((c, k) => {
+      const up = !Array.isArray(c), xy = up ? c.xy : c;
+      const q = [clampN(xy[0], xMin, xMax), up ? xy[1] : clampN(xy[1], yMin, yMax)], B = guideBox(q[0], q[1], cw, ch);
+      const h = hard.reduce((a, R) => a + guideOvl(B, R), 0), sft = guideOvl(B, soft);
+      const score = h * 1000 + sft + (up ? 0.5 * cw * ch : 0) + (k === 0 && guide.pos ? -1 : 0);   // a tie keeps the card where it was
+      if (!best || score < best.score) best = { q, score, up };
+    });
+    p = best.q;
+    guide.pos = best.up ? { above: true, xy: p } : p;
+  }
+  card.style.left = Math.round(p[0]) + 'px'; card.style.top = Math.round(p[1]) + 'px';
+  // A pointer on the card's edge toward a target outside it.
+  const arrow = card.querySelector('.g-arrow');
+  if (arrow) {
+    const big = !!r && (r.el === wrap || r.width * r.height > 0.3 * vw * vh);
+    const L = p[0], Tp = p[1], R2 = L + cw, B2 = Tp + ch;
+    let side = null;
+    if (r && !big) {
+      const tcx = r.left + r.width / 2, tcy = r.top + r.height / 2;
+      if (r.left >= R2) side = 'right'; else if (r.left + r.width <= L) side = 'left'; else if (r.top + r.height <= Tp) side = 'top'; else if (r.top >= B2) side = 'bottom';
+      if (side === 'right' || side === 'left') arrow.style.top = clampN(tcy - Tp - 8, 14, ch - 30) + 'px';
+      else if (side) arrow.style.left = clampN(tcx - L - 8, 14, cw - 30) + 'px';
+    }
+    arrow.className = 'g-arrow' + (side ? ' g-' + side : '');
+    arrow.hidden = !side;
+  }
+}
+function guidePlaceCenter(card) {
+  const w = guideCanvas(), b = w ? w.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
+  const cw = card.offsetWidth, h = card.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
+  // Near the top of the drawing, but always wholly on screen (a tall header at 150% text
+  // can push the drawing's top half-way down a small window).
+  const top = b.top + Math.min(40, Math.max(8, (b.height - h) / 2));
+  card.style.left = Math.round(Math.max(8, Math.min(b.left + (b.width - cw) / 2, vw - cw - 8))) + 'px';
+  card.style.top = Math.round(Math.max(8, Math.min(top, vh - h - 8))) + 'px';
+}
+// Drag the step card by its header; it then stays there for the rest of the tour.
+function guideDragStart(e) {
+  if (!guide || e.button !== 0 || e.target.closest('button')) return;
+  const card = document.getElementById('guide-card'), r = card.getBoundingClientRect();
+  const dx = e.clientX - r.left, dy = e.clientY - r.top;
+  card.classList.add('g-dragging');
+  const move = ev => { if (guide) { guide.drag = { x: Math.round(ev.clientX - dx), y: Math.round(ev.clientY - dy) }; guidePosition(false); } };
+  const up = () => { card.classList.remove('g-dragging'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+  window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+}
+function guideDoneNow(st) {
+  if (!st.done) return false;
+  try { return !!st.done(guide.snap); } catch (e) { return false; }
+}
+function guideStatus(st) {
+  if (!st.done) return '';
+  if (guide.already) return `<span class="g-ok">✓ ${st.okAtOpen}</span>`;
+  if (guide.done) return '<span class="g-ok">✓ Done</span>';
+  return '<span class="g-try">Try it now; it moves on when you have.</span>';
+}
+function guideShowStatus(st) {
+  const el = document.querySelector('#guide-card .g-status');
+  if (el) el.innerHTML = guideStatus(st);
+  document.querySelector('#guide-card .g-next')?.classList.toggle('g-primary', guide.done || !st.done);
+}
+function guideTick() {
+  if (!guide) return;
+  const st = guide.tour.steps[guide.i];
+  if (!st.done) return;
+  const ok = guideDoneNow(st);
+  if (!ok) {
+    // Not (or no longer) so: arm it, and take back a tick that no longer holds.
+    const was = guide.done || guide.already;
+    guide.armed = true; guide.done = false; guide.already = false; guide.doneAt = 0;
+    if (was) guideShowStatus(st);
+    return;
+  }
+  if (!guide.done && guide.armed) { guide.done = true; guide.doneAt = performance.now(); guideShowStatus(st); }
+  // Done by doing it, and still so a moment later: move on.
+  if (guide.done && !guide.already && guide.doneAt && performance.now() - guide.doneAt > 700) { guide.doneAt = 0; guideGo(guide.i + 1); }
+}
+function startGuideLoop() {
+  stopGuideLoop();
+  const frame = () => { if (!guide) return; guidePosition(false); guide.raf = requestAnimationFrame(frame); };
+  guide.raf = requestAnimationFrame(frame);
+  guide.timer = setInterval(guideTick, 120);
+}
+function stopGuideLoop() {
+  if (!guide) return;
+  cancelAnimationFrame(guide.raf); clearInterval(guide.timer);
+}
+function closeGuide() {
+  stopGuideLoop(); guide = null;
+  ['guide-ring', 'guide-card'].forEach(id => { const e = document.getElementById(id); if (e) e.remove(); });
+}
+// First run: offer the tour once, never start it by itself.
+function maybeOfferGuide() {
+  if (guidePrefs().offered || guideOpen() || document.getElementById('guide-offer')) return;
+  const el = document.createElement('div');
+  el.id = 'guide-offer'; el.className = 'ui-overlay';
+  el.innerHTML = `<b>New here?</b> Take the 2-minute tour.<div class="g-btns"><button type="button" class="g-primary" data-g="offer-yes">🧭 Take the tour</button><button type="button" class="g-plain" data-g="offer-no">No thanks</button></div>`;
+  el.addEventListener('click', guideClick);
+  (guideCanvas() || document.body).appendChild(el);
+}
+function closeGuideOffer() {
+  const el = document.getElementById('guide-offer');
+  if (el) { el.remove(); saveGuidePrefs({ offered: true }); }
 }
 
 function openAbout() {
@@ -8296,11 +8841,12 @@ window.addEventListener('keydown', (e) => {
   // Last rung of the Esc ladder: nothing open, selected or half-done is left, so Esc
   // takes you back to drawing (Walk, walk box focused). A walk in progress is only
   // refocused, never cancelled.
-  else if (e.key === 'Escape' && state.mode === 'walk' && (state.preview || currentEnclose() || currentCloseOffer())) {
-    // As in the walk box: an offer first, then the last preview leg.
-    if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else cancelWalkPreview();
+  else if (e.key === 'Escape' && state.mode === 'walk' && (state.preview || currentEnclose() || currentCloseOffer() || (drawFromStartOn && walkDrawMode && !state.segments.length))) {
+    // As in the walk box: an offer first, then the last preview leg, then Draw-from-here.
+    if (currentEnclose()) encloseDismiss(); else if (currentCloseOffer()) closeOfferDismiss(); else if (state.preview) cancelWalkPreview(); else leaveDrawFromStart();
     focusWalkInput();
   }
+  else if (e.key === 'Escape' && !mod && guideOpen() && state.mode === 'walk') { closeGuide(); }   // in Walk the last rung would only refocus
   else if (e.key === 'Escape' && !mod) { escapeToWalk(); }
 });
 
@@ -8323,6 +8869,8 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     if (d.type === 'page-update' && d.version && d.version !== mine) showUpdateBanner(d.version);
   });
 }
+
+setTimeout(maybeOfferGuide, 800);
 
 // A newer release reached this device while an older copy was showing (a slow
 // connection makes the service worker fall back to the cached page): the

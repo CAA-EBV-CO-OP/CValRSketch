@@ -185,5 +185,33 @@ joinedWallMove('longer wall moved: neighbour corners on it follow',
 check('cut in the middle of a room is refused', !!shapeWithPiece(basement(), ring([[5, 5], [10, 5], [10, 10], [5, 10]]), 'difference').error, 'no error');
 check('add touching only at a corner is refused', !!shapeWithPiece(mech(), ring([[28, 12], [30, 12], [30, 14], [28, 14]]), 'union').error, 'no error');
 
+// Typed lengths (parseSegment / parseLength): feet first, then inches.
+{
+  const p = vm.runInContext('({ parseSegment, parseLength })', ctx);
+  const seg = t => { try { const s = p.parseSegment(t); return s; } catch (e) { return { error: e.message }; } };
+  const near = (a, b) => Math.abs(a - b) < 1e-9;
+  const wall = (t, len, dx, dy) => { const s = seg(t); check(`"${t}" is ${len} ft`, !s.error && near(s.length, len) && near(s.dx, dx) && near(s.dy, dy), JSON.stringify(s)); };
+  const refused = (t, msg) => { const s = seg(t); check(`"${t}" is refused (${msg})`, !!s.error && s.error.includes(msg), JSON.stringify(s)); };
+  wall('0 8 u', 8 / 12, 0, -8 / 12);
+  wall('0 8u', 8 / 12, 0, -8 / 12);
+  wall("0'8 u", 8 / 12, 0, -8 / 12);
+  wall('8" u', 8 / 12, 0, -8 / 12);
+  wall('10 6 r', 10.5, 10.5, 0);
+  wall(`10' 6" r`, 10.5, 10.5, 0);
+  wall(`10'6"r`, 10.5, 10.5, 0);
+  wall('10 r', 10, 10, 0);
+  const a = seg('10 6 r 45');
+  check('"10 6 r 45" is 10\'6" at 45°', !a.error && near(a.length, 10.5) && a.angle === 45, JSON.stringify(a));
+  refused('0 u', 'above zero');
+  refused('0 0 u', 'above zero');
+  refused('0 14 u', 'inches must be under 12');
+  refused('10 14 r', 'inches must be under 12');
+  wall("10'14 r", 10 + 14 / 12, 10 + 14 / 12, 0);   // with the mark, extra inches carry over as before
+  check('parseLength "10 6" is 10.5 (was 10, the 6 dropped)', near(p.parseLength('10 6'), 10.5), p.parseLength('10 6'));
+  check('parseLength "0 8" is 8"', near(p.parseLength('0 8'), 8 / 12), p.parseLength('0 8'));
+  check('parseLength "10 45" is refused (was 10)', Number.isNaN(p.parseLength('10 45')), p.parseLength('10 45'));
+  check('parseLength "12 ft" still 12', p.parseLength('12 ft') === 12, p.parseLength('12 ft'));
+}
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('\nall passed');
