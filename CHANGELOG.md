@@ -14,6 +14,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.52.0] — 2026-12-01
+
+### Added
+- **Command history bar (optional).** Tick **Command history bar** in Settings and every entry typed into the walk box and accepted is listed along the bottom of the drawing, oldest first, newest in view. Click one to put it back in the box, to run it again or change it first; **Clear** empties the list without touching the drawing. The list is for the session only: it is not saved with the sketch and Undo does not change it. Walls made with the arrow keys or the compass are not typed, so they are not listed. Off by default; desktop only.
+
+---
+
 ## [0.51.2] — 2026-12-01
 
 ### Added

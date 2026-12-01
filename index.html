@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.51.2"></script>
-<script src="dictation.js?v=0.51.2"></script>
+<script src="core.js?v=0.52.0"></script>
+<script src="dictation.js?v=0.52.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -174,7 +174,7 @@
      on-screen position stays where the code puts it. The export preview keeps its
      own size (its page drags measure in its own pixels). */
   :root { --ui-scale: 1; }
-  header, #floor-bar, aside#sidebar, .modal:not(.export-modal), #sidebar-tab, #zoom-bar,
+  header, #floor-bar, aside#sidebar, .modal:not(.export-modal), #sidebar-tab, #zoom-bar, #cmd-history,
   .floor-menu > *, #quickbar > *, .help-panel > * { zoom: var(--ui-scale); }
   .modal:not(.export-modal) { max-height: calc(80vh / var(--ui-scale)); }
   /* The theme switch and A- / A+ sit outside the (scaled) header, fixed in the window's
@@ -233,6 +233,14 @@
   #zoom-bar button:hover { background: #eef3f8; }
   #zoom-bar button.on { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
   #zoom-bar .zb-pct { min-width: 38px; text-align: center; color: #2b3a4a; font-variant-numeric: tabular-nums; }
+  /* Optional bar of what was typed in the walk box (Settings); sits right of the zoom bar. */
+  #cmd-history { position: absolute; left: 215px; right: 12px; bottom: 10px; display: none; align-items: center; gap: 4px; padding: 4px 6px; background: rgba(255,255,255,.92);
+    border: 1px solid #c9d3dd; border-radius: 8px; font-size: 12px; overflow-x: auto; white-space: nowrap; scrollbar-width: thin; }
+  #cmd-history.on { display: flex; }
+  #cmd-history .ch-title { flex: none; color: #5d6b7a; }
+  #cmd-history button { flex: none; border: 1px solid #c9d3dd; background: #fff; border-radius: 5px; height: 22px; padding: 0 7px; cursor: pointer; font-family: ui-monospace, monospace; font-size: 12px; color: #2b3a4a; }
+  #cmd-history button:hover { background: #eef3f8; }
+  #cmd-history button.ch-clear { font-family: inherit; margin-left: auto; color: #5d6b7a; }
   .pdfimp-table th, .pdfimp-table td { padding: 4px 5px; vertical-align: top; }
   .pdfimp-table td:nth-last-child(-n+3), .pdfimp-table th:nth-last-child(-n+3) { white-space: nowrap; }
   .pdfimp-table select { max-width: 150px; font-size: 12px; }
@@ -488,6 +496,9 @@
   html[data-theme="dark"] #zoom-bar button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
   html[data-theme="dark"] #zoom-bar button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   html[data-theme="dark"] #zoom-bar .zb-pct { color: #dbe3ea; }
+  html[data-theme="dark"] #cmd-history { background: rgba(31,37,44,.94); border-color: var(--line); }
+  html[data-theme="dark"] #cmd-history .ch-title, html[data-theme="dark"] #cmd-history button.ch-clear { color: #9fb0c2; }
+  html[data-theme="dark"] #cmd-history button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
 
   /* Inline colours written by the sidebar and dialogs (light greys, pale tints). */
   html[data-theme="dark"] :is(aside, .modal, .floor-menu, .help-panel, #floor-bar, #quickbar) :is([style*="color:#555"], [style*="color: #555"], [style*="color:#666"], [style*="color: #666"], [style*="color:#444"], [style*="color: #444"], [style*="color:#333"], [style*="color:#777"], [style*="color: #777"], [style*="color:#888"], [style*="color: #888"], [style*="color:#999"], [style*="color: #999"], [style*="color:#2b3a4a"]) { color: var(--muted) !important; }
@@ -560,7 +571,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.51.2</span>
+  <span class="version-chip" id="app-version">v0.52.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -629,6 +640,7 @@
     <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
     <button type="button" id="sidebar-tab" onclick="runUiAction('toggleSidebar')" title="Hide the side panel (Ctrl+\)">&#10217;</button>
     <div id="quickbar"></div>
+    <div id="cmd-history"></div>
     <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: two-finger slide on a touchpad, drag with the middle button, or turn on ✋ and drag.">
       <button type="button" onclick="zoomAt(1/ZOOM_STEP)" title="Zoom out">−</button>
       <span class="zb-pct">Fit</span>
@@ -2009,6 +2021,7 @@ const UI_ACTIONS = [
 function runUiAction(id) { const a = UI_ACTIONS.find(x => x.id === id); if (a) a.run(); }
 
 function renderSidebar() {
+  renderCmdHistory();
   const collapsed = sidebarCollapsed();
   const aside = document.getElementById('sidebar'), qb = document.getElementById('quickbar');
   // Collapsed, the same panel HTML (same ids) goes into the floating bar instead, so
@@ -4653,7 +4666,48 @@ function compassDir(dir) {
   input.focus();
 }
 
+// ----- Command history bar (optional, Settings) --------------------------------
+// What was typed into the walk box and accepted, oldest first, for this session only
+// (not saved with the sketch, not touched by Undo). Clicking an entry puts it back in
+// the box to run again or change. Arrow-key and compass walls are not typed, so they
+// are not listed.
+const CMD_HISTORY_MAX = 40;
+let cmdHistory = [];
+function noteCmdHistory(text) {
+  cmdHistory.push(text);
+  if (cmdHistory.length > CMD_HISTORY_MAX) cmdHistory.shift();
+  renderCmdHistory();
+}
+function renderCmdHistory() {
+  const bar = document.getElementById('cmd-history');
+  if (!bar) return;
+  const on = !!state.settings.showCmdHistory && state.mode === 'walk' && cmdHistory.length > 0;
+  bar.classList.toggle('on', on);
+  if (!on) { bar.innerHTML = ''; return; }
+  bar.innerHTML = '<span class="ch-title">Typed:</span>' +
+    cmdHistory.map((t, i) => `<button type="button" data-ch="${i}" title="Put this back in the walk box">${escapeHtml(t)}</button>`).join('') +
+    '<button type="button" class="ch-clear" data-ch="clear" title="Empty this list (the drawing is not changed)">Clear</button>';
+  bar.scrollLeft = bar.scrollWidth;   // newest in view
+}
+document.getElementById('cmd-history').addEventListener('click', ev => {
+  const b = ev.target.closest('button[data-ch]');
+  if (!b) return;
+  if (b.dataset.ch === 'clear') { cmdHistory = []; renderCmdHistory(); return; }
+  const input = document.getElementById('cmd');
+  if (!input) return;
+  input.value = cmdHistory[+b.dataset.ch] || '';
+  input.focus();
+});
 function addCmd() {
+  const before = document.getElementById('cmd');
+  const typed = before ? before.value.trim() : '';
+  // Accepted = it did something. (The box is no guide: a bare direction stays in it.)
+  const sig = () => [state.segments.length, state.shapes.length, state.preview ? state.preview.dir + ':' + state.preview.candIdx : '', document.getElementById('modal-host').children.length].join('|');
+  const was = sig();
+  addCmdRun();
+  if (typed && sig() !== was) noteCmdHistory(typed);
+}
+function addCmdRun() {
   const input = document.getElementById('cmd');
   if (!input) return;
   dropDragFence();
@@ -4683,7 +4737,7 @@ function addCmd() {
     const before = closing[1].trim();
     if (before) {
       input.value = before;
-      addCmd();
+      addCmdRun();
       const left = document.getElementById('cmd');
       if (left && left.value.trim()) { left.value = raw; return; }   // refused: its note is showing
     }
@@ -5130,9 +5184,9 @@ function assemblePolygonFromWalls(walls) {
 function closeWalkToStart() {
   const input = document.getElementById('cmd');
   if (state.mode !== 'walk') return;
+  if (!currentEnclose() && state.segments.filter(s => !s.jump).length < 2) { boxNote(input, 'Nothing to close yet: draw at least two walls, then c.'); return; }
   if (input) input.value = '';
   if (!currentEnclose()) {
-    if (state.segments.filter(s => !s.jump).length < 2) { boxNote(input, 'Nothing to close yet: draw at least two walls, then c.'); return; }
     const pts = pathPointsHere(state.segments);
     const start = pts[0], pen = pts[pts.length - 1];
     if (Math.hypot(pen.x - start.x, pen.y - start.y) > state.settings.autoCloseFeet) snapWalkToPoint(start);
@@ -6297,6 +6351,7 @@ function openSettings() {
         ${settingRow('showVertexDots', 'Show vertex dots when not in edit mode')}
         ${settingRow('showFloorGhosts', 'Show other floors faded as ghosts')}
         ${settingRow('touchpadPan', 'Touchpad: two-finger slide pans the drawing (pinch zooms). Turn off if your mouse wheel pans instead of zooming')}
+        ${settingRow('showCmdHistory', 'Command history bar: list what you type in the walk box along the bottom of the drawing; click an entry to bring it back')}
         ${settingRow('exportIncludeTitle', 'Include subject as title on SVG/PNG exports')}
         ${settingRow('exportIncludeLegend', 'Include legend (fill/line key) on SVG/PNG exports')}
         ${settingRow('confirmDelete', 'Confirm before deleting walls/vertices/shapes')}
@@ -6436,7 +6491,7 @@ function settingRow(key, label) {
 }
 
 function applySettings() {
-  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
+  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','showCmdHistory','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
     state.settings[k] = document.getElementById('set-'+k).checked;
   });
   state.settings.defaultLengthEditMode = document.getElementById('set-default-mode').value;
@@ -6534,6 +6589,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.52.0', '2026-12-01', 'Optional command history bar: turn it on in Settings and everything you type in the walk box is listed along the bottom of the drawing, oldest first. Click an entry to put it back in the box, to run it again or change it. Clear empties the list; the drawing is not touched.'],
   ['0.51.2', '2026-12-01', 'Type c in the walk box to close: it draws the wall straight back to the start, if the pen is not already there, and asks for the area name. It works last in a list too: 5 r, 10 d, l, c draws three walls and closes the rectangle.'],
   ['0.51.1', '2026-12-01', 'Area labels now fit their shape. A name too wide for the walls beside it (Covered entry porch on a 4 ft porch) stacks on two or three lines, breaking between words. It is turned to run up the shape only as a last resort, when even the stacked lines would cross the walls. Type | in the Label box to choose the break yourself. To pick for one area, right-click it and choose Label fit, then click through Auto, One line, Stacked and Rotated; the same choice is in Edit mode under Label. Labels that already fit look the same as before.'],
   ['0.51.0', '2026-12-01', 'Two new area types: Patio and Balcony. Like a deck or porch they are drawn with a dashed outline, show by name in the legend, totals and export captions, and never count in living or basement area. An existing area can be switched in Edit mode (Type). PDF import now brings in an area labelled PATIO or BALCONY as that type instead of as a deck.'],
