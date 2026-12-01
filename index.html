@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.52.0"></script>
-<script src="dictation.js?v=0.52.0"></script>
+<script src="core.js?v=0.52.1"></script>
+<script src="dictation.js?v=0.52.1"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -579,7 +579,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.52.0</span>
+  <span class="version-chip" id="app-version">v0.52.1</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -6678,6 +6678,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.52.1', '2026-12-01', 'Help caught up with the last few weeks: closing with c, the Walls panel, Patio and Balcony, labels that fit, shared walls, lining up from the keyboard, fence tick boxes and Set floor, deleting a measurement on the drawing, the basement split from drawn areas, and the export preview\'s Text size, Subtitle and draggable labels. A new View section covers zoom, sizes, dark mode and the side panel. Guide has a new tour, Type the walls as a list, and Get started now mentions c.'],
   ['0.52.0', '2026-12-01', 'Walls panel: click the small ☰ button beside the zoom buttons (Walk mode) and the walk in progress pops out as text at the right of the drawing, one wall per line. Change a length, delete a line or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. A direction alone (l) lines up with the next corner, and c on the last line closes the walk. Click ☰ or × to put it away; it stays how you left it. Settings can hide the button.'],
   ['0.51.2', '2026-12-01', 'Type c in the walk box to close: it draws the wall straight back to the start, if the pen is not already there, and asks for the area name. It works last in a list too: 5 r, 10 d, l, c draws three walls and closes the rectangle.'],
   ['0.51.1', '2026-12-01', 'Area labels now fit their shape. A name too wide for the walls beside it (Covered entry porch on a 4 ft porch) stacks on two or three lines, breaking between words. It is turned to run up the shape only as a last resort, when even the stacked lines would cross the walls. Type | in the Label box to choose the break yourself. To pick for one area, right-click it and choose Label fit, then click through Auto, One line, Stacked and Rotated; the same choice is in Edit mode under Label. Labels that already fit look the same as before.'],
@@ -6849,6 +6850,13 @@ const HELP_ACTIONS = {
   recent: { find: () => document.querySelector('header button[onclick="openRecentsModal()"]'), run: true },
   appcopy: { find: () => document.querySelector('header button[onclick="confirmSaveAppCopy()"]'), run: true },
   undo: { find: () => document.getElementById('btn-undo') },
+  walls: { find: () => { const b = document.querySelector('#zoom-bar .zb-walls'); return b && b.offsetParent ? b : null; }, mode: 'walk' },
+  zoombar: { find: () => document.getElementById('zoom-bar') },
+  uisize: { find: () => document.getElementById('ui-size') },
+  theme: { find: () => document.getElementById('theme-toggle') },
+  sidetab: { find: () => document.getElementById('sidebar-tab') },
+  labelsize: { find: () => document.getElementById('sketch-font-bar') },
+  guide: { find: () => document.querySelector('header button[onclick="openGuide()"]') },
 };
 function helpSpot(key, on) {
   const a = HELP_ACTIONS[key]; const t = a && a.find();
@@ -6875,7 +6883,7 @@ function helpDo(key) {
   }, 0);
 }
 const HELP_TOPICS = [['walk', 'Walk'], ['edit', 'Edit'], ['split', 'Split'], ['fence', 'Fence'], ['text', 'Text'], ['underlay', 'Image'], ['measure', 'Measure'],
-  ['floors', 'Floors'], ['basement', 'Basement'], ['import', 'Import PDF'], ['export', 'Export & save'], ['keys', 'Keyboard']];
+  ['floors', 'Floors'], ['basement', 'Basement'], ['import', 'Import PDF'], ['export', 'Export & save'], ['view', 'View'], ['keys', 'Keyboard']];
 // The section for what you are doing now: the measure tool, else the mode.
 function helpTopicNow() { return state.offsetPick ? 'measure' : state.mode; }
 // Which sections show: the topics the reader switched on, plus — while Follow is
@@ -6949,7 +6957,7 @@ function openHelp() {
     <p class="help-empty" hidden>Pick one or more topics above, or turn on <b>Follow</b> to see help for what you are doing.</p>
     <section data-topic="walk">
     <h4>Walk — typing walls</h4>
-    <div class="help-do-row"><a href="#" class="help-do" data-do="walk">▶ Walk</a><a href="#" class="help-do" data-do="cmd">⌨ Segment box</a><a href="#" class="help-do" data-do="compass">🧭 Compass</a><a href="#" class="help-do" data-do="dictate">🎤 Dictate</a><a href="#" class="help-do" data-do="offset">↔ Start offset</a></div>
+    <div class="help-do-row"><a href="#" class="help-do" data-do="walk">▶ Walk</a><a href="#" class="help-do" data-do="cmd">⌨ Segment box</a><a href="#" class="help-do" data-do="compass">🧭 Compass</a><a href="#" class="help-do" data-do="dictate">🎤 Dictate</a><a href="#" class="help-do" data-do="offset">↔ Start offset</a><a href="#" class="help-do" data-do="walls">☰ Walls panel</a></div>
     <p><code>&lt;length&gt; &lt;dir&gt; [angle]</code> — length <code>16'4</code>, <code>3'6"</code>, <code>8</code>, <code>0.5</code>, or feet then inches with a space: <code>10 6</code> is 10'6", <code>0 8</code> is 8" (inches under 12); direction <code>r l u d</code>.</p>
     <p><b>Angles:</b> after <code>r</code> / <code>l</code>, the angle is degrees turned from your previous heading — <code>r</code> turns right, <code>l</code> turns left. On the first wall, or with <code>u</code> / <code>d</code>, it is degrees clockwise from that direction.</p>
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
@@ -6957,13 +6965,19 @@ function openHelp() {
     <p><b>Start point:</b> click a green vertex to start there, or a blank spot; Shift+Arrow then steps the start onto aligned vertices. <i>Offset</i> nudges the start along a wall (or any direction) by a typed distance.</p>
     <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); nothing counts until <b>Enter</b>. The <b>same direction again</b> reaches that leg on to the next stop (<code>l l</code> = one leg, shown as its steps and total, e.g. &larr; 6'3" + 2'9" = 9'0"); another direction adds a leg from the end (<code>l l u</code>); a typed length sets the last leg (<code>r 3</code> Enter = 3' right). Letters and arrows are the same. Backspace in the empty box takes back the last step of the preview, or after Enter the last applied path. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg. <b>Enter before any wall</b>, with nothing previewed, starts drawing from the start shown: Draw goes on (the pin reads START · DRAW) and the start stays put; Esc takes it back to Move. Enter on the corner cursor does the same at that corner.</p>
     <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
-    <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Land on an existing wall and the area you have fenced off is offered instead. <i>Dictate</i> takes the same commands by voice.</p>
+    <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Or type <code>c</code> and press Enter: it draws the wall straight back to the start, if the pen is not there yet, and closes. It can end a list too: <code>5 r, 10 d, l, c</code>. Land on an existing wall and the area you have fenced off is offered instead. A piece that touches another area asks whether it is a new area or part of that one, and whether to cut it out of an area it was walked inside. <i>Dictate</i> takes the same commands by voice.</p>
+    <p><b>Naming the area:</b> the dialog asks for a label and a type. The open types (Open deck, Open covered porch, Patio, Balcony, Carport) are drawn with a dashed outline, are listed by name in the legend and totals, and never count as living or basement area.</p>
+    <p><b>Walls panel:</b> the small <b>☰</b> button beside the zoom buttons pops out the walk in progress as text, one wall per line. Change a length, delete a line, or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. <code>l</code> alone lines up with the next corner, <code>move 5 l</code> moves the pen without a wall, and <code>c</code> on the last line closes. ☰ or × puts it away; Settings can hide the button.</p>
+    <p><b>Side panel hidden</b> (Ctrl+\\): the walk box, previews and offers float at the bottom of the drawing, so typing carries on.</p>
     </section>
     <section data-topic="edit">
     <h4>Edit</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="edit">▶ Edit</a></div>
-    <p>Click a <b>wall</b> to change its length, move it, bow it into a curve, or re-walk it (the shape reopens at that wall so you can type replacement legs). Click a <b>corner</b> to move or delete it, or <b>drag</b> it with the mouse: it snaps to other corners and to the inch, and hold <b>Ctrl</b> while dragging to square it up so its walls run exactly plumb or level. Click inside an <b>area</b> to change its label, type, floor, building or fill, copy it to a typed offset, or move it. Dimension and area labels drag to tidy spots.</p>
-    <p><b>Right-click</b> an area, a wall or a corner for a short menu of what you can do with it. An area offers move or copy (by a typed offset such as <code>10 6 r</code>, by dragging, which lines up with other areas, or by picking two points), Rename, Change floor, Edit and Delete. A wall offers Move by offset, Insert vertex and Remove; a corner, Move by offset and Delete. Esc closes the menu. Right-clicking an area also works in Walk mode between walks.</p>
+    <p>Click a <b>wall</b> to change its length, move it, bow it into a curve, or re-walk it (the shape reopens at that wall so you can type replacement legs). Click a <b>corner</b> to move or delete it, or <b>drag</b> it with the mouse: it snaps to other corners and to the inch, and hold <b>Ctrl</b> while dragging to square it up so its walls run exactly plumb or level. Click inside an <b>area</b> to change its label, type, floor, building or fill, copy it to a typed offset, or move it. Dimension and area labels drag to tidy spots (in Walk too, between walks).</p>
+    <p><b>Area labels:</b> a name too wide for the walls beside it stacks on two or three lines by itself, and is turned to run up the shape only when even that will not fit. Type <code>|</code> in the Label box to choose where it breaks. <i>Label fit</i> (under Label, or on the right-click menu, where you can click through the choices) sets one area to Auto, One line, Stacked or Rotated.</p>
+    <p><b>Shared walls:</b> moving a wall or corner that another area shares moves that area's wall too; untick <i>Also move …</i> in the sidebar to move only one.</p>
+    <p><b>Line up from the keyboard:</b> with a wall or corner selected, just start typing. A direction alone (<code>r</code>, or an arrow) then Enter lines it up with the next corner that way; a distance and a direction (<code>3'6 r</code>) moves it by that much.</p>
+    <p><b>Right-click</b> an area, a wall or a corner for a short menu of what you can do with it. An area offers move or copy (by a typed offset such as <code>10 6 r</code>, by dragging, which lines up with other areas, or by picking two points), Rename, Label fit, Change floor, Edit and Delete. A wall offers Move by offset, Insert vertex and Remove; a corner, Move by offset and Delete. Esc closes the menu. Right-clicking also works in Walk mode between walks: an area, or a corner or wall to move it, delete it or open it in Edit.</p>
     </section>
     <section data-topic="split">
     <h4>Split</h4>
@@ -6973,7 +6987,8 @@ function openHelp() {
     <section data-topic="fence">
     <h4>Fence</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="fence">▶ Fence</a></div>
-    <p>Drag a rectangle on the canvas: corners inside it are captured. Type an offset and <i>Move</i> — walls with both ends captured move, walls crossing the fence stretch. <i>Delete fenced</i> (or Delete) removes whatever was captured whole: shapes, an unfinished walk, measurements.</p>
+    <p>Drag a rectangle on the canvas: corners inside it are captured. The same drag works in Walk and Edit, on empty space or inside an area. What was caught is listed with tick boxes, and only ticked groups move or delete.</p>
+    <p>Type an offset and press Enter (no need to click the box first), or a direction alone to line up with the next corner: walls with both ends captured move, walls crossing the fence stretch. <i>Set floor</i> moves every shape captured whole to another floor. <i>Delete fenced</i> (or Delete) removes whatever was captured whole: shapes, an unfinished walk, measurements. Measure can be used while a fence is up. Esc or <i>Clear selection</i> drops the fence.</p>
     </section>
     <section data-topic="text">
     <h4>Text</h4>
@@ -6988,7 +7003,7 @@ function openHelp() {
     <section data-topic="measure">
     <h4>📏 Measure</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="measure">📏 Measure</a><a href="#" class="help-do" data-do="measurelist">Measurements list</a></div>
-    <p>Click <b>📏 Measure</b> (or press M), then any two points. Clicks snap to corners, then walls; Alt places a free point, Shift keeps the line level or plumb. It stays on for the next one; Esc drops a half-made measurement, Esc again (or <i>Done measuring</i>) turns it off. Measurements belong to their floor; × in the sidebar list removes one.</p>
+    <p>Click <b>📏 Measure</b> (or press M), then any two points. Clicks snap to corners, then walls; Alt places a free point, Shift keeps the line level or plumb. It stays on for the next one; Esc drops a half-made measurement, Esc again (or <i>Done measuring</i>) turns it off. Measurements belong to their floor; × in the sidebar list removes one, or click one on the drawing and press Delete. Pointing at a row in the list highlights it on the drawing, and <i>Clear all</i> clears only the floor you are on.</p>
     </section>
     <section data-topic="floors">
     <h4>Floors and buildings</h4>
@@ -7000,21 +7015,32 @@ function openHelp() {
     <h4>Basement</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="basement">Basement panel</a></div>
     <p>The Basement panel declares a building's below-grade area and % finished. Its area follows the main floor unless you type one. When the basement you drew (or imported) differs from the main floor but the foundation you measured agrees with the walls above, <i>Match to main floor outline</i> — on the basement tab in Edit, or in the Basement panel — replaces the basement shape with a copy of the main floor's outline.</p>
+    <p>When both finished and unfinished areas are drawn on the basement floor, the finished / unfinished split comes from them; <i>Set % by hand</i> goes back to a typed figure. Decks, patios and other open areas on the basement floor are left alone and never count in the basement area.</p>
     </section>
     <section data-topic="import">
     <h4>📐 Import PDF</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="import">📐 Import PDF…</a></div>
-    <p>An iGUIDE floor-plan PDF becomes the sketch: every floor traced from the drawing, the garage and other excluded rooms split off, decks and porches traced, floors stacked over the main floor. The dialog checks each floor against iGUIDE's stated area and flags placements to check. The PDF is read on your computer, never uploaded; it needs the hosted app or a local web server.</p>
+    <p>An iGUIDE floor-plan PDF becomes the sketch: every floor traced from the drawing, the garage and other excluded rooms split off, decks, porches, patios and balconies traced as their own types, floors stacked over the main floor. The dialog checks each floor against iGUIDE's stated area and flags placements to check. The PDF is read on your computer, never uploaded; it needs the hosted app or a local web server.</p>
     </section>
     <section data-topic="export">
     <h4>Export and saving</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="export">🖨 Export / Preview</a><a href="#" class="help-do" data-do="save">Save</a><a href="#" class="help-do" data-do="saveas">Save As…</a><a href="#" class="help-do" data-do="recent">📂 Recent</a><a href="#" class="help-do" data-do="appcopy">💾 Save app copy</a></div>
     <p><i>Export / Preview</i> shows the printable sheet — page size, title, legend, floors side by side or one per building — and saves PNG or SVG. <i>Save</i> (Ctrl+S) / <i>Save As…</i> write the sketch file; in Chrome or Edge the file you saved or loaded is then autosaved after every change. <i>Recent</i> reopens sketches kept in this browser. <i>Save app copy</i> keeps a frozen copy of this version of the app beside a job.</p>
+    <p><b>In the preview:</b> <i>Text size</i> resizes the labels as you drag it, <i>Subtitle</i> sets the line under the title, and wall lengths and area labels can be dragged on the page to tidy it. The window resizes from its bottom-right corner. Each floor's caption lists living area apart from garage, deck and other areas. Exports always come out light, whatever the theme on screen.</p>
+    </section>
+    <section data-topic="view">
+    <h4>View and layout</h4>
+    <div class="help-do-row"><a href="#" class="help-do" data-do="zoombar">Zoom buttons</a><a href="#" class="help-do" data-do="labelsize">Label size</a><a href="#" class="help-do" data-do="uisize">A− / A+</a><a href="#" class="help-do" data-do="theme">☾ Dark / light</a><a href="#" class="help-do" data-do="sidetab">Side panel tab</a><a href="#" class="help-do" data-do="guide">🧭 Guide</a></div>
+    <p><b>Zoom and pan:</b> the mouse wheel or a touchpad pinch zooms about the pointer; a two-finger slide on a touchpad, or a middle-button drag, pans. <b>Fit</b> shows the whole drawing again and ✋ lets a plain drag pan. Settings has a switch if your mouse wheel pans instead of zooming.</p>
+    <p><b>Sizes:</b> <b>A−</b> / <b>A+</b> change the text of the menus, panel and dialogs. <i>Label size</i> above the drawing changes the labels on the drawing itself, up to 300%.</p>
+    <p><b>Dark or light:</b> ☾ / ☀ in the header switches; Settings › Theme also has Auto, which follows your computer.</p>
+    <p><b>Side panel:</b> the tab at the top right of the drawing, or Ctrl+\\, hides it and brings it back. In the panel, the Areas, Measurements, Basement and Totals headings fold with a click.</p>
+    <p><b>Guided tours:</b> 🧭 Guide, beside Help, walks through the common jobs one step at a time and never changes your sketch.</p>
     </section>
     <section data-topic="keys">
     <h4>Keyboard</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="undo">↶ Undo</a><a href="#" class="help-do" data-do="measure">📏 Measure</a></div>
-    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, a two-finger slide on a touchpad (or middle-drag) pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again reaches further, another adds a leg, Enter applies the path (Tab switches Move / Draw), Backspace takes back the last step; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
+    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, a two-finger slide on a touchpad (or middle-drag) pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note or measurement · <code>c</code> then Enter in the walk box closes the walk · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again reaches further, another adds a leg, Enter applies the path (Tab switches Move / Draw), Backspace takes back the last step; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
     </section>
     </div>`;
   document.body.appendChild(el);
@@ -7147,11 +7173,26 @@ const GUIDE_TOURS = [
       <tr><td><code>16'4 u, 26'9 r</code></td><td>two walls at once</td></tr></table>
       An angle goes last, so length first is the safe habit.`,
       done: c => guideTypedWalls > c.typed },
-    { at: () => state.segments.length ? guideWorldBox(getStart(), 22) : null, need: { focus: 'cmd' }, title: 'Walk back to the start', text: 'Keep going wall by wall. When the pen gets back to the START (glowing), the shape offers to close; [Enter] takes it. If the piece touches another area you are asked whether it is a new area or part of that one. [Esc] steps back one thing at a time and never cancels the walk.',
+    { at: () => state.segments.length ? guideWorldBox(getStart(), 22) : null, need: { focus: 'cmd' }, title: 'Walk back to the start', text: 'Keep going wall by wall. When the pen gets back to the START (glowing), the shape offers to close; [Enter] takes it. Shortcut: type <code>c</code> and [Enter] to draw the last wall straight back to the start and close. If the piece touches another area you are asked whether it is a new area or part of that one. [Esc] steps back one thing at a time and never cancels the walk.',
       done: c => !!document.getElementById('na-label') || !!document.querySelector('[data-into]') || state.shapes.length > c.shapes, okAtOpen: 'The walk has closed.' },
     { at: () => (document.getElementById('na-label') || {}).closest?.('.modal') || document.querySelector('[data-into]')?.closest('.modal') || guideSection('areas')(), title: 'Name the area',
-      text: 'When the walk closes, a dialog asks for the area: type a label, pick its type (Enclosed living, Garage, Open deck…) and click <b>OK</b>.', done: c => state.shapes.length > c.shapes },
-    { at: guideSection('areas'), need: { panel: true, unfold: 'areas' }, title: 'Your area', text: 'It is listed under <b>Areas</b> with its size, and <b>Totals</b> adds them up. To change it later, click it in <b>Edit</b>, or right-click it. The other tours cover the next steps.' },
+      text: 'When the walk closes, a dialog asks for the area: type a label, pick its type (Enclosed living, Garage, Open deck, Patio…) and click <b>OK</b>.', done: c => state.shapes.length > c.shapes },
+    { at: guideSection('areas'), need: { panel: true, unfold: 'areas' }, title: 'Your area', text: 'It is listed under <b>Areas</b> with its size, and <b>Totals</b> adds them up. To change it later, click it in <b>Edit</b>, or right-click it. A name too wide for its walls stacks on two or three lines by itself; right-click › <b>Label fit</b> changes that for one area. The other tours cover the next steps.' },
+  ] },
+  { id: 'walls', title: 'Type the walls as a list', blurb: 'The Walls panel: the walk as text, one wall per line, that you can change.', steps: [
+    { at: 'walk', title: 'Walk mode', text: 'The Walls panel belongs to <b>Walk</b>. Click it if it isn\'t already on.', done: () => state.mode === 'walk', okAtOpen: 'Walk is already on.' },
+    { at: '#zoom-bar .zb-walls', title: 'Pop out the panel', text: 'Click the small <b>☰</b> button beside the zoom buttons. The panel opens at the right of the drawing and stays out of the way until you ask for it. (Not there? Settings › <b>Walls button</b>.)',
+      done: () => wallsOpen, okAtOpen: 'The panel is already open.' },
+    { at: '#walls-text', title: 'One wall per line', text: `Type a wall and press [Enter]; it is drawn at once. Carry on down the list:
+      <table class="g-ex"><tr><td><code>23 r</code></td><td>23'0" right</td></tr>
+      <tr><td><code>22 u</code></td><td>22'0" up</td></tr>
+      <tr><td><code>l</code></td><td>left, to line up with the start</td></tr></table>
+      Lines read the same as in the walk box; the direction may come first (<code>L23'</code>).`,
+      done: c => state.segments.length > c.segs },
+    { at: '#walls-text', title: 'Change a line', text: 'Click into any line, change the length (or delete the line) and press [Enter]: that wall changes and the rest follow. [Ctrl+Z] undoes it. A line that cannot be read is named under the box and nothing changes.' },
+    { at: '#walls-text', title: 'c closes', text: 'On a new last line type <code>c</code> and press [Enter]: the wall back to the start is drawn if needed, and the area is named as usual.',
+      done: c => !!document.getElementById('na-label') || !!document.querySelector('[data-into]') || state.shapes.length > c.shapes },
+    { at: '#zoom-bar .zb-walls', title: 'Put it away', text: '<b>☰</b> again, or the panel\'s <b>×</b>, closes it. It comes back the way you left it next time.', done: () => !wallsOpen },
   ] },
   { id: 'pieces', title: 'Add or cut a piece', blurb: 'Bump-outs and cut-outs: join a piece to an area, or cut it out of one.', steps: [
     { at: guideCanvas, title: 'Start on an area', text: 'In <b>Walk</b>, click a corner of the area the piece belongs to, then [Enter] to draw from there.', done: () => state.segments.length > 0 || (state.startPoint !== null && walkDrawMode), okAtOpen: 'A start is set and Draw is on.' },
@@ -7200,7 +7241,7 @@ const GUIDE_TOURS = [
   ] },
   { id: 'view', title: 'View and layout', blurb: 'Zoom and pan, text size, dark mode, and folding the panel.', steps: [
     { at: guideCanvas, title: 'Zoom and pan', text: 'The mouse wheel or a touchpad pinch zooms about the pointer; a two-finger slide on a touchpad pans (so does a middle-button drag).', done: c => userView !== c.view },
-    { at: '#zoom-bar', title: 'Zoom bar', text: '<b>−</b> / <b>＋</b> zoom, <b>Fit</b> shows the whole drawing again, and <b>✋</b> lets a plain drag pan.' },
+    { at: '#zoom-bar', title: 'Zoom bar', text: '<b>−</b> / <b>＋</b> zoom, <b>Fit</b> shows the whole drawing again, <b>✋</b> lets a plain drag pan, and <b>☰</b> pops out the Walls panel (the walk as text) in Walk mode.' },
     { at: '#ui-size', title: 'Bigger or smaller text', text: '<b>A−</b> / <b>A+</b> change the size of the menus, panel and dialogs (Settings too). The drawing keeps its own label size.' },
     { at: '#theme-toggle', title: 'Dark or light', text: '☾ switches to dark, ☀ to light; Settings has Auto. Exports always stay light.', done: c => document.documentElement.dataset.theme !== c.theme },
     { at: '#sidebar-tab', title: 'Hide the side panel', text: 'This tab, or [Ctrl+\\], hides the panel; typing still works from the bar at the bottom of the drawing.', done: c => sidebarCollapsed() !== c.panel },
@@ -7212,7 +7253,7 @@ const GUIDE_TOURS = [
 const GUIDE_KEYS = [
   ['[Ctrl+Z]', 'undo'], ['[Ctrl+Y] or [Ctrl+Shift+Z]', 'redo'], ['[Ctrl+S]', 'save (not while typing in a box)'], ['[M]', 'measure (not while typing in a box)'], ['[F1] or [?]', 'help (not while typing in a box)'],
   ['[PageUp] [PageDown]', 'previous / next floor (not while typing in a box)'], ['[Esc]', 'step back: cancel, deselect, drop a preview leg'], ['[Ctrl+\\]', 'hide / show the side panel'],
-  ['[Delete]', 'remove what the fence caught, or the selected note'],
+  ['[Delete]', 'remove what the fence caught, or the selected note or measurement'],
   ['[←] [↑] [→] [↓]', 'Walk, box empty: preview to the next lined-up corner (l r u d too)'], ['[Enter]', 'apply the preview; before any wall, draw from the start'],
   ['[Tab]', 'switch Move / Draw'], ['[Backspace]', 'take back the last preview step'], ['[Shift+→]', 'step the start onto lined-up corners'],
 ];
@@ -7227,6 +7268,7 @@ const GUIDE_WALL = [
   ['10 u 45 · 10 d -45', 'angles from straight up or down: plus is clockwise, minus counter-clockwise'],
   ['16\'4 u, 26\'9 r', 'two walls in one go (commas between walls)'],
   ['5\'d 2\'l', 'one diagonal wall made of its parts'],
+  ['c', 'close: a wall straight back to the start if needed, then name the area. Last in a list too: <code>5 r, 10 d, l, c</code>'],
 ];
 function guidePrefs() { try { return JSON.parse(localStorage.getItem(GUIDE_KEY)) || {}; } catch (e) { return {}; } }
 function saveGuidePrefs(p) { try { localStorage.setItem(GUIDE_KEY, JSON.stringify({ ...guidePrefs(), ...p })); } catch (e) { /* private window */ } }

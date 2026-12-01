@@ -14,6 +14,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.52.1] — 2026-12-01
+
+### Changed
+- **Help is up to date with the last few weeks (0.45 to 0.52).** Checked section by section against the What's new list, and filled in:
+  - **Walk:** closing with `c`; what happens when a piece touches another area; the area types that never count as living area (Open deck, Open covered porch, Patio, Balcony, Carport); the Walls panel; typing with the side panel hidden.
+  - **Edit:** labels that stack or turn to fit, `|` to choose the break, and Label fit; shared walls and *Also move*; lining up or moving a selected wall or corner by just typing; the right-click menu in Walk mode.
+  - **Fence:** dragging a fence from Walk or Edit, the tick boxes, typing the move without clicking the box, *Set floor*.
+  - **Measure:** selecting a measurement on the drawing to delete it, the list highlight, *Clear all* per floor.
+  - **Basement:** the finished / unfinished split taken from drawn areas, and *Set % by hand*.
+  - **Import PDF:** patios and balconies come in as their own types.
+  - **Export:** the preview's Text size, Subtitle, draggable labels and resizable window; captions; exports always light.
+  - **Keyboard:** `c` to close; Delete on a selected measurement.
+- **New Help section, View and layout:** zoom and pan, interface text size and drawing label size, dark or light, hiding the side panel and folding its sections, and the guided tours. Help's buttons there show where each control is.
+
+### Added
+- **Guided tour: Type the walls as a list.** Opens the Walls panel from its ☰ button, adds walls a line at a time, changes one, closes with `c` and puts the panel away. **Get started** now mentions `c` and Label fit, and the View tour points out the ☰ button.
+
+---
+
 ## [0.52.0] — 2026-12-01
 
 ### Added
