@@ -527,6 +527,8 @@
   html[data-theme="dark"] #walls-panel .wp-status.err { color: #ff8a80; }
   html[data-theme="dark"] #walls-panel .wp-status.ok { color: #7ee2a8; }
   html[data-theme="dark"] #walls-panel textarea[readonly] { background: #1b2026; color: #b9c4cf; }
+  html[data-theme="dark"] .overlap-note[style*="#fff4e0"] { background: #3a2c12 !important; border-color: #a8731a !important; color: #ffd591 !important; }
+  html[data-theme="dark"] .overlap-note[style*="#fff4e0"] button { background: #2a2110 !important; color: #ffd591 !important; border-color: #a8731a !important; }
   html[data-theme="dark"] #walls-panel .wp-rows { background: #1b2026; color: #b9c4cf; border-color: #46515c; }
   html[data-theme="dark"] #walls-panel .wp-row:hover { background: #2a333d; }
   html[data-theme="dark"] #walls-panel .wp-row.hot { background: #e08a00; color: #14181d; }
@@ -1490,6 +1492,7 @@ function render() {
   // Current in-progress segments
   if (state.segments.length) renderInProgress(W);
   renderOverlaps(W);
+  renderExtraCorners(W);
   renderCornerCursor(W);
   noteWalkProgress();
   if (state.segments.length && state.mode === 'walk') renderEnclose(W);
@@ -2441,6 +2444,7 @@ function sidebarFence() {
       <div class="help">${intro}</div>
       ${ticks}
       ${moveBlock}
+      ${sel ? `<div style="margin-top:8px;">${straightNotes()}</div>` : ''}
     </div>
   `;
 }
@@ -3710,7 +3714,7 @@ function overlapNotes() {
       <button data-act="overlapZoom" data-id="${i}" title="Zoom to the overlap" style="display:block;width:100%;text-align:left;padding:0;margin:0 0 6px;font-size:13px;background:none;border:none;color:#b71c1c;cursor:pointer;">&#9888; ${escapeHtml(o.a.label || 'Area')} and ${escapeHtml(o.b.label || 'Area')} overlap: ${Math.max(1, Math.round(o.area))} sf</button>
       <div style="display:flex;gap:6px;">${give(o.a, o.b, 'toA')}${give(o.b, o.a, 'toB')}</div>
     </div>`;
-  }).join('');
+  }).join('') + straightNotes();
 }
 // For the right-click menu (PR #50 calls it when present): the overlap under world
 // point `w`, as { title, items: [{ text, disabled, reason, run }] }, or null.
@@ -4092,6 +4096,7 @@ function sidebarAction(e) {
     case 'undo': undoHistory(); break;
     case 'closeShape': closeShape(); break;
     case 'overlapZoom': zoomToOverlap(+id); break;
+    case 'mergeStraight': { const sh = state.shapes.find(x => x.id === +id); if (sh) mergeStraightWallsOf(sh); break; }
     case 'overlapGive': { const [oi, side] = String(id).split(':'); giveOverlap(+oi, side); break; }
     case 'offerHelp': if (!openOfferHelp.delete(id)) openOfferHelp.add(id); render(); focusWalkInput(); break;
     case 'deleteFenced': deleteFenced(); break;
@@ -4828,10 +4833,45 @@ function litWall(d) {
   addEl('path', { d, class: 'ui-overlay wall-lit' });
   addEl('path', { d, class: 'ui-overlay wall-lit-core' });
 }
-// Corners of an area that a merge would remove (doubled, or part-way along a straight wall).
-function straightCornerCount(sh) {
+// Corners of an area that a merge would remove (doubled, or part-way along a straight
+// wall): the points themselves, worked out on a copy and kept until the outline changes.
+const extraCornerCache = new Map();
+function extraCorners(sh) {
+  const sig = sh.points.map(q => q.x.toFixed(4) + ',' + q.y.toFixed(4)).join(';') + '|' + JSON.stringify(sh.arcs || {});
+  const hit = extraCornerCache.get(sh.id);
+  if (hit && hit.sig === sig) return hit.pts;
   const probe = { points: sh.points.map(q => ({ x: q.x, y: q.y })), arcs: sh.arcs ? { ...sh.arcs } : undefined, segments: [] };
-  try { return mergeStraightWalls(probe); } catch (e) { return 0; }
+  let pts = [];
+  try {
+    if (mergeStraightWalls(probe)) {
+      // What is left is matched off one for one, so a doubled corner counts once as extra.
+      const left = probe.points.slice(0, -1).map(q => q.x.toFixed(4) + ',' + q.y.toFixed(4));
+      pts = sh.points.slice(0, -1).filter(q => { const k = left.indexOf(q.x.toFixed(4) + ',' + q.y.toFixed(4)); if (k < 0) return true; left.splice(k, 1); return false; });
+    }
+  } catch (e) { pts = []; }
+  extraCornerCache.set(sh.id, { sig, pts });
+  return pts;
+}
+function straightCornerCount(sh) { return extraCorners(sh).length; }
+// Areas on the floor in view with something to merge.
+function areasToMerge() { return galleryActive() ? [] : shapesOnFloor(state.activeFloor).filter(sh => straightCornerCount(sh) > 0); }
+// On the drawing: an amber ring round each corner a merge would take, so a wall in
+// pieces can be seen for what it is. Screen only.
+function renderExtraCorners(W) {
+  areasToMerge().forEach(sh => extraCorners(sh).forEach(q => {
+    const c = W(q);
+    addEl('circle', { cx: c.x, cy: c.y, r: 11, fill: 'none', stroke: '#e08a00', 'stroke-width': 2.5, 'stroke-dasharray': '4,3', class: 'ui-overlay', 'pointer-events': 'none' });
+  }));
+}
+// In the side panel, above the areas (and with the fence): which area, how many, and the button.
+function straightNotes() {
+  return areasToMerge().map(sh => {
+    const n = straightCornerCount(sh), name = escapeHtml(plainLabel(sh.label) || 'Area');
+    return `<div class="overlap-note" style="margin:0 0 8px;padding:6px 8px;background:#fff4e0;border:1px solid #e0a040;border-radius:4px;color:#7a4a00;">
+      <div style="font-size:13px;margin:0 0 6px;">&#9888; &ldquo;${name}&rdquo; has a wall in pieces: ${n} extra corner${n === 1 ? '' : 's'}, ringed on the drawing.</div>
+      <button data-act="mergeStraight" data-id="${sh.id}" title="Join walls that run on in one straight line into single walls. The area does not change; Ctrl+Z undoes it." style="width:100%;font-size:12px;padding:5px 6px;background:#fff;color:#7a4a00;border:1px solid #e0a040;border-radius:4px;cursor:pointer;">Merge straight walls in &ldquo;${name}&rdquo;</button>
+    </div>`;
+  }).join('');
 }
 function mergeStraightWallsOf(sh) {
   if (!straightCornerCount(sh)) return 0;
@@ -6238,8 +6278,22 @@ function openElementMenu(ev, kind, sh, idx) {
       case 'mergeStraight': {
         const n = mergeStraightWallsOf(sh);
         if (n) return closeFloorMenu();
-        menu.innerHTML = title + '<div class="hint">Nothing to merge: no doubled corners, and no corner part-way along a straight wall.</div>';
-        return place();
+        // A wall in pieces often belongs to the area on the other side of the line.
+        const others = areasToMerge().filter(o => o.id !== sh.id);
+        const here = escapeHtml(plainLabel(sh.label) || 'This area');
+        if (!others.length) {
+          menu.innerHTML = title + '<div class="hint">Nothing to merge: no doubled corners, and no corner part-way along a straight wall, in any area on this floor.</div>';
+          return place();
+        }
+        menu.innerHTML = title + '<div class="hint">' + here + '’s own walls are already single. The pieces belong to:</div>' +
+          others.map(o => { const k = straightCornerCount(o); return '<button data-elmerge="' + o.id + '"><span>Merge in “' + escapeHtml(plainLabel(o.label) || 'Area') + '”</span><span class="area">' + k + ' corner' + (k === 1 ? '' : 's') + '</span></button>'; }).join('');
+        place();
+        menu.querySelectorAll('button[data-elmerge]').forEach(btn => btn.addEventListener('click', () => {
+          const o = state.shapes.find(x => x.id === +btn.dataset.elmerge);
+          closeFloorMenu();
+          if (o) mergeStraightWallsOf(o);
+        }));
+        return;
       }
       case 'labelFit': {
         // Stays open, so each layout can be tried in turn on the drawing behind it.
@@ -7150,7 +7204,7 @@ function openHelp() {
     <div class="help-do-row"><a href="#" class="help-do" data-do="edit">▶ Edit</a></div>
     <p>Click a <b>wall</b> to change its length, move it, bow it into a curve, or re-walk it (the shape reopens at that wall so you can type replacement legs). Click a <b>corner</b> to move or delete it, or <b>drag</b> it with the mouse: it snaps to other corners and to the inch, and hold <b>Ctrl</b> while dragging to square it up so its walls run exactly plumb or level. Click inside an <b>area</b> to change its label, type, floor, building or fill, copy it to a typed offset, or move it. Dimension and area labels drag to tidy spots (in Walk too, between walks).</p>
     <p><b>Area labels:</b> a name too wide for the walls beside it stacks on two or three lines by itself, and is turned to run up the shape only when even that will not fit. Type <code>|</code> in the Label box to choose where it breaks. <i>Label fit</i> (under Label, or on the right-click menu, where you can click through the choices) sets one area to Auto, One line, Stacked or Rotated.</p>
-    <p><b>Merge straight walls:</b> an outline can end up with a wall in two or three pieces (13'3" + 7'2" where one 20'5" wall is meant), or with a 0'0" wall where two corners sit on one spot. Right-click the area and choose <i>Merge straight walls</i>, or use the button under the list in the Walls panel: the extra corners go and each run becomes one wall with one dimension. The area does not change. Ctrl+Z undoes it.</p>
+    <p><b>Merge straight walls:</b> an outline can end up with a wall in two or three pieces (13'3" + 7'2" where one 20'5" wall is meant), or with a 0'0" wall where two corners sit on one spot. The extra corners are ringed in amber on the drawing, and a notice above the Areas list (and in the Fence panel) names the area with a <i>Merge straight walls</i> button. The same is on the area's right-click menu, which points you to the neighbouring area when the pieces are on its side of the line, and under the list in the Walls panel. The extra corners go and each run becomes one wall with one dimension. The area does not change. Ctrl+Z undoes it.</p>
     <p><b>Shared walls:</b> moving a wall or corner that another area shares moves that area's wall too; untick <i>Also move …</i> in the sidebar to move only one.</p>
     <p><b>Line up from the keyboard:</b> with a wall or corner selected, just start typing. A direction alone (<code>r</code>, or an arrow) then Enter lines it up with the next corner that way; a distance and a direction (<code>3'6 r</code>) moves it by that much.</p>
     <p><b>Right-click</b> an area, a wall or a corner for a short menu of what you can do with it. An area offers move or copy (by a typed offset such as <code>10 6 r</code>, by dragging, which lines up with other areas, or by picking two points), Rename, Label fit, Change floor, Edit and Delete. A wall offers Move by offset, Insert vertex and Remove; a corner, Move by offset and Delete. Esc closes the menu. Right-clicking also works in Walk mode between walks: an area, or a corner or wall to move it, delete it or open it in Edit.</p>
