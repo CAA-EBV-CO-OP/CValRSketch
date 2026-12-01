@@ -1,6 +1,6 @@
 # Version
 
-**Current version:** `0.51.1`
+**Current version:** `0.52.1`
 **Released:** 2026-12-01
 
 CValRSketch follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
@@ -12,6 +12,9 @@ While the project is below 1.0, the public "API" (segment syntax, JSON save form
 
 | Version | Date       | Type   | Headline change                                                            |
 |---------|------------|--------|----------------------------------------------------------------------------|
+| 0.52.1  | 2026-12-01 | patch  | Help brought up to date with 0.45 to 0.52 and given a View section; new guided tour for the Walls panel. |
+| 0.52.0  | 2026-12-01 | minor  | Walls panel: a ☰ button by the zoom buttons pops out the walk in progress as editable text, one wall per line; `c` on the last line closes. |
+| 0.51.2  | 2026-12-01 | patch  | `c` in the walk box closes the walk: a wall straight back to the start, then the area name; also last in a list (`5 r, 10 d, l, c`). |
 | 0.51.1  | 2026-12-01 | patch  | Area labels fit their shape: a name too wide for the walls stacks on two or three lines (turned 90° only as a last resort); "\|" forces a break; Label fit per area (Auto / One line / Stacked / Rotated) from the right-click menu or the Edit panel. |
 | 0.51.0  | 2026-12-01 | minor  | Patio and Balcony area types: dashed like a deck, named in legend, totals and export, never counted as living or basement area. |
 | 0.50.1  | 2026-11-30 | patch  | The first-run tour offer sits at the top left of the drawing, where the eye starts; Take the tour opens the list in the same place. |

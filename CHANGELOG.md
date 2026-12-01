@@ -14,6 +14,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.52.1] — 2026-12-01
+
+### Changed
+- **Help is up to date with the last few weeks (0.45 to 0.52).** Checked section by section against the What's new list, and filled in:
+  - **Walk:** closing with `c`; what happens when a piece touches another area; the area types that never count as living area (Open deck, Open covered porch, Patio, Balcony, Carport); the Walls panel; typing with the side panel hidden.
+  - **Edit:** labels that stack or turn to fit, `|` to choose the break, and Label fit; shared walls and *Also move*; lining up or moving a selected wall or corner by just typing; the right-click menu in Walk mode.
+  - **Fence:** dragging a fence from Walk or Edit, the tick boxes, typing the move without clicking the box, *Set floor*.
+  - **Measure:** selecting a measurement on the drawing to delete it, the list highlight, *Clear all* per floor.
+  - **Basement:** the finished / unfinished split taken from drawn areas, and *Set % by hand*.
+  - **Import PDF:** patios and balconies come in as their own types.
+  - **Export:** the preview's Text size, Subtitle, draggable labels and resizable window; captions; exports always light.
+  - **Keyboard:** `c` to close; Delete on a selected measurement.
+- **New Help section, View and layout:** zoom and pan, interface text size and drawing label size, dark or light, hiding the side panel and folding its sections, and the guided tours. Help's buttons there show where each control is.
+
+### Added
+- **Merge straight walls.** An outline can carry a wall in pieces (13'3" + 7'2" where one 20'5" wall is meant) or a 0'0" wall where two corners sit on one spot; each piece gets its own dimension. Right-click the area › **Merge straight walls**, or the button that appears under the list in the Walls panel when there is something to merge, removes the doubled corners and the corners part-way along a straight wall in one step. So that it is found without knowing where to look: the extra corners are ringed in amber on the drawing; a notice above the Areas list, repeated in the Fence panel while a fence is up, names the area and carries the button; and when the area you right-clicked has nothing to merge, the menu offers the areas on that floor that do (the pieces are often on the other side of a shared line). The area is unchanged, curved walls are left alone, and Ctrl+Z undoes it.
+- **The Walls panel lists a selected area's walls.** With no walk under way, click an area in Edit mode (or right-click it in Walk) and the panel shows that area's walls from its first corner round, under the area's name: the lines as they were typed where the app still has them and the outline has not changed since, otherwise the walls as they stand now, and it says which. A curved wall is marked. Rows and walls point at each other: click a row and its wall is selected and lit on the drawing (in Edit, its controls come up in the side panel); click a wall and its row is lit and scrolled into view. Once a row has been clicked, the Up and Down arrows step from wall to wall round the area (Home and End jump to the first and last). While a walk is being typed, the wall for the line the text cursor is on is lit on the drawing. The list is to read, not to change; a wall is still changed by clicking it in Edit. The panel now opens in Edit mode as well as Walk, and its empty state is an instruction instead of example walls that looked like a real list.
+- **Guided tour: Type the walls as a list.** Opens the Walls panel from its ☰ button, adds walls a line at a time, changes one, closes with `c` and puts the panel away. **Get started** now mentions `c` and Label fit.
+- **View and layout is now the first tour in the list**, as a look round the screen, with two more steps: the ☰ Walls panel button, which is easy to miss, and the Measure tool.
+
+---
+
+## [0.52.0] — 2026-12-01
+
+### Added
+- **Walls panel, popped out from a button.** A small **☰** button beside the zoom buttons (Walk mode) pops out the walk in progress as text at the right of the drawing, one wall per line, as typed (`23r`, `22u`, `L23'`). Click ☰ again, or the panel's ×, to put it away; open or closed is remembered in this browser, and it starts closed, so it takes no room until asked for. Settings › **Walls button** hides the button altogether. It is editable: change a length, delete a line, or add walls at the end, then press Enter (or click away) and the drawing follows as one undo step. A line that was not touched keeps its wall exactly. A direction alone (`l`) lines up with the next corner; `move 5 l` moves the pen without a wall; `c` (or `cl`) on the last line draws the wall back to the start and closes. Under the text: the gap still open, or ✓ closed with the area. A line that cannot be read is named there and nothing changes. Walls added from the walk box, arrow keys or the compass appear in the list too. Walk mode only, for the walk in progress (a finished area is edited in Edit mode as before); desktop only. The idea comes from the walls box in oldgreybeard's Appraisal Sketch.
+
+---
+
+## [0.51.2] — 2026-12-01
+
+### Added
+- **`c` closes the walk from the keyboard.** Type `c` (or `close`) in the walk box and press Enter: if the pen is not back at the start, the wall straight to the start is drawn, then the usual close follows (name the area, or add it to the area it touches). It also works last in a comma list, so `5 r, 10 d, l, c` draws three walls and closes the rectangle in one line. With a previewed wall showing, `c` takes the preview first, as Enter would. Cancelling the name box keeps the walk, closing wall included; Ctrl+Z removes that wall. It needs at least two walls. Desktop only; the phone page is unchanged.
+
+---
+
 ## [0.51.1] — 2026-12-01
 
 ### Changed

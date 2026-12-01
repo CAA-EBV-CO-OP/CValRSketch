@@ -52,6 +52,7 @@ const SETTINGS_DEFAULTS = {
   exportIncludeLegend: true,
   exportPageSize: 'auto',  // 'auto' | 'letter-portrait' | 'letter-landscape'
   exportLayout: 'active',  // 'active' (live canvas) | 'horizontal' | 'vertical' (every floor as its own panel)
+  showWallsText: true,    // a small button by the zoom buttons that pops out the walk as editable text, one wall per line
   touchpadPan: true,      // a two-finger slide on a touchpad pans the drawing (pinch zooms; a mouse wheel zooms)
   autosaveToFile: true,    // after Save As / Load via the picker, rewrite that file after every change (Chrome/Edge)
   typeStyles: {},          // fill palette overrides per area type: { [typeKey]: { color: '#rrggbb', pattern: 'none'|'planks'|'hatch'|'crosshatch'|'dots' } }
@@ -509,6 +510,26 @@ function insertVertexOnWall(shape, wallIdx, t = 0.5) {
 
 // Returns true on success, false if the caller should bail (shape too small).
 // Caller is responsible for confirming via UI; this function does not prompt.
+// Join walls that run on in one straight line: drops doubled corners (0'0" walls) and
+// corners that sit part-way along a straight wall, so 13'3" + 7'2" becomes one 20'5"
+// wall. Corners on a curved wall are left. Returns how many corners went.
+function mergeStraightWalls(shape) {
+  const before = shape.points.length;
+  mergeRepeatedCorners(shape);
+  for (let guard = 0; guard < 500; guard++) {
+    const pts = shape.points, m = pts.length - 1;
+    if (m <= 3) break;
+    let hit = -1;
+    for (let j = 0; j < m; j++) {
+      const prev = (j - 1 + m) % m;
+      if (shape.arcs && (shape.arcs[prev] || shape.arcs[j])) continue;
+      const pr = projectOnto(pts[j], pts[prev], pts[j + 1]);
+      if (pr.off < STRAIGHT_TOL && pr.t > 0 && pr.t < 1) { hit = j; break; }
+    }
+    if (hit < 0 || !deleteVertex(shape, hit)) break;
+  }
+  return before - shape.points.length;
+}
 function deleteVertex(shape, vIdx) {
   const n = shape.points.length;
   if (n <= 4) return false;

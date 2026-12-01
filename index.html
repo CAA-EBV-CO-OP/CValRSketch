@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.51.1"></script>
-<script src="dictation.js?v=0.51.1"></script>
+<script src="core.js?v=0.52.1"></script>
+<script src="dictation.js?v=0.52.1"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -83,6 +83,9 @@
   html[data-theme="dark"] { --g-amber: #ffb627; --g-glow: 255,182,39; --g-dim: rgba(0,0,0,.5); }
   #guide-ring { position: fixed; z-index: 950; pointer-events: none; border-radius: 10px; box-sizing: border-box; border: 4px solid var(--g-amber);
     box-shadow: inset 0 0 18px 4px rgba(var(--g-glow),.55), 0 0 22px 8px rgba(var(--g-glow),.8), 0 0 0 9999px var(--g-dim); animation: guideGlow 1.4s ease-in-out infinite; }
+  /* A second control lit with the first (a step's `also`): the button that goes with a panel. */
+  #guide-ring2 { position: fixed; z-index: 951; pointer-events: none; border-radius: 8px; box-sizing: border-box; border: 3px solid var(--g-amber);
+    background: rgba(var(--g-glow),.22); box-shadow: 0 0 16px 6px rgba(var(--g-glow),.8); }
   @keyframes guideGlow {
     0%, 100% { border-color: var(--g-amber); box-shadow: inset 0 0 18px 4px rgba(var(--g-glow),.55), 0 0 22px 8px rgba(var(--g-glow),.8), 0 0 0 9999px var(--g-dim); }
     50% { border-color: #ffe08a; box-shadow: inset 0 0 30px 10px rgba(var(--g-glow),.75), 0 0 44px 18px rgba(var(--g-glow),.95), 0 0 0 9999px var(--g-dim); } }
@@ -134,7 +137,7 @@
   #guide-offer { position: absolute; left: 12px; top: 12px; z-index: 8; background: var(--panel); color: var(--text); border: 2px solid #f59e0b; border-radius: 10px;
     padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.22); font: calc(13px * var(--ui-scale)) -apple-system, Segoe UI, Arial, sans-serif; }
   @media (prefers-reduced-motion: reduce) { #guide-ring, #guide-card.guide-step, #guide-card.g-pop { animation: none; } }   /* steady, at full brightness */
-  @media print { #guide-ring, #guide-card, #guide-offer { display: none !important; } }
+  @media print { #guide-ring, #guide-ring2, #guide-card, #guide-offer { display: none !important; } }
   @keyframes helpFlash { 0%, 100% { outline: 3px solid rgba(245,158,11,0); box-shadow: 0 0 0 0 rgba(245,158,11,0); } 50% { outline: 3px solid #f59e0b; box-shadow: 0 0 0 6px rgba(245,158,11,.35); } }
   .help-body section { border-left: 3px solid transparent; padding-left: 7px; margin-left: -10px; }
   .help-body section.here { border-left-color: #2b6cb0; background: #f5f9fd; }
@@ -174,7 +177,7 @@
      on-screen position stays where the code puts it. The export preview keeps its
      own size (its page drags measure in its own pixels). */
   :root { --ui-scale: 1; }
-  header, #floor-bar, aside#sidebar, .modal:not(.export-modal), #sidebar-tab, #zoom-bar,
+  header, #floor-bar, aside#sidebar, .modal:not(.export-modal), #sidebar-tab, #zoom-bar, #walls-panel,
   .floor-menu > *, #quickbar > *, .help-panel > * { zoom: var(--ui-scale); }
   .modal:not(.export-modal) { max-height: calc(80vh / var(--ui-scale)); }
   /* The theme switch and A- / A+ sit outside the (scaled) header, fixed in the window's
@@ -233,6 +236,34 @@
   #zoom-bar button:hover { background: #eef3f8; }
   #zoom-bar button.on { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
   #zoom-bar .zb-pct { min-width: 38px; text-align: center; color: #2b3a4a; font-variant-numeric: tabular-nums; }
+  /* Optional Walls panel (Settings): the walk in progress, one wall per line, editable. */
+  #walls-panel { position: absolute; right: 10px; top: 44px; bottom: 12px; width: 150px; display: none; flex-direction: column; gap: 4px; padding: 6px;
+    background: rgba(255,255,255,.94); border: 1px solid #c9d3dd; border-radius: 8px; font-size: 12px; }
+  #walls-panel.on { display: flex; }
+  #walls-panel .wp-title { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #2b3a4a; }
+  #walls-panel .wp-title button { border: none; background: none; cursor: pointer; font-size: 15px; line-height: 1; color: #5d6b7a; padding: 0 2px; }
+  #zoom-bar button:disabled { opacity: .45; cursor: default; }
+  #walls-panel textarea { flex: 1 1 auto; min-height: 60px; resize: none; border: 1px solid #c0c8d0; border-radius: 5px; padding: 5px 6px; font-family: ui-monospace, monospace;
+    font-size: 13px; line-height: 1.5; background: #fff; color: #222; }
+  #walls-panel .wp-status { color: #5d6b7a; line-height: 1.35; overflow-wrap: anywhere; }
+  #walls-panel .wp-status.err { color: #b3261e; }
+  #walls-panel .wp-status.ok { color: #1b7a43; }
+  #walls-panel textarea[readonly] { background: #f3f5f7; color: #3a4654; }
+  #walls-panel textarea[hidden], #walls-panel .wp-rows[hidden] { display: none; }
+  #walls-panel .wp-rows { flex: 1 1 auto; min-height: 60px; overflow-y: auto; border: 1px solid #c0c8d0; border-radius: 5px; padding: 4px 0; background: #f3f5f7;
+    font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.5; color: #3a4654; }
+  #walls-panel .wp-row { padding: 0 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #walls-panel .wp-row:hover { background: #dfe8f1; }
+  #walls-panel .wp-rows:focus { outline: 2px solid #e08a00; outline-offset: 1px; }
+  #walls-panel .wp-merge { border: 1px solid #2b6cb0; background: #2b6cb0; color: #fff; border-radius: 5px; padding: 4px 6px; font-size: 12px; cursor: pointer; }
+  #walls-panel .wp-merge[hidden] { display: none; }
+  #walls-panel .wp-row.hot { background: #e08a00; color: #fff; }
+  /* The wall a panel row (or the text cursor's line) points at: a wide amber band that
+     breathes, so it is found at a glance on a busy drawing in either theme. */
+  #canvas .wall-lit { fill: none; stroke: #ffab00; stroke-width: 14; stroke-linecap: round; stroke-opacity: .6; pointer-events: none; animation: wallLit 1.1s ease-in-out infinite; }
+  #canvas .wall-lit-core { fill: none; stroke: #b35c00; stroke-width: 4; stroke-linecap: round; pointer-events: none; }
+  @keyframes wallLit { 0%, 100% { stroke-opacity: .35; stroke-width: 12; } 50% { stroke-opacity: .8; stroke-width: 18; } }
+  @media (prefers-reduced-motion: reduce) { #canvas .wall-lit { animation: none; stroke-opacity: .7; } }
   .pdfimp-table th, .pdfimp-table td { padding: 4px 5px; vertical-align: top; }
   .pdfimp-table td:nth-last-child(-n+3), .pdfimp-table th:nth-last-child(-n+3) { white-space: nowrap; }
   .pdfimp-table select { max-width: 150px; font-size: 12px; }
@@ -488,6 +519,21 @@
   html[data-theme="dark"] #zoom-bar button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
   html[data-theme="dark"] #zoom-bar button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   html[data-theme="dark"] #zoom-bar .zb-pct { color: #dbe3ea; }
+  html[data-theme="dark"] #walls-panel { background: rgba(31,37,44,.95); border-color: var(--line); }
+  html[data-theme="dark"] #walls-panel .wp-title { color: var(--text); }
+  html[data-theme="dark"] #walls-panel .wp-title button { color: #9fb0c2; }
+  html[data-theme="dark"] #walls-panel textarea { background: var(--panel-2); color: var(--text); border-color: #46515c; }
+  html[data-theme="dark"] #walls-panel .wp-status { color: #9fb0c2; }
+  html[data-theme="dark"] #walls-panel .wp-status.err { color: #ff8a80; }
+  html[data-theme="dark"] #walls-panel .wp-status.ok { color: #7ee2a8; }
+  html[data-theme="dark"] #walls-panel textarea[readonly] { background: #1b2026; color: #b9c4cf; }
+  html[data-theme="dark"] .overlap-note[style*="#fff4e0"] { background: #3a2c12 !important; border-color: #a8731a !important; color: #ffd591 !important; }
+  html[data-theme="dark"] .overlap-note[style*="#fff4e0"] button { background: #2a2110 !important; color: #ffd591 !important; border-color: #a8731a !important; }
+  html[data-theme="dark"] #walls-panel .wp-rows { background: #1b2026; color: #b9c4cf; border-color: #46515c; }
+  html[data-theme="dark"] #walls-panel .wp-row:hover { background: #2a333d; }
+  html[data-theme="dark"] #walls-panel .wp-row.hot { background: #e08a00; color: #14181d; }
+  html[data-theme="dark"] #canvas-wrap #canvas .wall-lit { stroke: #ffc233; }
+  html[data-theme="dark"] #canvas-wrap #canvas .wall-lit-core { stroke: #ffe08a; }
 
   /* Inline colours written by the sidebar and dialogs (light greys, pale tints). */
   html[data-theme="dark"] :is(aside, .modal, .floor-menu, .help-panel, #floor-bar, #quickbar) :is([style*="color:#555"], [style*="color: #555"], [style*="color:#666"], [style*="color: #666"], [style*="color:#444"], [style*="color: #444"], [style*="color:#333"], [style*="color:#777"], [style*="color: #777"], [style*="color:#888"], [style*="color: #888"], [style*="color:#999"], [style*="color: #999"], [style*="color:#2b3a4a"]) { color: var(--muted) !important; }
@@ -560,7 +606,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.51.1</span>
+  <span class="version-chip" id="app-version">v0.52.1</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -629,12 +675,21 @@
     <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
     <button type="button" id="sidebar-tab" onclick="runUiAction('toggleSidebar')" title="Hide the side panel (Ctrl+\)">&#10217;</button>
     <div id="quickbar"></div>
+    <div id="walls-panel">
+      <div class="wp-title"><span>Walls</span><button type="button" onclick="toggleWallsPanel()" title="Close (the ☰ button by the zoom buttons opens it again)">×</button></div>
+      <textarea id="walls-text" spellcheck="false" autocomplete="off" placeholder="Type walls here, one per line, then Enter. For example:&#10;&#10;23 r&#10;22 u&#10;l&#10;c"
+        title="The walk in progress, one wall per line. Type or change a line and press Enter. A direction alone (l) lines up with the next corner; c closes."></textarea>
+      <div id="walls-rows" class="wp-rows" tabindex="0" hidden></div>
+      <button type="button" id="walls-merge" class="wp-merge" hidden title="Join walls that run on in one straight line into single walls: removes doubled corners (0'0&quot; rows) and corners part-way along a straight wall. Ctrl+Z undoes it."></button>
+      <div class="wp-status" id="walls-status"></div>
+    </div>
     <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: two-finger slide on a touchpad, drag with the middle button, or turn on ✋ and drag.">
       <button type="button" onclick="zoomAt(1/ZOOM_STEP)" title="Zoom out">−</button>
       <span class="zb-pct">Fit</span>
       <button type="button" onclick="zoomAt(ZOOM_STEP)" title="Zoom in">＋</button>
       <button type="button" onclick="zoomFit()" title="Fit the whole drawing">Fit</button>
       <button type="button" class="zb-pan" onclick="togglePanMode()" title="Pan: drag the drawing with the left button (middle-drag always pans)">✋</button>
+      <button type="button" class="zb-walls" onclick="toggleWallsPanel()" title="Walls: pop out the walk as text, one wall per line, to change or add to (Walk mode)">☰</button>
     </div>
   </div>
 
@@ -1437,6 +1492,7 @@ function render() {
   // Current in-progress segments
   if (state.segments.length) renderInProgress(W);
   renderOverlaps(W);
+  renderExtraCorners(W);
   renderCornerCursor(W);
   noteWalkProgress();
   if (state.segments.length && state.mode === 'walk') renderEnclose(W);
@@ -2009,6 +2065,7 @@ const UI_ACTIONS = [
 function runUiAction(id) { const a = UI_ACTIONS.find(x => x.id === id); if (a) a.run(); }
 
 function renderSidebar() {
+  renderWallsPanel();
   const collapsed = sidebarCollapsed();
   const aside = document.getElementById('sidebar'), qb = document.getElementById('quickbar');
   // Collapsed, the same panel HTML (same ids) goes into the floating bar instead, so
@@ -2387,6 +2444,7 @@ function sidebarFence() {
       <div class="help">${intro}</div>
       ${ticks}
       ${moveBlock}
+      ${sel ? `<div style="margin-top:8px;">${straightNotes()}</div>` : ''}
     </div>
   `;
 }
@@ -3276,7 +3334,7 @@ function sidebarWalk() {
       ? '<span class="closed-badge">✓ closed</span>'
       : `<span class="open-badge" title="Closing offset: ${gapBreakdown}">gap ${formatLength(gap)} (${gapBreakdown})</span>`);
   const segListHtml = state.segments.length === 0
-    ? '<div class="help">Type segments above. Each Enter adds one. Comma-separate for batch entry.</div>'
+    ? '<div class="help">Type segments above. Each Enter adds one. Comma-separate for batch entry. <code>c</code> closes back to the start.</div>'
     : state.segments.map((s,i)=>{
         const style = s.jump ? ' style="color:#888;font-style:italic;"' : '';
         return `<div class="seg-item"${style}><span>${i+1}. ${escapeHtml(s.raw)}  →  ${formatLength(s.length)}</span><button data-act="removeSeg" data-i="${i}" title="Remove">×</button></div>`;
@@ -3329,7 +3387,7 @@ function sidebarWalk() {
           </select>
         </div>
       </div>
-      <div class="help">e.g. <code>16'4 u</code> · <code>10 r 45</code> · <code>16'4 u, 26'9 r</code> — or a length plus a compass click. <a href="#" data-act="help" title="Typing walls, angles, snapping, pen-jump">Syntax &amp; shortcuts</a></div>
+      <div class="help">e.g. <code>16'4 u</code> · <code>10 r 45</code> · <code>16'4 u, 26'9 r</code> — or a length plus a compass click. <code>c</code> closes back to the start. <a href="#" data-act="help" title="Typing walls, angles, snapping, pen-jump">Syntax &amp; shortcuts</a></div>
       ${visibleUnderlay() ? `<div style="margin-top:8px;padding:6px 8px;border-radius:6px;background:${state.traceClick ? '#fdf0f7' : '#f6f7f9'};border:1px solid ${state.traceClick ? '#e6007a' : '#dde2e8'};">
         <label class="inline" style="font-weight:bold;"><input type="checkbox" data-act="traceToggle" ${state.traceClick ? 'checked' : ''}> ✎ Click corners on the image</label>
         <div class="help" style="margin-top:3px;">${state.traceClick
@@ -3656,7 +3714,7 @@ function overlapNotes() {
       <button data-act="overlapZoom" data-id="${i}" title="Zoom to the overlap" style="display:block;width:100%;text-align:left;padding:0;margin:0 0 6px;font-size:13px;background:none;border:none;color:#b71c1c;cursor:pointer;">&#9888; ${escapeHtml(o.a.label || 'Area')} and ${escapeHtml(o.b.label || 'Area')} overlap: ${Math.max(1, Math.round(o.area))} sf</button>
       <div style="display:flex;gap:6px;">${give(o.a, o.b, 'toA')}${give(o.b, o.a, 'toB')}</div>
     </div>`;
-  }).join('');
+  }).join('') + straightNotes();
 }
 // For the right-click menu (PR #50 calls it when present): the overlap under world
 // point `w`, as { title, items: [{ text, disabled, reason, run }] }, or null.
@@ -4038,6 +4096,7 @@ function sidebarAction(e) {
     case 'undo': undoHistory(); break;
     case 'closeShape': closeShape(); break;
     case 'overlapZoom': zoomToOverlap(+id); break;
+    case 'mergeStraight': { const sh = state.shapes.find(x => x.id === +id); if (sh) mergeStraightWallsOf(sh); break; }
     case 'overlapGive': { const [oi, side] = String(id).split(':'); giveOverlap(+oi, side); break; }
     case 'offerHelp': if (!openOfferHelp.delete(id)) openOfferHelp.add(id); render(); focusWalkInput(); break;
     case 'deleteFenced': deleteFenced(); break;
@@ -4653,6 +4712,299 @@ function compassDir(dir) {
   input.focus();
 }
 
+// ----- Walls panel (optional, Settings) ----------------------------------------
+// The walk in progress as text, one wall per line, editable in place: change a
+// length, delete a line, add walls at the end, finish with c. Enter (or clicking
+// away) applies the text to the walk as one undo step. A line that was not touched
+// keeps its wall exactly; only changed lines are read again.
+let wallsBusy = false;
+let wallsHot = null;   // the walk wall the text cursor is on (its line in the panel), lit on the drawing
+// Popped out or not is a per-browser choice, like the folded side panel.
+let wallsOpen = (() => { try { return localStorage.getItem('cvalrWalls') === 'open'; } catch (e) { return false; } })();
+function toggleWallsPanel() {
+  wallsOpen = !wallsOpen;
+  try { if (wallsOpen) localStorage.setItem('cvalrWalls', 'open'); else localStorage.removeItem('cvalrWalls'); } catch (e) {}
+  renderWallsPanel();
+  if (wallsOpen) { const ta = document.getElementById('walls-text'); if (ta && ta.offsetParent) ta.focus(); }
+}
+function wallLineOf(seg, i, list = state.segments) {
+  if (seg.txt) return seg.txt;
+  let t = seg.raw || '';
+  let good = false;
+  if (!seg.jump) {
+    try { const p = parseSegment(t, i > 0 ? headingDeg(list[i - 1]) : null); good = !p.autoExtend && Math.hypot(p.dx - seg.dx, p.dy - seg.dy) < 1e-6; } catch (e) {}
+  }
+  if (!good) t = segmentBetween({ x: 0, y: 0 }, { x: seg.dx, y: seg.dy }).raw;
+  return (seg.jump ? 'move ' : '') + t;
+}
+// The area whose walls the panel lists when no walk is under way: the selected one
+// (or the one a selected wall or corner belongs to).
+function wallsPanelShape() {
+  if (state.segments.length || !state.selection || state.selection.shapeId == null) return null;
+  return state.shapes.find(sh => sh.id === state.selection.shapeId) || null;
+}
+// A finished area's walls as text, from its first corner round. Where the walk it was
+// drawn with still matches the outline, the lines are what was typed; once the area has
+// been edited they are the walls as they now stand.
+function shapeWallLines(sh) {
+  const pts = sh.points, n = pts.length - 1;
+  const segs = Array.isArray(sh.segments) ? sh.segments.filter(g => !g.jump) : [];
+  let asTyped = segs.length === n || segs.length === n - 1;   // a force-closed walk has no last wall
+  if (asTyped) {
+    let x = pts[0].x, y = pts[0].y;
+    for (let i = 0; i < segs.length && asTyped; i++) {
+      x += segs[i].dx; y += segs[i].dy;
+      const q = pts[(i + 1) % pts.length];
+      if (Math.hypot(q.x - x, q.y - y) > 0.01) asTyped = false;
+    }
+  }
+  const lines = [];
+  for (let i = 0; i < n; i++) {
+    const t = asTyped && segs[i] ? wallLineOf(segs[i], i, segs) : segmentBetween(pts[i], pts[i + 1]).raw;
+    lines.push(t + (sh.arcs && sh.arcs[i] ? '   (curved)' : ''));
+  }
+  // "As typed" only when a line really is somebody's typing, not a wall rebuilt from the corners.
+  const typed = asTyped && segs.some(g => g.txt || (g.raw && g.raw !== segmentBetween({ x: 0, y: 0 }, { x: g.dx, y: g.dy }).raw && !/\((?:auto|align|to point)\)$/.test(g.raw)));
+  return { lines, asTyped: typed };
+}
+// One typed line -> a segment, read as the walk box reads it, plus: "move 5 l" for a
+// pen move, the direction first ("L23'"), and a changed length on an angled wall
+// keeps that wall's direction.
+function wallLineSegment(line, prior, sofar, old) {
+  let t = line, jump = false;
+  const mv = t.match(/^(?:m|move|j|jump)\s+(.+)$/i);
+  if (mv) { jump = true; t = mv[1]; }
+  const df = t.match(/^([rlud])\s*([\d'"\s.\/]+)$/i);
+  if (df) t = df[2].trim() + ' ' + df[1];
+  let seg = null;
+  if (old && Math.hypot(old.dx, old.dy) > 1e-9) {
+    // "14'8 l -45.0" with only the length changed: same direction as before.
+    const canon = segmentBetween({ x: 0, y: 0 }, { x: old.dx, y: old.dy });
+    const tail = canon.raw.replace(/^\S+\s+/, '');
+    const m = t.match(/^(\S+)\s+(.+)$/);
+    if (m && /\s/.test(tail) && m[2].replace(/\s+/g, ' ').toLowerCase() === tail && parseLength(m[1]) > 0) {
+      const L = parseLength(m[1]), k = L / canon.length;
+      seg = { length: L, dir: canon.dir, angle: canon.angle, dx: old.dx * k, dy: old.dy * k, raw: `${formatLength(L)} ${tail}` };
+    }
+  }
+  if (!seg) {
+    const p = parseSegment(t, prior);
+    if (p.autoExtend) {
+      const cands = findAlignedCandidatesHere(sofar, p.dir);
+      if (!cands.length) throw new Error(`nothing lines up ${DIR_WORD[p.dir]} of the pen`);
+      seg = { ...cands[0].segment };
+    } else seg = p;
+  }
+  seg.txt = line;
+  if (jump) seg.jump = true;
+  return seg;
+}
+function applyWallsText() {
+  const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
+  if (!ta || wallsBusy || state.mode !== 'walk' || !wallsOpen || ta.readOnly) return;
+  const lines = ta.value.split('\n').map(l => l.trim()).filter(Boolean);
+  const closing = lines.length && /^(?:c|cl|close)$/i.test(lines[lines.length - 1]);
+  if (closing) lines.pop();
+  const old = state.segments, oldLines = old.map((g, i) => wallLineOf(g, i));
+  const next = [];
+  let changed = lines.length !== old.length, prior = null;
+  for (let i = 0; i < lines.length; i++) {
+    let seg;
+    if (i < old.length && lines[i] === oldLines[i]) seg = old[i];
+    else {
+      changed = true;
+      try { seg = wallLineSegment(lines[i], prior, next, old[i]); }
+      catch (err) { st.className = 'wp-status err'; st.textContent = `Line ${i + 1}: ${err.message}`; return; }
+    }
+    next.push(seg);
+    prior = headingDeg(seg);
+  }
+  if (changed) { pushUndo(); state.segments = next; state.preview = null; }
+  if (closing) {
+    // The close dialog takes the focus; the text is refilled from the walk afterwards.
+    wallsBusy = true;
+    try { ta.blur(); render(); closeWalkToStart(); } finally { wallsBusy = false; }
+    renderWallsPanel();
+  } else if (changed) render();
+  else renderWallsPanel();
+}
+// Light one wall on the drawing: `d` is its path in screen px. Screen only (ui-overlay).
+function litWall(d) {
+  addEl('path', { d, class: 'ui-overlay wall-lit' });
+  addEl('path', { d, class: 'ui-overlay wall-lit-core' });
+}
+// Corners of an area that a merge would remove (doubled, or part-way along a straight
+// wall): the points themselves, worked out on a copy and kept until the outline changes.
+const extraCornerCache = new Map();
+function extraCorners(sh) {
+  const sig = sh.points.map(q => q.x.toFixed(4) + ',' + q.y.toFixed(4)).join(';') + '|' + JSON.stringify(sh.arcs || {});
+  const hit = extraCornerCache.get(sh.id);
+  if (hit && hit.sig === sig) return hit.pts;
+  const probe = { points: sh.points.map(q => ({ x: q.x, y: q.y })), arcs: sh.arcs ? { ...sh.arcs } : undefined, segments: [] };
+  let pts = [];
+  try {
+    if (mergeStraightWalls(probe)) {
+      // What is left is matched off one for one, so a doubled corner counts once as extra.
+      const left = probe.points.slice(0, -1).map(q => q.x.toFixed(4) + ',' + q.y.toFixed(4));
+      pts = sh.points.slice(0, -1).filter(q => { const k = left.indexOf(q.x.toFixed(4) + ',' + q.y.toFixed(4)); if (k < 0) return true; left.splice(k, 1); return false; });
+    }
+  } catch (e) { pts = []; }
+  extraCornerCache.set(sh.id, { sig, pts });
+  return pts;
+}
+function straightCornerCount(sh) { return extraCorners(sh).length; }
+// Areas on the floor in view with something to merge.
+function areasToMerge() { return galleryActive() ? [] : shapesOnFloor(state.activeFloor).filter(sh => straightCornerCount(sh) > 0); }
+// On the drawing: an amber ring round each corner a merge would take, so a wall in
+// pieces can be seen for what it is. Screen only.
+function renderExtraCorners(W) {
+  areasToMerge().forEach(sh => extraCorners(sh).forEach(q => {
+    const c = W(q);
+    addEl('circle', { cx: c.x, cy: c.y, r: 11, fill: 'none', stroke: '#e08a00', 'stroke-width': 2.5, 'stroke-dasharray': '4,3', class: 'ui-overlay', 'pointer-events': 'none' });
+  }));
+}
+// In the side panel, above the areas (and with the fence): which area, how many, and the button.
+function straightNotes() {
+  return areasToMerge().map(sh => {
+    const n = straightCornerCount(sh), name = escapeHtml(plainLabel(sh.label) || 'Area');
+    return `<div class="overlap-note" style="margin:0 0 8px;padding:6px 8px;background:#fff4e0;border:1px solid #e0a040;border-radius:4px;color:#7a4a00;">
+      <div style="font-size:13px;margin:0 0 6px;">&#9888; &ldquo;${name}&rdquo; has a wall in pieces: ${n} extra corner${n === 1 ? '' : 's'}, ringed on the drawing.</div>
+      <button data-act="mergeStraight" data-id="${sh.id}" title="Join walls that run on in one straight line into single walls. The area does not change; Ctrl+Z undoes it." style="width:100%;font-size:12px;padding:5px 6px;background:#fff;color:#7a4a00;border:1px solid #e0a040;border-radius:4px;cursor:pointer;">Merge straight walls in &ldquo;${name}&rdquo;</button>
+    </div>`;
+  }).join('');
+}
+function mergeStraightWallsOf(sh) {
+  if (!straightCornerCount(sh)) return 0;
+  pushUndo();
+  const n = mergeStraightWalls(sh);
+  // A wall or corner picked by number no longer means the same one.
+  if (state.selection && state.selection.shapeId === sh.id) state.selection = { kind: 'shape', shapeId: sh.id };
+  render();
+  return n;
+}
+function renderWallsPanel() {
+  const box = document.getElementById('walls-panel');
+  if (!box) return;
+  const usable = (state.mode === 'walk' || state.mode === 'edit') && !galleryActive();
+  const on = !!state.settings.showWallsText && wallsOpen && usable;
+  box.classList.toggle('on', on);
+  const btn = document.querySelector('#zoom-bar .zb-walls');
+  if (btn) { btn.style.display = state.settings.showWallsText ? '' : 'none'; btn.classList.toggle('on', on); btn.disabled = !usable; }
+  if (!on) return;
+  const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
+  const title = box.querySelector('.wp-title span'), rows = document.getElementById('walls-rows');
+  const mergeBtn = document.getElementById('walls-merge');
+  mergeBtn.hidden = true;
+  st.className = 'wp-status';
+  // No walk under way: a selected area is listed, to read, not to change.
+  const sh = wallsPanelShape();
+  if (sh || state.mode !== 'walk') {
+    ta.readOnly = true;
+    ta.hidden = !!sh; rows.hidden = !sh;
+    if (!sh) {
+      title.textContent = 'Walls';
+      ta.value = '';
+      ta.placeholder = 'Click an area to list its walls.';
+      st.textContent = 'In Walk, the walk you are on is listed here and can be changed.';
+      return;
+    }
+    const w = shapeWallLines(sh);
+    title.textContent = plainLabel(sh.label) || 'Area';
+    const extra = straightCornerCount(sh);
+    mergeBtn.hidden = !extra;
+    if (extra) { mergeBtn.textContent = `Merge straight walls (${extra} corner${extra === 1 ? '' : 's'})`; mergeBtn.dataset.shape = sh.id; }
+    // One row per wall. The selected wall's row is lit, and clicking a row selects its wall.
+    const hot = state.selection.kind === 'wall' ? state.selection.idx : -1;
+    const sig = sh.id + '|' + hot + '|' + w.lines.join('\n');
+    if (rows.dataset.sig !== sig) {
+      rows.dataset.sig = sig;
+      rows.dataset.shape = sh.id;
+      rows.innerHTML = w.lines.map((t, i) => `<div class="wp-row${i === hot ? ' hot' : ''}" data-i="${i}" title="Click to select this wall on the drawing">${escapeHtml(t)}</div>`).join('');
+      const lit = rows.querySelector('.wp-row.hot');
+      if (lit) lit.scrollIntoView({ block: 'nearest' });
+    }
+    if (hot >= 0 && hot < sh.points.length - 1 && viewTransform && sh.floor === state.activeFloor) {
+      const v = viewTransform, W = q => ({ x: q.x * v.scale + v.tx, y: q.y * v.scale + v.ty });
+      const a = W(sh.points[hot]), b = W(sh.points[hot + 1]);
+      litWall(wallArc(sh, hot) ? wallPathD(sh, hot, W) : `M${a.x} ${a.y} L${b.x} ${b.y}`);
+    }
+    st.textContent = `${w.lines.length} walls \u00b7 ${Math.round(shapeArea(sh))} sf \u00b7 ` +
+      (w.asTyped ? 'as it was typed.' : 'as it stands now.') + ' Click a row or a wall: each lights the other. \u2191 \u2193 step through the rows.';
+    return;
+  }
+  ta.readOnly = false;
+  ta.hidden = false; rows.hidden = true; rows.dataset.sig = '';
+  title.textContent = 'Walls';
+  // The line the text cursor is on, lit on the drawing.
+  if (wallsHot != null && document.activeElement === ta && viewTransform && wallsHot < state.segments.length) {
+    const pts = pathPointsHere(state.segments), v = viewTransform;
+    const a = pts[wallsHot], b = pts[wallsHot + 1];
+    litWall(`M${a.x * v.scale + v.tx} ${a.y * v.scale + v.ty} L${b.x * v.scale + v.tx} ${b.y * v.scale + v.ty}`);
+  }
+  ta.placeholder = 'Type walls here, one per line, then Enter. For example:\n\n23 r\n22 u\nl\nc';
+  if (document.activeElement !== ta) ta.value = state.segments.map((g, i) => wallLineOf(g, i)).join('\n');
+  if (!state.segments.length) { st.textContent = 'One wall per line; Enter applies. c closes. Or click an area (Edit, or right-click it) to list its walls.'; return; }
+  const pts = pathPointsHere(state.segments);
+  const a = pts[0], b = pts[pts.length - 1];
+  const gap = Math.hypot(b.x - a.x, b.y - a.y);
+  if (gap <= state.settings.autoCloseFeet && state.segments.length >= 3) {
+    st.className = 'wp-status ok';
+    st.textContent = `\u2713 closed \u00b7 ${Math.round(polygonArea([...pts.slice(0, -1), a]))} sf \u00b7 type c to name it`;
+  } else st.textContent = `gap ${formatLength(gap)} \u00b7 c closes it`;
+}
+(() => {
+  const ta = document.getElementById('walls-text');
+  ta.addEventListener('keydown', ev => {
+    ev.stopPropagation();
+    if (ev.key === 'Escape') ta.blur();
+  });
+  // Enter: act once the new line is in the text.
+  ta.addEventListener('input', ev => { if (ev.inputType === 'insertLineBreak' || ev.inputType === 'insertParagraph') applyWallsText(); });
+  ta.addEventListener('blur', () => { if (!wallsBusy) { applyWallsText(); wallsHot = null; render(); } });
+  // Which wall is the cursor's line? Blank lines and the closing c are no wall.
+  const track = () => {
+    if (ta.readOnly || document.activeElement !== ta) return;
+    const before = ta.value.slice(0, ta.selectionStart).split('\n');
+    const here = ta.value.split('\n')[before.length - 1] || '';
+    const idx = here.trim() ? before.filter(l => l.trim()).length - (before[before.length - 1].trim() ? 1 : 0) : null;
+    const hot = idx != null && idx < state.segments.length ? idx : null;
+    if (hot !== wallsHot) { wallsHot = hot; render(); }
+  };
+  ['keyup', 'click', 'focus', 'select'].forEach(ev => ta.addEventListener(ev, track));
+  document.getElementById('walls-merge').addEventListener('click', ev => {
+    const sh = state.shapes.find(x => x.id === +ev.currentTarget.dataset.shape);
+    if (sh) mergeStraightWallsOf(sh);
+  });
+  const rowsEl = document.getElementById('walls-rows');
+  // In Edit the wall's own controls come up in the side panel; elsewhere it is only lit.
+  const pickRow = idx => {
+    const sh = state.shapes.find(x => x.id === +rowsEl.dataset.shape);
+    if (!sh) return;
+    state.selection = { kind: 'wall', shapeId: sh.id, idx };
+    render();
+    rowsEl.focus({ preventScroll: true });   // the list keeps the keyboard, so the arrows go on stepping
+  };
+  rowsEl.addEventListener('click', ev => {
+    const row = ev.target.closest('.wp-row');
+    if (row) pickRow(+row.dataset.i);
+  });
+  // Up / Down step from wall to wall (round the corner at either end); Home / End jump.
+  // Kept from the page's own arrow keys, which would otherwise step the corner cursor.
+  rowsEl.addEventListener('keydown', ev => {
+    const n = rowsEl.querySelectorAll('.wp-row').length;
+    if (!n) return;
+    const cur = state.selection && state.selection.kind === 'wall' ? state.selection.idx : -1;
+    let to = null;
+    if (ev.key === 'ArrowDown') to = cur < 0 ? 0 : (cur + 1) % n;
+    else if (ev.key === 'ArrowUp') to = cur < 0 ? n - 1 : (cur - 1 + n) % n;
+    else if (ev.key === 'Home') to = 0;
+    else if (ev.key === 'End') to = n - 1;
+    else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') { ev.stopPropagation(); return; }
+    else return;
+    ev.preventDefault(); ev.stopPropagation();
+    pickRow(to);
+  });
+})();
 function addCmd() {
   const input = document.getElementById('cmd');
   if (!input) return;
@@ -4675,6 +5027,22 @@ function addCmd() {
   }
   if (roseHeading !== null && isLengthOnly(input.value)) input.value = input.value.trim() + ' ' + headingToCmd(roseHeading);
   const raw = input.value.trim();
+
+  // "c" (or "close"), alone or last in a comma list: finish the walk. Walls typed
+  // before it go in first ("5 r, 10 d, l, c").
+  const closing = raw.match(/^(.*?)(?:^|,)\s*(?:c|close)\s*$/i);
+  if (closing) {
+    const before = closing[1].trim();
+    if (before) {
+      input.value = before;
+      addCmd();
+      const left = document.getElementById('cmd');
+      if (left && left.value.trim()) { left.value = raw; return; }   // refused: its note is showing
+    }
+    if (state.preview) commitWalkPreview(true, false, true);   // closing means walls, even in Move
+    closeWalkToStart();
+    return;
+  }
 
   // Empty input: an offered enclosure wins over a merely armed step suggestion;
   // a preview the user is actively cycling still commits.
@@ -4943,11 +5311,11 @@ function snapWalkToPoint(target) {
 // Enter on a preview: in Move mode (the default) the pen goes to the end of the
 // preview with no walls (before a walk has begun, the start point moves there);
 // in Draw mode (Tab) the legs become walls. forceMove: Shift+Enter, always a move.
-function commitWalkPreview(silent, forceMove = false) {
+function commitWalkPreview(silent, forceMove = false, forceDraw = false) {
   if (!state.preview) return;
   const { dir } = state.preview;
   const legs = previewLegs();
-  const move = forceMove || !walkDrawMode;
+  const move = !forceDraw && (forceMove || !walkDrawMode);
   pushUndo();   // one undo step for the whole chain
   if (move && state.segments.length === 0) {
     const from = getStart();
@@ -5106,6 +5474,22 @@ function assemblePolygonFromWalls(walls) {
   }
   if (used.size !== walls.length) return null;
   return path.map(id => ({ x: verts[id].x, y: verts[id].y }));
+}
+
+// "c" in the walk box: draw the wall straight back to the start when the pen is not
+// already there, then close as the Close Shape button does (name the area, or add it
+// to the one it touches). Cancelling there leaves the closing wall, one Undo away.
+function closeWalkToStart() {
+  const input = document.getElementById('cmd');
+  if (state.mode !== 'walk') return;
+  if (!currentEnclose() && state.segments.filter(s => !s.jump).length < 2) { boxNote(input, 'Nothing to close yet: draw at least two walls, then c.'); return; }
+  if (input) input.value = '';
+  if (!currentEnclose()) {
+    const pts = pathPointsHere(state.segments);
+    const start = pts[0], pen = pts[pts.length - 1];
+    if (Math.hypot(pen.x - start.x, pen.y - start.y) > state.settings.autoCloseFeet) snapWalkToPoint(start);
+  }
+  closeShape();
 }
 
 function closeShape() {
@@ -5725,7 +6109,7 @@ function openFloorMenu(clientX, clientY) {
 function elementMenuItems(kind) {
   if (kind === 'shape') return [['moveOffset', 'Move by offset…'], ['dragShape', 'Move by drag (aligns)'], ['startShapeMovePick', 'Move by picking points'],
     ['copyOffset', 'Copy by offset…'], ['copyDrag', 'Copy by drag (aligns)'],
-    ['rename', 'Rename…'], ['labelFit', 'Label fit…'], ['floor', 'Change floor…'], ['selectShape', 'Edit shape'], ['deleteShape', 'Delete shape']];
+    ['rename', 'Rename…'], ['labelFit', 'Label fit…'], ['mergeStraight', 'Merge straight walls'], ['floor', 'Change floor…'], ['selectShape', 'Edit shape'], ['deleteShape', 'Delete shape']];
   if (kind === 'wall') return [['moveOffset', 'Move wall by offset…'], ['insertVertex', 'Insert point'], ['deleteWall', 'Remove wall']];
   return [['moveOffset', 'Move point by offset…'], ['deleteVertex', 'Delete point']];
 }
@@ -5891,6 +6275,26 @@ function openElementMenu(ev, kind, sh, idx) {
           if (!name) return 'Enter a name.';
           if (name !== sh.label) { pushUndo(); sh.label = name; render(); }
         });
+      case 'mergeStraight': {
+        const n = mergeStraightWallsOf(sh);
+        if (n) return closeFloorMenu();
+        // A wall in pieces often belongs to the area on the other side of the line.
+        const others = areasToMerge().filter(o => o.id !== sh.id);
+        const here = escapeHtml(plainLabel(sh.label) || 'This area');
+        if (!others.length) {
+          menu.innerHTML = title + '<div class="hint">Nothing to merge: no doubled corners, and no corner part-way along a straight wall, in any area on this floor.</div>';
+          return place();
+        }
+        menu.innerHTML = title + '<div class="hint">' + here + '’s own walls are already single. The pieces belong to:</div>' +
+          others.map(o => { const k = straightCornerCount(o); return '<button data-elmerge="' + o.id + '"><span>Merge in “' + escapeHtml(plainLabel(o.label) || 'Area') + '”</span><span class="area">' + k + ' corner' + (k === 1 ? '' : 's') + '</span></button>'; }).join('');
+        place();
+        menu.querySelectorAll('button[data-elmerge]').forEach(btn => btn.addEventListener('click', () => {
+          const o = state.shapes.find(x => x.id === +btn.dataset.elmerge);
+          closeFloorMenu();
+          if (o) mergeStraightWallsOf(o);
+        }));
+        return;
+      }
       case 'labelFit': {
         // Stays open, so each layout can be tried in turn on the drawing behind it.
         const show = () => {
@@ -6265,6 +6669,7 @@ function openSettings() {
         ${settingRow('showVertexDots', 'Show vertex dots when not in edit mode')}
         ${settingRow('showFloorGhosts', 'Show other floors faded as ghosts')}
         ${settingRow('touchpadPan', 'Touchpad: two-finger slide pans the drawing (pinch zooms). Turn off if your mouse wheel pans instead of zooming')}
+        ${settingRow('showWallsText', 'Walls button: a small ☰ button by the zoom buttons that pops out the walk as text, one wall per line, to change or add to')}
         ${settingRow('exportIncludeTitle', 'Include subject as title on SVG/PNG exports')}
         ${settingRow('exportIncludeLegend', 'Include legend (fill/line key) on SVG/PNG exports')}
         ${settingRow('confirmDelete', 'Confirm before deleting walls/vertices/shapes')}
@@ -6404,7 +6809,7 @@ function settingRow(key, label) {
 }
 
 function applySettings() {
-  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
+  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','showWallsText','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
     state.settings[k] = document.getElementById('set-'+k).checked;
   });
   state.settings.defaultLengthEditMode = document.getElementById('set-default-mode').value;
@@ -6502,6 +6907,9 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.52.1', '2026-12-01', 'Help caught up with the last few weeks: closing with c, the Walls panel, Patio and Balcony, labels that fit, shared walls, lining up from the keyboard, fence tick boxes and Set floor, deleting a measurement on the drawing, the basement split from drawn areas, and the export preview\'s Text size, Subtitle and draggable labels. A new View section covers zoom, sizes, dark mode and the side panel. Guide has a new tour, Type the walls as a list, and Get started now mentions c. View and layout is now the first tour, a look round the screen, with new steps for the ☰ Walls button and the Measure tool.'],
+  ['0.52.0', '2026-12-01', 'Walls panel: click the small ☰ button beside the zoom buttons (Walk mode) and the walk in progress pops out as text at the right of the drawing, one wall per line. Change a length, delete a line or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. A direction alone (l) lines up with the next corner, and c on the last line closes the walk. Click ☰ or × to put it away; it stays how you left it. Settings can hide the button.'],
+  ['0.51.2', '2026-12-01', 'Type c in the walk box to close: it draws the wall straight back to the start, if the pen is not already there, and asks for the area name. It works last in a list too: 5 r, 10 d, l, c draws three walls and closes the rectangle.'],
   ['0.51.1', '2026-12-01', 'Area labels now fit their shape. A name too wide for the walls beside it (Covered entry porch on a 4 ft porch) stacks on two or three lines, breaking between words. It is turned to run up the shape only as a last resort, when even the stacked lines would cross the walls. Type | in the Label box to choose the break yourself. To pick for one area, right-click it and choose Label fit, then click through Auto, One line, Stacked and Rotated; the same choice is in Edit mode under Label. Labels that already fit look the same as before.'],
   ['0.51.0', '2026-12-01', 'Two new area types: Patio and Balcony. Like a deck or porch they are drawn with a dashed outline, show by name in the legend, totals and export captions, and never count in living or basement area. An existing area can be switched in Edit mode (Type). PDF import now brings in an area labelled PATIO or BALCONY as that type instead of as a deck.'],
   ['0.50.1', '2026-11-30', 'The first-run "New here?" tour offer now sits at the top left of the drawing, where you start reading, and Take the tour opens the tour list in the same place.'],
@@ -6671,6 +7079,13 @@ const HELP_ACTIONS = {
   recent: { find: () => document.querySelector('header button[onclick="openRecentsModal()"]'), run: true },
   appcopy: { find: () => document.querySelector('header button[onclick="confirmSaveAppCopy()"]'), run: true },
   undo: { find: () => document.getElementById('btn-undo') },
+  walls: { find: () => { const b = document.querySelector('#zoom-bar .zb-walls'); return b && b.offsetParent ? b : null; }, mode: 'walk' },
+  zoombar: { find: () => document.getElementById('zoom-bar') },
+  uisize: { find: () => document.getElementById('ui-size') },
+  theme: { find: () => document.getElementById('theme-toggle') },
+  sidetab: { find: () => document.getElementById('sidebar-tab') },
+  labelsize: { find: () => document.getElementById('sketch-font-bar') },
+  guide: { find: () => document.querySelector('header button[onclick="openGuide()"]') },
 };
 function helpSpot(key, on) {
   const a = HELP_ACTIONS[key]; const t = a && a.find();
@@ -6697,7 +7112,7 @@ function helpDo(key) {
   }, 0);
 }
 const HELP_TOPICS = [['walk', 'Walk'], ['edit', 'Edit'], ['split', 'Split'], ['fence', 'Fence'], ['text', 'Text'], ['underlay', 'Image'], ['measure', 'Measure'],
-  ['floors', 'Floors'], ['basement', 'Basement'], ['import', 'Import PDF'], ['export', 'Export & save'], ['keys', 'Keyboard']];
+  ['floors', 'Floors'], ['basement', 'Basement'], ['import', 'Import PDF'], ['export', 'Export & save'], ['view', 'View'], ['keys', 'Keyboard']];
 // The section for what you are doing now: the measure tool, else the mode.
 function helpTopicNow() { return state.offsetPick ? 'measure' : state.mode; }
 // Which sections show: the topics the reader switched on, plus — while Follow is
@@ -6767,11 +7182,11 @@ function openHelp() {
     </div>
     <div class="help-body">
     <div class="help-nav"><a href="#" data-follow title="Also show the section for what you are doing now; it changes as you switch modes">Follow</a>${HELP_TOPICS.map(([k, t]) => `<a href="#" data-help="${k}" title="Show or hide this section">${t}</a>`).join('')}<a href="#" data-all title="Show every section, or clear your picks">All</a></div>
-    <p class="help-guide"><a href="#" data-guide>🧭 Guided tours</a>: Get started, then common next steps, with the keys for each and the part of the screen glowing.</p>
+    <p class="help-guide"><a href="#" data-guide>🧭 Guided tours</a>: a look round the screen, Get started, then common next steps, with the keys for each and the part of the screen glowing.</p>
     <p class="help-empty" hidden>Pick one or more topics above, or turn on <b>Follow</b> to see help for what you are doing.</p>
     <section data-topic="walk">
     <h4>Walk — typing walls</h4>
-    <div class="help-do-row"><a href="#" class="help-do" data-do="walk">▶ Walk</a><a href="#" class="help-do" data-do="cmd">⌨ Segment box</a><a href="#" class="help-do" data-do="compass">🧭 Compass</a><a href="#" class="help-do" data-do="dictate">🎤 Dictate</a><a href="#" class="help-do" data-do="offset">↔ Start offset</a></div>
+    <div class="help-do-row"><a href="#" class="help-do" data-do="walk">▶ Walk</a><a href="#" class="help-do" data-do="cmd">⌨ Segment box</a><a href="#" class="help-do" data-do="compass">🧭 Compass</a><a href="#" class="help-do" data-do="dictate">🎤 Dictate</a><a href="#" class="help-do" data-do="offset">↔ Start offset</a><a href="#" class="help-do" data-do="walls">☰ Walls panel</a></div>
     <p><code>&lt;length&gt; &lt;dir&gt; [angle]</code> — length <code>16'4</code>, <code>3'6"</code>, <code>8</code>, <code>0.5</code>, or feet then inches with a space: <code>10 6</code> is 10'6", <code>0 8</code> is 8" (inches under 12); direction <code>r l u d</code>.</p>
     <p><b>Angles:</b> after <code>r</code> / <code>l</code>, the angle is degrees turned from your previous heading — <code>r</code> turns right, <code>l</code> turns left. On the first wall, or with <code>u</code> / <code>d</code>, it is degrees clockwise from that direction.</p>
     <p><b>Several walls at once:</b> <code>16'4 u, 26'9 r, 8 d</code>. <b>One diagonal wall from its parts:</b> <code>5'd 2'l</code> or <code>5'd, 2'l</code>.</p>
@@ -6779,13 +7194,20 @@ function openHelp() {
     <p><b>Start point:</b> click a green vertex to start there, or a blank spot; Shift+Arrow then steps the start onto aligned vertices. <i>Offset</i> nudges the start along a wall (or any direction) by a typed distance.</p>
     <p><b>Direction first:</b> with the box empty, an arrow key, a compass direction, or just <code>r</code> + Enter <i>previews</i> a line to the next lined-up corner (the walk's own start and corners count); nothing counts until <b>Enter</b>. The <b>same direction again</b> reaches that leg on to the next stop (<code>l l</code> = one leg, shown as its steps and total, e.g. &larr; 6'3" + 2'9" = 9'0"); another direction adds a leg from the end (<code>l l u</code>); a typed length sets the last leg (<code>r 3</code> Enter = 3' right). Letters and arrows are the same. Backspace in the empty box takes back the last step of the preview, or after Enter the last applied path. <b>Move</b> (orange, the default): Enter moves the pen there without walls. <b>Draw</b> (green): press <b>Tab</b>, then Enter draws the walls; Draw stays on for the rest of the walk. Esc drops the last leg. <b>Enter before any wall</b>, with nothing previewed, starts drawing from the start shown: Draw goes on (the pin reads START · DRAW) and the start stays put; Esc takes it back to Move. Enter on the corner cursor does the same at that corner.</p>
     <p><b>Pen moves:</b> a Move leaves a pen move (no wall) in the step list; if one later stops a walk closing, you are asked whether to make it a wall.</p>
-    <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Land on an existing wall and the area you have fenced off is offered instead. <i>Dictate</i> takes the same commands by voice.</p>
+    <p><b>Closing:</b> walk back to the start and the shape offers to close (Enter takes it). Or type <code>c</code> and press Enter: it draws the wall straight back to the start, if the pen is not there yet, and closes. It can end a list too: <code>5 r, 10 d, l, c</code>. Land on an existing wall and the area you have fenced off is offered instead. A piece that touches another area asks whether it is a new area or part of that one, and whether to cut it out of an area it was walked inside. <i>Dictate</i> takes the same commands by voice.</p>
+    <p><b>Naming the area:</b> the dialog asks for a label and a type. The open types (Open deck, Open covered porch, Patio, Balcony, Carport) are drawn with a dashed outline, are listed by name in the legend and totals, and never count as living or basement area.</p>
+    <p><b>Walls panel:</b> the small <b>☰</b> button beside the zoom buttons pops out the walk in progress as text, one wall per line. Change a length, delete a line, or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. <code>l</code> alone lines up with the next corner, <code>move 5 l</code> moves the pen without a wall, and <code>c</code> on the last line closes. With no walk under way, click an area in Edit (or right-click it) and the panel lists that area's walls instead, to read: as they were typed where that is still known, otherwise as they stand now. Click a row and its wall lights up on the drawing; click a wall and its row lights up; with the list clicked, the Up and Down arrows step from wall to wall. While you type a walk, the wall for the line the cursor is on is lit too. ☰ or × puts it away; Settings can hide the button.</p>
+    <p><b>Side panel hidden</b> (Ctrl+\\): the walk box, previews and offers float at the bottom of the drawing, so typing carries on.</p>
     </section>
     <section data-topic="edit">
     <h4>Edit</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="edit">▶ Edit</a></div>
-    <p>Click a <b>wall</b> to change its length, move it, bow it into a curve, or re-walk it (the shape reopens at that wall so you can type replacement legs). Click a <b>corner</b> to move or delete it, or <b>drag</b> it with the mouse: it snaps to other corners and to the inch, and hold <b>Ctrl</b> while dragging to square it up so its walls run exactly plumb or level. Click inside an <b>area</b> to change its label, type, floor, building or fill, copy it to a typed offset, or move it. Dimension and area labels drag to tidy spots.</p>
-    <p><b>Right-click</b> an area, a wall or a corner for a short menu of what you can do with it. An area offers move or copy (by a typed offset such as <code>10 6 r</code>, by dragging, which lines up with other areas, or by picking two points), Rename, Change floor, Edit and Delete. A wall offers Move by offset, Insert vertex and Remove; a corner, Move by offset and Delete. Esc closes the menu. Right-clicking an area also works in Walk mode between walks.</p>
+    <p>Click a <b>wall</b> to change its length, move it, bow it into a curve, or re-walk it (the shape reopens at that wall so you can type replacement legs). Click a <b>corner</b> to move or delete it, or <b>drag</b> it with the mouse: it snaps to other corners and to the inch, and hold <b>Ctrl</b> while dragging to square it up so its walls run exactly plumb or level. Click inside an <b>area</b> to change its label, type, floor, building or fill, copy it to a typed offset, or move it. Dimension and area labels drag to tidy spots (in Walk too, between walks).</p>
+    <p><b>Area labels:</b> a name too wide for the walls beside it stacks on two or three lines by itself, and is turned to run up the shape only when even that will not fit. Type <code>|</code> in the Label box to choose where it breaks. <i>Label fit</i> (under Label, or on the right-click menu, where you can click through the choices) sets one area to Auto, One line, Stacked or Rotated.</p>
+    <p><b>Merge straight walls:</b> an outline can end up with a wall in two or three pieces (13'3" + 7'2" where one 20'5" wall is meant), or with a 0'0" wall where two corners sit on one spot. The extra corners are ringed in amber on the drawing, and a notice above the Areas list (and in the Fence panel) names the area with a <i>Merge straight walls</i> button. The same is on the area's right-click menu, which points you to the neighbouring area when the pieces are on its side of the line, and under the list in the Walls panel. The extra corners go and each run becomes one wall with one dimension. The area does not change. Ctrl+Z undoes it.</p>
+    <p><b>Shared walls:</b> moving a wall or corner that another area shares moves that area's wall too; untick <i>Also move …</i> in the sidebar to move only one.</p>
+    <p><b>Line up from the keyboard:</b> with a wall or corner selected, just start typing. A direction alone (<code>r</code>, or an arrow) then Enter lines it up with the next corner that way; a distance and a direction (<code>3'6 r</code>) moves it by that much.</p>
+    <p><b>Right-click</b> an area, a wall or a corner for a short menu of what you can do with it. An area offers move or copy (by a typed offset such as <code>10 6 r</code>, by dragging, which lines up with other areas, or by picking two points), Rename, Label fit, Change floor, Edit and Delete. A wall offers Move by offset, Insert vertex and Remove; a corner, Move by offset and Delete. Esc closes the menu. Right-clicking also works in Walk mode between walks: an area, or a corner or wall to move it, delete it or open it in Edit.</p>
     </section>
     <section data-topic="split">
     <h4>Split</h4>
@@ -6795,7 +7217,8 @@ function openHelp() {
     <section data-topic="fence">
     <h4>Fence</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="fence">▶ Fence</a></div>
-    <p>Drag a rectangle on the canvas: corners inside it are captured. Type an offset and <i>Move</i> — walls with both ends captured move, walls crossing the fence stretch. <i>Delete fenced</i> (or Delete) removes whatever was captured whole: shapes, an unfinished walk, measurements.</p>
+    <p>Drag a rectangle on the canvas: corners inside it are captured. The same drag works in Walk and Edit, on empty space or inside an area. What was caught is listed with tick boxes, and only ticked groups move or delete.</p>
+    <p>Type an offset and press Enter (no need to click the box first), or a direction alone to line up with the next corner: walls with both ends captured move, walls crossing the fence stretch. <i>Set floor</i> moves every shape captured whole to another floor. <i>Delete fenced</i> (or Delete) removes whatever was captured whole: shapes, an unfinished walk, measurements. Measure can be used while a fence is up. Esc or <i>Clear selection</i> drops the fence.</p>
     </section>
     <section data-topic="text">
     <h4>Text</h4>
@@ -6810,7 +7233,7 @@ function openHelp() {
     <section data-topic="measure">
     <h4>📏 Measure</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="measure">📏 Measure</a><a href="#" class="help-do" data-do="measurelist">Measurements list</a></div>
-    <p>Click <b>📏 Measure</b> (or press M), then any two points. Clicks snap to corners, then walls; Alt places a free point, Shift keeps the line level or plumb. It stays on for the next one; Esc drops a half-made measurement, Esc again (or <i>Done measuring</i>) turns it off. Measurements belong to their floor; × in the sidebar list removes one.</p>
+    <p>Click <b>📏 Measure</b> (or press M), then any two points. Clicks snap to corners, then walls; Alt places a free point, Shift keeps the line level or plumb. It stays on for the next one; Esc drops a half-made measurement, Esc again (or <i>Done measuring</i>) turns it off. Measurements belong to their floor; × in the sidebar list removes one, or click one on the drawing and press Delete. Pointing at a row in the list highlights it on the drawing, and <i>Clear all</i> clears only the floor you are on.</p>
     </section>
     <section data-topic="floors">
     <h4>Floors and buildings</h4>
@@ -6822,21 +7245,32 @@ function openHelp() {
     <h4>Basement</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="basement">Basement panel</a></div>
     <p>The Basement panel declares a building's below-grade area and % finished. Its area follows the main floor unless you type one. When the basement you drew (or imported) differs from the main floor but the foundation you measured agrees with the walls above, <i>Match to main floor outline</i> — on the basement tab in Edit, or in the Basement panel — replaces the basement shape with a copy of the main floor's outline.</p>
+    <p>When both finished and unfinished areas are drawn on the basement floor, the finished / unfinished split comes from them; <i>Set % by hand</i> goes back to a typed figure. Decks, patios and other open areas on the basement floor are left alone and never count in the basement area.</p>
     </section>
     <section data-topic="import">
     <h4>📐 Import PDF</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="import">📐 Import PDF…</a></div>
-    <p>An iGUIDE floor-plan PDF becomes the sketch: every floor traced from the drawing, the garage and other excluded rooms split off, decks and porches traced, floors stacked over the main floor. The dialog checks each floor against iGUIDE's stated area and flags placements to check. The PDF is read on your computer, never uploaded; it needs the hosted app or a local web server.</p>
+    <p>An iGUIDE floor-plan PDF becomes the sketch: every floor traced from the drawing, the garage and other excluded rooms split off, decks, porches, patios and balconies traced as their own types, floors stacked over the main floor. The dialog checks each floor against iGUIDE's stated area and flags placements to check. The PDF is read on your computer, never uploaded; it needs the hosted app or a local web server.</p>
     </section>
     <section data-topic="export">
     <h4>Export and saving</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="export">🖨 Export / Preview</a><a href="#" class="help-do" data-do="save">Save</a><a href="#" class="help-do" data-do="saveas">Save As…</a><a href="#" class="help-do" data-do="recent">📂 Recent</a><a href="#" class="help-do" data-do="appcopy">💾 Save app copy</a></div>
     <p><i>Export / Preview</i> shows the printable sheet — page size, title, legend, floors side by side or one per building — and saves PNG or SVG. <i>Save</i> (Ctrl+S) / <i>Save As…</i> write the sketch file; in Chrome or Edge the file you saved or loaded is then autosaved after every change. <i>Recent</i> reopens sketches kept in this browser. <i>Save app copy</i> keeps a frozen copy of this version of the app beside a job.</p>
+    <p><b>In the preview:</b> <i>Text size</i> resizes the labels as you drag it, <i>Subtitle</i> sets the line under the title, and wall lengths and area labels can be dragged on the page to tidy it. The window resizes from its bottom-right corner. Each floor's caption lists living area apart from garage, deck and other areas. Exports always come out light, whatever the theme on screen.</p>
+    </section>
+    <section data-topic="view">
+    <h4>View and layout</h4>
+    <div class="help-do-row"><a href="#" class="help-do" data-do="zoombar">Zoom buttons</a><a href="#" class="help-do" data-do="labelsize">Label size</a><a href="#" class="help-do" data-do="uisize">A− / A+</a><a href="#" class="help-do" data-do="theme">☾ Dark / light</a><a href="#" class="help-do" data-do="sidetab">Side panel tab</a><a href="#" class="help-do" data-do="guide">🧭 Guide</a></div>
+    <p><b>Zoom and pan:</b> the mouse wheel or a touchpad pinch zooms about the pointer; a two-finger slide on a touchpad, or a middle-button drag, pans. <b>Fit</b> shows the whole drawing again and ✋ lets a plain drag pan. Settings has a switch if your mouse wheel pans instead of zooming.</p>
+    <p><b>Sizes:</b> <b>A−</b> / <b>A+</b> change the text of the menus, panel and dialogs. <i>Label size</i> above the drawing changes the labels on the drawing itself, up to 300%.</p>
+    <p><b>Dark or light:</b> ☾ / ☀ in the header switches; Settings › Theme also has Auto, which follows your computer.</p>
+    <p><b>Side panel:</b> the tab at the top right of the drawing, or Ctrl+\\, hides it and brings it back. In the panel, the Areas, Measurements, Basement and Totals headings fold with a click.</p>
+    <p><b>Guided tours:</b> 🧭 Guide, beside Help, walks through the common jobs one step at a time and never changes your sketch.</p>
     </section>
     <section data-topic="keys">
     <h4>Keyboard</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="undo">↶ Undo</a><a href="#" class="help-do" data-do="measure">📏 Measure</a></div>
-    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, a two-finger slide on a touchpad (or middle-drag) pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again reaches further, another adds a leg, Enter applies the path (Tab switches Move / Draw), Backspace takes back the last step; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
+    <p><code>Ctrl+Z</code> undo · <code>Ctrl+Y</code> / <code>Ctrl+Shift+Z</code> redo · <code>Ctrl+S</code> save · <code>M</code> measure · <code>F1</code> or <code>?</code> help · <code>PageUp</code> / <code>PageDown</code> floors · <code>Esc</code> cancel / deselect · <code>Ctrl+\\</code> hide / show the side panel · mouse wheel or pinch zooms, a two-finger slide on a touchpad (or middle-drag) pans, <b>Fit</b> (bottom-left of the drawing) resets · <code>Delete</code> removes what the fence captured, or the selected note or measurement · <code>c</code> then Enter in the walk box closes the walk · Walk, box empty: an arrow or l/r/u/d previews to the next lined-up corner, the same again reaches further, another adds a leg, Enter applies the path (Tab switches Move / Draw), Backspace takes back the last step; Shift+arrows step the start point. Before a walk has a start (or in Edit with nothing selected), arrows step a corner cursor from corner to corner; Enter starts a walk there.</p>
     </section>
     </div>`;
   document.body.appendChild(el);
@@ -6951,6 +7385,18 @@ function guideSnap() {
     ann: (state.annotations || []).length, typed: guideTypedWalls, theme: document.documentElement.dataset.theme, panel: sidebarCollapsed(), view: userView };
 }
 const GUIDE_TOURS = [
+  { id: 'view', title: 'View and layout', blurb: 'A look round the screen: zoom and pan, the Walls panel, text size, dark mode, Measure, and the side panel.', steps: [
+    { at: guideCanvas, title: 'Zoom and pan', text: 'The mouse wheel or a touchpad pinch zooms about the pointer; a two-finger slide on a touchpad pans (so does a middle-button drag).', done: c => userView !== c.view },
+    { at: '#zoom-bar', title: 'Zoom bar', text: '<b>−</b> / <b>＋</b> zoom, <b>Fit</b> shows the whole drawing again, and <b>✋</b> lets a plain drag pan. The last button, <b>☰</b>, is next.' },
+    { at: () => { const p = document.getElementById('walls-panel'); return p && p.classList.contains('on') ? p : document.querySelector('#zoom-bar .zb-walls'); },
+      also: () => { const p = document.getElementById('walls-panel'); return p && p.classList.contains('on') ? document.querySelector('#zoom-bar .zb-walls') : null; }, title: 'Walls panel', text: '<b>Optional view</b><br>This small <b>☰</b> button, last in the zoom bar, pops out the <b>Walls</b> panel at the right of the drawing: the walk you are on as text, one wall per line, which you can change or add to. Select a finished area and it lists that area’s walls instead. Click <b>☰</b> and the panel lights up with it, so you can see the two go together; click it again, or the panel’s <b>×</b>, to put it away. The tour <b>Type the walls as a list</b> goes through it.' },
+    { at: '#ui-size', title: 'Bigger or smaller text', text: '<b>A−</b> / <b>A+</b> change the size of the menus, panel and dialogs (Settings too). The drawing keeps its own label size.' },
+    { at: '#theme-toggle', title: 'Dark or light', text: '☾ switches to dark, ☀ to light; Settings has Auto. Exports always stay light.', done: c => document.documentElement.dataset.theme !== c.theme },
+    { at: 'measure', title: 'Measure tool', text: '<b>📏 Measure</b> (or [M] when you are not typing in a box) measures between any two points, in any mode. The list of measurements is in the side panel. The <b>Measure</b> tour goes through it.' },
+    { at: '#sidebar-tab', title: 'Hide the side panel', text: 'This tab, or [Ctrl+\\], hides the panel; typing still works from the bar at the bottom of the drawing.', done: c => sidebarCollapsed() !== c.panel },
+    { at: () => document.querySelector('#sidebar .section[data-fold] > h2'), need: { panel: true }, title: 'Fold sections', text: 'In the side panel, click a heading (Areas, Measurements, Basement, Totals) to fold that section away or open it again. The first one is glowing.' },
+    { at: 'header button[onclick="openHelp()"]', title: 'Help and this guide', text: '<b>❓ Help</b> follows what you are doing ([F1] opens it too, when you are not typing in a box). <b>🧭 Guide</b> brings these tours back.' },
+  ] },
   { id: 'start', title: 'Get started', blurb: 'Set a start, walk a few walls from the keyboard, close the shape and name it.', steps: [
     { at: 'walk', title: 'Walk mode', text: 'Everything is drawn in <b>Walk</b>. Click it if it isn\'t already on.', done: () => state.mode === 'walk', okAtOpen: 'Walk is already on.' },
     { at: guideCanvas, title: 'Pick a start', text: 'Click a green corner of an area, or any blank spot, to put the <b>START</b> there. From the keyboard: an arrow steps a ring from corner to corner and [Enter] starts there.',
@@ -6969,11 +7415,26 @@ const GUIDE_TOURS = [
       <tr><td><code>16'4 u, 26'9 r</code></td><td>two walls at once</td></tr></table>
       An angle goes last, so length first is the safe habit.`,
       done: c => guideTypedWalls > c.typed },
-    { at: () => state.segments.length ? guideWorldBox(getStart(), 22) : null, need: { focus: 'cmd' }, title: 'Walk back to the start', text: 'Keep going wall by wall. When the pen gets back to the START (glowing), the shape offers to close; [Enter] takes it. If the piece touches another area you are asked whether it is a new area or part of that one. [Esc] steps back one thing at a time and never cancels the walk.',
+    { at: () => state.segments.length ? guideWorldBox(getStart(), 22) : null, need: { focus: 'cmd' }, title: 'Walk back to the start', text: 'Keep going wall by wall. When the pen gets back to the START (glowing), the shape offers to close; [Enter] takes it. Shortcut: type <code>c</code> and [Enter] to draw the last wall straight back to the start and close. If the piece touches another area you are asked whether it is a new area or part of that one. [Esc] steps back one thing at a time and never cancels the walk.',
       done: c => !!document.getElementById('na-label') || !!document.querySelector('[data-into]') || state.shapes.length > c.shapes, okAtOpen: 'The walk has closed.' },
     { at: () => (document.getElementById('na-label') || {}).closest?.('.modal') || document.querySelector('[data-into]')?.closest('.modal') || guideSection('areas')(), title: 'Name the area',
-      text: 'When the walk closes, a dialog asks for the area: type a label, pick its type (Enclosed living, Garage, Open deck…) and click <b>OK</b>.', done: c => state.shapes.length > c.shapes },
-    { at: guideSection('areas'), need: { panel: true, unfold: 'areas' }, title: 'Your area', text: 'It is listed under <b>Areas</b> with its size, and <b>Totals</b> adds them up. To change it later, click it in <b>Edit</b>, or right-click it. The other tours cover the next steps.' },
+      text: 'When the walk closes, a dialog asks for the area: type a label, pick its type (Enclosed living, Garage, Open deck, Patio…) and click <b>OK</b>.', done: c => state.shapes.length > c.shapes },
+    { at: guideSection('areas'), need: { panel: true, unfold: 'areas' }, title: 'Your area', text: 'It is listed under <b>Areas</b> with its size, and <b>Totals</b> adds them up. To change it later, click it in <b>Edit</b>, or right-click it. A name too wide for its walls stacks on two or three lines by itself; right-click › <b>Label fit</b> changes that for one area. The other tours cover the next steps.' },
+  ] },
+  { id: 'walls', title: 'Type the walls as a list', blurb: 'The Walls panel: the walk as text, one wall per line, that you can change.', steps: [
+    { at: 'walk', title: 'Walk mode', text: 'The Walls panel belongs to <b>Walk</b>. Click it if it isn\'t already on.', done: () => state.mode === 'walk', okAtOpen: 'Walk is already on.' },
+    { at: '#zoom-bar .zb-walls', title: 'Pop out the panel', text: 'Click the small <b>☰</b> button beside the zoom buttons. The panel opens at the right of the drawing and stays out of the way until you ask for it. (Not there? Settings › <b>Walls button</b>.)',
+      done: () => wallsOpen, okAtOpen: 'The panel is already open.' },
+    { at: '#walls-text', title: 'One wall per line', text: `Type a wall and press [Enter]; it is drawn at once. Carry on down the list:
+      <table class="g-ex"><tr><td><code>23 r</code></td><td>23'0" right</td></tr>
+      <tr><td><code>22 u</code></td><td>22'0" up</td></tr>
+      <tr><td><code>l</code></td><td>left, to line up with the start</td></tr></table>
+      Lines read the same as in the walk box; the direction may come first (<code>L23'</code>).`,
+      done: c => state.segments.length > c.segs },
+    { at: '#walls-text', title: 'Change a line', text: 'Click into any line, change the length (or delete the line) and press [Enter]: that wall changes and the rest follow. [Ctrl+Z] undoes it. A line that cannot be read is named under the box and nothing changes.' },
+    { at: '#walls-text', title: 'c closes', text: 'On a new last line type <code>c</code> and press [Enter]: the wall back to the start is drawn if needed, and the area is named as usual.',
+      done: c => !!document.getElementById('na-label') || !!document.querySelector('[data-into]') || state.shapes.length > c.shapes },
+    { at: '#zoom-bar .zb-walls', title: 'Put it away', text: '<b>☰</b> again, or the panel\'s <b>×</b>, closes it. It comes back the way you left it next time.', done: () => !wallsOpen },
   ] },
   { id: 'pieces', title: 'Add or cut a piece', blurb: 'Bump-outs and cut-outs: join a piece to an area, or cut it out of one.', steps: [
     { at: guideCanvas, title: 'Start on an area', text: 'In <b>Walk</b>, click a corner of the area the piece belongs to, then [Enter] to draw from there.', done: () => state.segments.length > 0 || (state.startPoint !== null && walkDrawMode), okAtOpen: 'A start is set and Draw is on.' },
@@ -7020,21 +7481,12 @@ const GUIDE_TOURS = [
     { at: 'recent', title: 'Recent and Save As', text: '<b>Recent</b> reopens sketches kept in this browser; <b>Save As…</b> saves under a new name and autosave follows it.' },
     { at: 'appcopy', title: 'Save app copy', text: 'Keeps a frozen copy of this version of the app beside a job, so the sketch reopens the same way years later.' },
   ] },
-  { id: 'view', title: 'View and layout', blurb: 'Zoom and pan, text size, dark mode, and folding the panel.', steps: [
-    { at: guideCanvas, title: 'Zoom and pan', text: 'The mouse wheel or a touchpad pinch zooms about the pointer; a two-finger slide on a touchpad pans (so does a middle-button drag).', done: c => userView !== c.view },
-    { at: '#zoom-bar', title: 'Zoom bar', text: '<b>−</b> / <b>＋</b> zoom, <b>Fit</b> shows the whole drawing again, and <b>✋</b> lets a plain drag pan.' },
-    { at: '#ui-size', title: 'Bigger or smaller text', text: '<b>A−</b> / <b>A+</b> change the size of the menus, panel and dialogs (Settings too). The drawing keeps its own label size.' },
-    { at: '#theme-toggle', title: 'Dark or light', text: '☾ switches to dark, ☀ to light; Settings has Auto. Exports always stay light.', done: c => document.documentElement.dataset.theme !== c.theme },
-    { at: '#sidebar-tab', title: 'Hide the side panel', text: 'This tab, or [Ctrl+\\], hides the panel; typing still works from the bar at the bottom of the drawing.', done: c => sidebarCollapsed() !== c.panel },
-    { at: () => document.querySelector('#sidebar .section[data-fold] > h2'), need: { panel: true }, title: 'Fold sections', text: 'Click a heading (Areas, Measurements, Basement, Totals) to fold it away or open it again.' },
-    { at: 'header button[onclick="openHelp()"]', title: 'Help and this guide', text: '<b>❓ Help</b> follows what you are doing ([F1] opens it too, when you are not typing in a box). <b>🧭 Guide</b> brings these tours back.' },
-  ] },
 ];
 // The keys the app really has (Help > Keyboard), for the menu's cheat sheet.
 const GUIDE_KEYS = [
   ['[Ctrl+Z]', 'undo'], ['[Ctrl+Y] or [Ctrl+Shift+Z]', 'redo'], ['[Ctrl+S]', 'save (not while typing in a box)'], ['[M]', 'measure (not while typing in a box)'], ['[F1] or [?]', 'help (not while typing in a box)'],
   ['[PageUp] [PageDown]', 'previous / next floor (not while typing in a box)'], ['[Esc]', 'step back: cancel, deselect, drop a preview leg'], ['[Ctrl+\\]', 'hide / show the side panel'],
-  ['[Delete]', 'remove what the fence caught, or the selected note'],
+  ['[Delete]', 'remove what the fence caught, or the selected note or measurement'],
   ['[←] [↑] [→] [↓]', 'Walk, box empty: preview to the next lined-up corner (l r u d too)'], ['[Enter]', 'apply the preview; before any wall, draw from the start'],
   ['[Tab]', 'switch Move / Draw'], ['[Backspace]', 'take back the last preview step'], ['[Shift+→]', 'step the start onto lined-up corners'],
 ];
@@ -7049,6 +7501,7 @@ const GUIDE_WALL = [
   ['10 u 45 · 10 d -45', 'angles from straight up or down: plus is clockwise, minus counter-clockwise'],
   ['16\'4 u, 26\'9 r', 'two walls in one go (commas between walls)'],
   ['5\'d 2\'l', 'one diagonal wall made of its parts'],
+  ['c', 'close: a wall straight back to the start if needed, then name the area. Last in a list too: <code>5 r, 10 d, l, c</code>'],
 ];
 function guidePrefs() { try { return JSON.parse(localStorage.getItem(GUIDE_KEY)) || {}; } catch (e) { return {}; } }
 function saveGuidePrefs(p) { try { localStorage.setItem(GUIDE_KEY, JSON.stringify({ ...guidePrefs(), ...p })); } catch (e) { /* private window */ } }
@@ -7091,6 +7544,7 @@ function openGuide(fromOffer) {
   saveGuidePrefs({ offered: true });
   const { ring, card } = guideEls();
   ring.hidden = true;
+  const ring2 = document.getElementById('guide-ring2'); if (ring2) ring2.hidden = true;
   const done = new Set(guidePrefs().done || []);
   card.className = 'ui-overlay guide-menu';
   card.innerHTML = `
@@ -7200,7 +7654,9 @@ function guidePosition(first) {
   if (r && r.el && first && r.el.closest('#sidebar')) { r.el.scrollIntoView({ block: 'nearest' }); r = guideTarget(st); }
   const wrap = guideCanvas(), C = wrap ? wrap.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight };
   const vw = window.innerWidth, vh = window.innerHeight, cw = card.offsetWidth, ch = card.offsetHeight;
-  const key = [r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : 'none', vw, vh, cw, ch, Math.round(C.left), Math.round(C.top), Math.round(C.width), Math.round(C.height),
+  const alsoEl = st.also ? st.also() : null;
+  const ar = alsoEl && alsoEl.offsetParent ? alsoEl.getBoundingClientRect() : null;
+  const key = [r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : 'none', ar ? [ar.left, ar.top, ar.width, ar.height].map(Math.round).join() : '', vw, vh, cw, ch, Math.round(C.left), Math.round(C.top), Math.round(C.width), Math.round(C.height),
     sidebarCollapsed(), guide.drag ? guide.drag.x + ',' + guide.drag.y : ''].join('|');
   if (!first && key === guide.lastRect) return;
   guide.lastRect = key;
@@ -7212,6 +7668,12 @@ function guidePosition(first) {
   // the edge, so it reads as a highlight rather than a page border.
   const inset = !!r && (r.el === wrap || r.width * r.height > 0.3 * vw * vh), rp = inset ? -6 : pad;
   if (r) Object.assign(ring.style, { left: r.left - rp + 'px', top: r.top - rp + 'px', width: r.width + 2 * rp + 'px', height: r.height + 2 * rp + 'px' });
+  let ring2 = document.getElementById('guide-ring2');
+  if (ar && !ring2) { ring2 = document.createElement('div'); ring2.id = 'guide-ring2'; ring2.className = 'ui-overlay'; document.body.appendChild(ring2); }
+  if (ring2) {
+    ring2.hidden = !ar;
+    if (ar) Object.assign(ring2.style, { left: ar.left - 5 + 'px', top: ar.top - 5 + 'px', width: ar.width + 10 + 'px', height: ar.height + 10 + 'px' });
+  }
   const clampN = (x, a, b) => Math.max(a, Math.min(x, b));
   let p;
   if (guide.drag) p = [clampN(guide.drag.x, 8, vw - cw - 8), clampN(guide.drag.y, 8, vh - ch - 8)];
@@ -7331,7 +7793,7 @@ function stopGuideLoop() {
 }
 function closeGuide() {
   stopGuideLoop(); guide = null;
-  ['guide-ring', 'guide-card'].forEach(id => { const e = document.getElementById(id); if (e) e.remove(); });
+  ['guide-ring', 'guide-ring2', 'guide-card'].forEach(id => { const e = document.getElementById(id); if (e) e.remove(); });
 }
 // First run: offer the tour once, never start it by itself.
 function maybeOfferGuide() {

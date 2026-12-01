@@ -233,5 +233,23 @@ check('add touching only at a corner is refused', !!shapeWithPiece(mech(), ring(
   check('inside width in the leg of an L', insideSpan(L, { x: 5, y: 20 }, true) === 10, insideSpan(L, { x: 5, y: 20 }, true));
 }
 
+// --- Merge straight walls: doubled corners and corners part-way along a straight wall ---
+{
+  const { mergeStraightWalls } = ctx;
+  const near = (p, q) => Math.abs(p - q) < 1e-6;
+  // A 20'5" bottom wall drawn as 13'3" + 0'0" + 7'2" on a 20'5" x 10' box.
+  const a = 13.25, w = 20 + 5 / 12;
+  const sh = { points: ring([[0, 0], [w, 0], [w, 10], [a, 10], [a, 10], [0, 10]]), segments: [] };
+  const area = polygonArea(sh.points);
+  const n = mergeStraightWalls(sh);
+  check('merge removes the doubled and the mid-wall corner', n === 2 && sh.points.length === 5, `removed ${n}, ${sh.points.length} points`);
+  check('merge keeps the area', near(polygonArea(sh.points), area), polygonArea(sh.points));
+  check('merged outline is clean', outlineProblems(sh.points).length === 0, outlineProblems(sh.points).join());
+  const box = { points: ring([[0, 0], [10, 0], [10, 10], [0, 10]]), segments: [] };
+  check('nothing to merge on a plain box', mergeStraightWalls(box) === 0 && box.points.length === 5, box.points.length);
+  const curved = { points: ring([[0, 0], [5, 0], [10, 0], [10, 10], [0, 10]]), arcs: { 0: 1 }, segments: [] };
+  check('a corner on a curved wall is left', mergeStraightWalls(curved) === 0, curved.points.length);
+}
+
 if (failed) { console.log(`\n${failed} failed`); process.exit(1); }
 console.log('\nall passed');
