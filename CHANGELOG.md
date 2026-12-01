@@ -14,6 +14,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.51.0] — 2026-12-01
+
+### Added
+- **Patio and Balcony area types.** A screened patio under a roof deck, or a balcony off an upper floor, had no type of its own and had to be called a deck. Both are non-living areas in the same family as Open deck and Open covered porch: dashed outline, a stone-grey fill (the patio dotted on the desktop, like pavers), their own dark-theme colours, and a row in the fill palette in Settings. They appear by name in the legend, the Totals panel and each floor's export caption, and never count in above-grade living area or in the basement's finished / unfinished area. On the basement floor, **Match to main floor outline** leaves them alone, and they may sit over or under another area without an overlap warning. The phone page lists both in its Type list.
+
+### Changed
+- **PDF import** brings in an outdoor area labelled PATIO or BALCONY as a Patio or a Balcony; before, both came in as an Open deck. DECK, SUNDECK, TERRACE and LANAI are still decks.
+
+---
+
 ## [0.50.1] — 2026-11-30
 
 ### Changed

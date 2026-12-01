@@ -1,7 +1,7 @@
 # Version
 
-**Current version:** `0.50.1`
-**Released:** 2026-11-30
+**Current version:** `0.51.0`
+**Released:** 2026-12-01
 
 CValRSketch follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 While the project is below 1.0, the public "API" (segment syntax, JSON save format) may still change between minor versions; breaking changes will be called out in [CHANGELOG.md](./CHANGELOG.md).
@@ -12,6 +12,7 @@ While the project is below 1.0, the public "API" (segment syntax, JSON save form
 
 | Version | Date       | Type   | Headline change                                                            |
 |---------|------------|--------|----------------------------------------------------------------------------|
+| 0.51.0  | 2026-12-01 | minor  | Patio and Balcony area types: dashed like a deck, named in legend, totals and export, never counted as living or basement area. |
 | 0.50.1  | 2026-11-30 | patch  | The first-run tour offer sits at the top left of the drawing, where the eye starts; Take the tour opens the list in the same place. |
 | 0.50.0  | 2026-11-30 | minor  | Guided tours: Get started and common next steps, with key caps and a glowing highlight on each step's part of the screen (desktop). |
 | 0.49.2  | 2026-11-29 | patch  | Enter before any wall starts drawing from the start shown (Draw on, start unchanged); Enter on the corner cursor starts there in Draw. |
