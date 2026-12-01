@@ -14,6 +14,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.51.2] — 2026-12-01
+
+### Added
+- **`c` closes the walk from the keyboard.** Type `c` (or `close`) in the walk box and press Enter: if the pen is not back at the start, the wall straight to the start is drawn, then the usual close follows (name the area, or add it to the area it touches). It also works last in a comma list, so `5 r, 10 d, l, c` draws three walls and closes the rectangle in one line. With a previewed wall showing, `c` takes the preview first, as Enter would. Cancelling the name box keeps the walk, closing wall included; Ctrl+Z removes that wall. It needs at least two walls. Desktop only; the phone page is unchanged.
+
+---
+
 ## [0.51.1] — 2026-12-01
 
 ### Changed
