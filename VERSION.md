@@ -12,7 +12,7 @@ While the project is below 1.0, the public "API" (segment syntax, JSON save form
 
 | Version | Date       | Type   | Headline change                                                            |
 |---------|------------|--------|----------------------------------------------------------------------------|
-| 0.51.1  | 2026-12-01 | patch  | Area labels fit their shape: a name too wide for the walls stacks on two or three lines or turns to run up a tall narrow shape; "\|" forces a break; Label fit per area (Auto / One line / Stacked / Rotated). |
+| 0.51.1  | 2026-12-01 | patch  | Area labels fit their shape: a name too wide for the walls stacks on two or three lines (turned 90° only as a last resort); "\|" forces a break; Label fit per area (Auto / One line / Stacked / Rotated) from the right-click menu or the Edit panel. |
 | 0.51.0  | 2026-12-01 | minor  | Patio and Balcony area types: dashed like a deck, named in legend, totals and export, never counted as living or basement area. |
 | 0.50.1  | 2026-11-30 | patch  | The first-run tour offer sits at the top left of the drawing, where the eye starts; Take the tour opens the list in the same place. |
 | 0.50.0  | 2026-11-30 | minor  | Guided tours: Get started and common next steps, with key caps and a glowing highlight on each step's part of the screen (desktop). |
