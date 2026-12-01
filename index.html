@@ -83,6 +83,9 @@
   html[data-theme="dark"] { --g-amber: #ffb627; --g-glow: 255,182,39; --g-dim: rgba(0,0,0,.5); }
   #guide-ring { position: fixed; z-index: 950; pointer-events: none; border-radius: 10px; box-sizing: border-box; border: 4px solid var(--g-amber);
     box-shadow: inset 0 0 18px 4px rgba(var(--g-glow),.55), 0 0 22px 8px rgba(var(--g-glow),.8), 0 0 0 9999px var(--g-dim); animation: guideGlow 1.4s ease-in-out infinite; }
+  /* A second control lit with the first (a step's `also`): the button that goes with a panel. */
+  #guide-ring2 { position: fixed; z-index: 951; pointer-events: none; border-radius: 8px; box-sizing: border-box; border: 3px solid var(--g-amber);
+    background: rgba(var(--g-glow),.22); box-shadow: 0 0 16px 6px rgba(var(--g-glow),.8); }
   @keyframes guideGlow {
     0%, 100% { border-color: var(--g-amber); box-shadow: inset 0 0 18px 4px rgba(var(--g-glow),.55), 0 0 22px 8px rgba(var(--g-glow),.8), 0 0 0 9999px var(--g-dim); }
     50% { border-color: #ffe08a; box-shadow: inset 0 0 30px 10px rgba(var(--g-glow),.75), 0 0 44px 18px rgba(var(--g-glow),.95), 0 0 0 9999px var(--g-dim); } }
@@ -134,7 +137,7 @@
   #guide-offer { position: absolute; left: 12px; top: 12px; z-index: 8; background: var(--panel); color: var(--text); border: 2px solid #f59e0b; border-radius: 10px;
     padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.22); font: calc(13px * var(--ui-scale)) -apple-system, Segoe UI, Arial, sans-serif; }
   @media (prefers-reduced-motion: reduce) { #guide-ring, #guide-card.guide-step, #guide-card.g-pop { animation: none; } }   /* steady, at full brightness */
-  @media print { #guide-ring, #guide-card, #guide-offer { display: none !important; } }
+  @media print { #guide-ring, #guide-ring2, #guide-card, #guide-offer { display: none !important; } }
   @keyframes helpFlash { 0%, 100% { outline: 3px solid rgba(245,158,11,0); box-shadow: 0 0 0 0 rgba(245,158,11,0); } 50% { outline: 3px solid #f59e0b; box-shadow: 0 0 0 6px rgba(245,158,11,.35); } }
   .help-body section { border-left: 3px solid transparent; padding-left: 7px; margin-left: -10px; }
   .help-body section.here { border-left-color: #2b6cb0; background: #f5f9fd; }
@@ -7158,7 +7161,8 @@ const GUIDE_TOURS = [
   { id: 'view', title: 'View and layout', blurb: 'A look round the screen: zoom and pan, the Walls panel, text size, dark mode, Measure, and the side panel.', steps: [
     { at: guideCanvas, title: 'Zoom and pan', text: 'The mouse wheel or a touchpad pinch zooms about the pointer; a two-finger slide on a touchpad pans (so does a middle-button drag).', done: c => userView !== c.view },
     { at: '#zoom-bar', title: 'Zoom bar', text: '<b>−</b> / <b>＋</b> zoom, <b>Fit</b> shows the whole drawing again, and <b>✋</b> lets a plain drag pan. The last button, <b>☰</b>, is next.' },
-    { at: () => { const p = document.getElementById('walls-panel'); return p && p.classList.contains('on') ? p : document.querySelector('#zoom-bar .zb-walls'); }, title: 'Walls panel', text: 'This small <b>☰</b> button, last in the zoom bar, pops out the <b>Walls</b> panel at the right of the drawing: the walk you are on as text, one wall per line, which you can change or add to (Walk mode). Click <b>☰</b> and the glow moves to the panel; click it again, or the panel’s <b>×</b>, to put it away. The tour <b>Type the walls as a list</b> goes through it.' },
+    { at: () => { const p = document.getElementById('walls-panel'); return p && p.classList.contains('on') ? p : document.querySelector('#zoom-bar .zb-walls'); },
+      also: () => { const p = document.getElementById('walls-panel'); return p && p.classList.contains('on') ? document.querySelector('#zoom-bar .zb-walls') : null; }, title: 'Walls panel', text: 'This small <b>☰</b> button, last in the zoom bar, pops out the <b>Walls</b> panel at the right of the drawing: the walk you are on as text, one wall per line, which you can change or add to (Walk mode). Click <b>☰</b> and the panel lights up with it, so you can see the two go together; click it again, or the panel’s <b>×</b>, to put it away. The tour <b>Type the walls as a list</b> goes through it.' },
     { at: '#ui-size', title: 'Bigger or smaller text', text: '<b>A−</b> / <b>A+</b> change the size of the menus, panel and dialogs (Settings too). The drawing keeps its own label size.' },
     { at: '#theme-toggle', title: 'Dark or light', text: '☾ switches to dark, ☀ to light; Settings has Auto. Exports always stay light.', done: c => document.documentElement.dataset.theme !== c.theme },
     { at: 'measure', title: 'Measure tool', text: '<b>📏 Measure</b> (or [M] when you are not typing in a box) measures between any two points, in any mode. The list of measurements is in the side panel. The <b>Measure</b> tour goes through it.' },
@@ -7313,6 +7317,7 @@ function openGuide(fromOffer) {
   saveGuidePrefs({ offered: true });
   const { ring, card } = guideEls();
   ring.hidden = true;
+  const ring2 = document.getElementById('guide-ring2'); if (ring2) ring2.hidden = true;
   const done = new Set(guidePrefs().done || []);
   card.className = 'ui-overlay guide-menu';
   card.innerHTML = `
@@ -7422,7 +7427,9 @@ function guidePosition(first) {
   if (r && r.el && first && r.el.closest('#sidebar')) { r.el.scrollIntoView({ block: 'nearest' }); r = guideTarget(st); }
   const wrap = guideCanvas(), C = wrap ? wrap.getBoundingClientRect() : { left: 0, top: 0, right: innerWidth, bottom: innerHeight, width: innerWidth, height: innerHeight };
   const vw = window.innerWidth, vh = window.innerHeight, cw = card.offsetWidth, ch = card.offsetHeight;
-  const key = [r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : 'none', vw, vh, cw, ch, Math.round(C.left), Math.round(C.top), Math.round(C.width), Math.round(C.height),
+  const alsoEl = st.also ? st.also() : null;
+  const ar = alsoEl && alsoEl.offsetParent ? alsoEl.getBoundingClientRect() : null;
+  const key = [r ? [r.left, r.top, r.width, r.height].map(Math.round).join() : 'none', ar ? [ar.left, ar.top, ar.width, ar.height].map(Math.round).join() : '', vw, vh, cw, ch, Math.round(C.left), Math.round(C.top), Math.round(C.width), Math.round(C.height),
     sidebarCollapsed(), guide.drag ? guide.drag.x + ',' + guide.drag.y : ''].join('|');
   if (!first && key === guide.lastRect) return;
   guide.lastRect = key;
@@ -7434,6 +7441,12 @@ function guidePosition(first) {
   // the edge, so it reads as a highlight rather than a page border.
   const inset = !!r && (r.el === wrap || r.width * r.height > 0.3 * vw * vh), rp = inset ? -6 : pad;
   if (r) Object.assign(ring.style, { left: r.left - rp + 'px', top: r.top - rp + 'px', width: r.width + 2 * rp + 'px', height: r.height + 2 * rp + 'px' });
+  let ring2 = document.getElementById('guide-ring2');
+  if (ar && !ring2) { ring2 = document.createElement('div'); ring2.id = 'guide-ring2'; ring2.className = 'ui-overlay'; document.body.appendChild(ring2); }
+  if (ring2) {
+    ring2.hidden = !ar;
+    if (ar) Object.assign(ring2.style, { left: ar.left - 5 + 'px', top: ar.top - 5 + 'px', width: ar.width + 10 + 'px', height: ar.height + 10 + 'px' });
+  }
   const clampN = (x, a, b) => Math.max(a, Math.min(x, b));
   let p;
   if (guide.drag) p = [clampN(guide.drag.x, 8, vw - cw - 8), clampN(guide.drag.y, 8, vh - ch - 8)];
@@ -7553,7 +7566,7 @@ function stopGuideLoop() {
 }
 function closeGuide() {
   stopGuideLoop(); guide = null;
-  ['guide-ring', 'guide-card'].forEach(id => { const e = document.getElementById(id); if (e) e.remove(); });
+  ['guide-ring', 'guide-ring2', 'guide-card'].forEach(id => { const e = document.getElementById(id); if (e) e.remove(); });
 }
 // First run: offer the tour once, never start it by itself.
 function maybeOfferGuide() {
