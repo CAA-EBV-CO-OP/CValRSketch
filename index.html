@@ -255,6 +255,8 @@
   #walls-panel .wp-row { padding: 0 6px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #walls-panel .wp-row:hover { background: #dfe8f1; }
   #walls-panel .wp-rows:focus { outline: 2px solid #e08a00; outline-offset: 1px; }
+  #walls-panel .wp-merge { border: 1px solid #2b6cb0; background: #2b6cb0; color: #fff; border-radius: 5px; padding: 4px 6px; font-size: 12px; cursor: pointer; }
+  #walls-panel .wp-merge[hidden] { display: none; }
   #walls-panel .wp-row.hot { background: #e08a00; color: #fff; }
   /* The wall a panel row (or the text cursor's line) points at: a wide amber band that
      breathes, so it is found at a glance on a busy drawing in either theme. */
@@ -676,6 +678,7 @@
       <textarea id="walls-text" spellcheck="false" autocomplete="off" placeholder="Type walls here, one per line, then Enter. For example:&#10;&#10;23 r&#10;22 u&#10;l&#10;c"
         title="The walk in progress, one wall per line. Type or change a line and press Enter. A direction alone (l) lines up with the next corner; c closes."></textarea>
       <div id="walls-rows" class="wp-rows" tabindex="0" hidden></div>
+      <button type="button" id="walls-merge" class="wp-merge" hidden title="Join walls that run on in one straight line into single walls: removes doubled corners (0'0&quot; rows) and corners part-way along a straight wall. Ctrl+Z undoes it."></button>
       <div class="wp-status" id="walls-status"></div>
     </div>
     <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: two-finger slide on a touchpad, drag with the middle button, or turn on ✋ and drag.">
@@ -4825,6 +4828,20 @@ function litWall(d) {
   addEl('path', { d, class: 'ui-overlay wall-lit' });
   addEl('path', { d, class: 'ui-overlay wall-lit-core' });
 }
+// Corners of an area that a merge would remove (doubled, or part-way along a straight wall).
+function straightCornerCount(sh) {
+  const probe = { points: sh.points.map(q => ({ x: q.x, y: q.y })), arcs: sh.arcs ? { ...sh.arcs } : undefined, segments: [] };
+  try { return mergeStraightWalls(probe); } catch (e) { return 0; }
+}
+function mergeStraightWallsOf(sh) {
+  if (!straightCornerCount(sh)) return 0;
+  pushUndo();
+  const n = mergeStraightWalls(sh);
+  // A wall or corner picked by number no longer means the same one.
+  if (state.selection && state.selection.shapeId === sh.id) state.selection = { kind: 'shape', shapeId: sh.id };
+  render();
+  return n;
+}
 function renderWallsPanel() {
   const box = document.getElementById('walls-panel');
   if (!box) return;
@@ -4836,6 +4853,8 @@ function renderWallsPanel() {
   if (!on) return;
   const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
   const title = box.querySelector('.wp-title span'), rows = document.getElementById('walls-rows');
+  const mergeBtn = document.getElementById('walls-merge');
+  mergeBtn.hidden = true;
   st.className = 'wp-status';
   // No walk under way: a selected area is listed, to read, not to change.
   const sh = wallsPanelShape();
@@ -4851,6 +4870,9 @@ function renderWallsPanel() {
     }
     const w = shapeWallLines(sh);
     title.textContent = plainLabel(sh.label) || 'Area';
+    const extra = straightCornerCount(sh);
+    mergeBtn.hidden = !extra;
+    if (extra) { mergeBtn.textContent = `Merge straight walls (${extra} corner${extra === 1 ? '' : 's'})`; mergeBtn.dataset.shape = sh.id; }
     // One row per wall. The selected wall's row is lit, and clicking a row selects its wall.
     const hot = state.selection.kind === 'wall' ? state.selection.idx : -1;
     const sig = sh.id + '|' + hot + '|' + w.lines.join('\n');
@@ -4909,6 +4931,10 @@ function renderWallsPanel() {
     if (hot !== wallsHot) { wallsHot = hot; render(); }
   };
   ['keyup', 'click', 'focus', 'select'].forEach(ev => ta.addEventListener(ev, track));
+  document.getElementById('walls-merge').addEventListener('click', ev => {
+    const sh = state.shapes.find(x => x.id === +ev.currentTarget.dataset.shape);
+    if (sh) mergeStraightWallsOf(sh);
+  });
   const rowsEl = document.getElementById('walls-rows');
   // In Edit the wall's own controls come up in the side panel; elsewhere it is only lit.
   const pickRow = idx => {
@@ -6043,7 +6069,7 @@ function openFloorMenu(clientX, clientY) {
 function elementMenuItems(kind) {
   if (kind === 'shape') return [['moveOffset', 'Move by offset…'], ['dragShape', 'Move by drag (aligns)'], ['startShapeMovePick', 'Move by picking points'],
     ['copyOffset', 'Copy by offset…'], ['copyDrag', 'Copy by drag (aligns)'],
-    ['rename', 'Rename…'], ['labelFit', 'Label fit…'], ['floor', 'Change floor…'], ['selectShape', 'Edit shape'], ['deleteShape', 'Delete shape']];
+    ['rename', 'Rename…'], ['labelFit', 'Label fit…'], ['mergeStraight', 'Merge straight walls'], ['floor', 'Change floor…'], ['selectShape', 'Edit shape'], ['deleteShape', 'Delete shape']];
   if (kind === 'wall') return [['moveOffset', 'Move wall by offset…'], ['insertVertex', 'Insert point'], ['deleteWall', 'Remove wall']];
   return [['moveOffset', 'Move point by offset…'], ['deleteVertex', 'Delete point']];
 }
@@ -6209,6 +6235,12 @@ function openElementMenu(ev, kind, sh, idx) {
           if (!name) return 'Enter a name.';
           if (name !== sh.label) { pushUndo(); sh.label = name; render(); }
         });
+      case 'mergeStraight': {
+        const n = mergeStraightWallsOf(sh);
+        if (n) return closeFloorMenu();
+        menu.innerHTML = title + '<div class="hint">Nothing to merge: no doubled corners, and no corner part-way along a straight wall.</div>';
+        return place();
+      }
       case 'labelFit': {
         // Stays open, so each layout can be tried in turn on the drawing behind it.
         const show = () => {
@@ -7118,6 +7150,7 @@ function openHelp() {
     <div class="help-do-row"><a href="#" class="help-do" data-do="edit">▶ Edit</a></div>
     <p>Click a <b>wall</b> to change its length, move it, bow it into a curve, or re-walk it (the shape reopens at that wall so you can type replacement legs). Click a <b>corner</b> to move or delete it, or <b>drag</b> it with the mouse: it snaps to other corners and to the inch, and hold <b>Ctrl</b> while dragging to square it up so its walls run exactly plumb or level. Click inside an <b>area</b> to change its label, type, floor, building or fill, copy it to a typed offset, or move it. Dimension and area labels drag to tidy spots (in Walk too, between walks).</p>
     <p><b>Area labels:</b> a name too wide for the walls beside it stacks on two or three lines by itself, and is turned to run up the shape only when even that will not fit. Type <code>|</code> in the Label box to choose where it breaks. <i>Label fit</i> (under Label, or on the right-click menu, where you can click through the choices) sets one area to Auto, One line, Stacked or Rotated.</p>
+    <p><b>Merge straight walls:</b> an outline can end up with a wall in two or three pieces (13'3" + 7'2" where one 20'5" wall is meant), or with a 0'0" wall where two corners sit on one spot. Right-click the area and choose <i>Merge straight walls</i>, or use the button under the list in the Walls panel: the extra corners go and each run becomes one wall with one dimension. The area does not change. Ctrl+Z undoes it.</p>
     <p><b>Shared walls:</b> moving a wall or corner that another area shares moves that area's wall too; untick <i>Also move …</i> in the sidebar to move only one.</p>
     <p><b>Line up from the keyboard:</b> with a wall or corner selected, just start typing. A direction alone (<code>r</code>, or an arrow) then Enter lines it up with the next corner that way; a distance and a direction (<code>3'6 r</code>) moves it by that much.</p>
     <p><b>Right-click</b> an area, a wall or a corner for a short menu of what you can do with it. An area offers move or copy (by a typed offset such as <code>10 6 r</code>, by dragging, which lines up with other areas, or by picking two points), Rename, Label fit, Change floor, Edit and Delete. A wall offers Move by offset, Insert vertex and Remove; a corner, Move by offset and Delete. Esc closes the menu. Right-clicking also works in Walk mode between walks: an area, or a corner or wall to move it, delete it or open it in Edit.</p>
