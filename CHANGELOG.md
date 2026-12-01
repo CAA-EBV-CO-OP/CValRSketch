@@ -14,6 +14,46 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.50.0] — 2026-11-30
+
+### Fixed
+- **Feet, a space, then inches works in every length box.** `10 6 r` is 10'6" right and `0 8 u` is 8" up in the walk box and the start Offset box, as the move boxes already read them. Before, `10 6 r` was refused ("direction must be…") and `0 8u` gave "invalid length". With an angle: `10 6 r 45`.
+- **A space-separated length is read whole.** After a direction (`r`, then `10 6`), in the Edit length box and anywhere else a length is typed, `10 6` was read as 10'0" with the 6 silently dropped; it is now 10'6".
+- **Inches of 12 or more after a space are refused**, with "inches must be under 12": `10 14 r`, or `r` then `10 45` (an angle typed in the wrong place used to draw 10'0" and drop the 45). With the mark, `10'14 r` still means 11'2" as before.
+- **Clearer messages:** a zero length (`0 u`, `0 0 u`) now says "the length must be above zero", and a direction followed by more than one length says to type the length first for an angle.
+- **Nothing that parsed before parses differently:** checked on 960 inputs, and covered in `scripts/test-piece.js`.
+
+### Added
+- **Guided tours.** **🧭 Guide** in the header (beside Help, also linked at the top of Help) opens a list of short tours, each 4 to 8 steps:
+  - **Get started:** set a start, Enter to draw from there, preview walls with the arrows, Enter draws them, how to type a wall (length, then direction, then an optional angle), walk back and close, name the area.
+  - **Add or cut a piece:** the New piece choices and overlaps.
+  - **Basement from the main floor:** the basement tab, Basement panel, Match to main floor outline and Totals.
+  - **Fence: move or delete**, **Measure**, **Floors and buildings**, **Export and saving**.
+  - **View and layout:** zoom and pan, A− / A+, dark mode, hiding the panel, folding sections, Help.
+  - Finished tours get a tick. The list also has **Typing a wall** (worked examples, including the direction-first form and its limits) and **Keyboard shortcuts** sheets.
+- **Each step** puts a soft glowing ring round the part of the screen it is about, with the rest slightly dimmed and still usable. A card says what to do, shows the keys as key caps, and has Back / Next / Skip tour and a step count.
+- **The card floats on the drawing,** never on the side panel, so it can't be lost among the panel's own cards.
+  - For a target in the panel it sits at the drawing's right edge, level with it; for one in the header it sits just below; a small pointer shows which way.
+  - It keeps clear of the target, the floating command bar, the zoom bar, the panel tab, the pinned buttons, and of the sketch when the step is about clicking the drawing.
+  - It stays put between steps when it can. Drag it by its amber header and it stays there for the rest of the tour.
+  - Only when the drawing area is under twice the card's height (a short window at large text) does it go above the drawing, over the header.
+  - It has an amber header strip and a strong shadow, and pops briefly on each new step (not with reduced motion).
+- **A bright glow you can't miss.**
+  - The ring is a 4px amber line with glow inside and out and a strong pulse; reduced motion keeps it steady at full brightness.
+  - The card's border, header and pointer are the same amber and glow with it, so the eye links them.
+  - Round the whole drawing the ring sits a few pixels inside the edge, so it reads as a highlight, not a page border.
+  - The rest of the page is dimmed more (still clickable).
+  - The amber is brighter in dark mode and deeper in light mode, where pale amber would vanish.
+- **Steps you can do** move on by themselves once you have done them, for example clicking a start, Enter, or drawing a wall. Next always works too.
+- **Following the screen:** the ring follows its target as you scroll, zoom, pan, resize or fold the panel. A step that needs the side panel or a folded section opens it. A target that isn't on screen just gets no ring.
+- **Your sketch is never changed:** the tour doesn't even switch the mode for you; it asks you to. Nothing of it appears in the drawing, exports, print or saved files.
+- **Keys are never swallowed:** the tour takes no keys from the walk box. **Esc** leaves the tour only when nothing else would use it: the usual Esc ladder (preview leg, Draw from here, offers, fence, selection) comes first.
+- **Sizing and themes:** it reads in light and dark, at 90% to 150% text, and the ring stays still with reduced motion.
+- **First run:** a small "New here? Take the 2-minute tour" card is offered once. It never starts the tour by itself and doesn't come back after it is dismissed or taken. Remembered in this browser, like the theme.
+- **Desktop only.** The phone page has no tours.
+
+---
+
 ## [0.49.2] — 2026-11-29
 
 ### Fixed

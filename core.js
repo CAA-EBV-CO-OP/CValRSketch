@@ -92,6 +92,11 @@ function parseLength(s) {
     return ft + inches/12;
   }
   if (s.includes('"')) return parseFloat(s.replace('"','')) / 12;
+  // Feet, a space, then inches: "10 6" is 10'6", "0 8" is 8". The inches must be under
+  // 12; a bigger second number is more likely a slip (an angle in the wrong place) than
+  // a length, and it used to be dropped without a word (parseFloat read "10 45" as 10).
+  const fi = /^(\d+)\s+(\d+(?:\.\d+)?)$/.exec(s);
+  if (fi) { const inch = parseFloat(fi[2]); return inch < 12 ? +fi[1] + inch / 12 : NaN; }
   return parseFloat(s);
 }
 
@@ -128,6 +133,13 @@ function parseSegment(text, priorHeadingDeg = null) {
     .replace(/\s*\+\s*/g, '+')              // collapse spaces around + so "2'6 + 3'0" → "2'6+3'0"
     .replace(/([\d'"])([rlud])/g, '$1 $2')  // split length from direction: "3'0r" → "3'0 r"
     .replace(/([rlud])(-?\d)/g, '$1 $2');   // split direction from angle: "r90" → "r 90"
+  // Feet first, then inches: "10 6 r" (or "10' 6\" r") is 10'6" right and "0 8 u" is 8" up.
+  // These used to fail ("direction must be…" / "invalid length"); the move boxes already
+  // read them this way. Inches of 12 or more are refused rather than carried over.
+  const fiPair = /(^|\s)(\d+)'?\s+(\d+(?:\.\d+)?)"?(?=\s+[rlud](?:\s|$))/;
+  const fim = fiPair.exec(s);
+  if (fim && !(parseFloat(fim[3]) < 12)) throw new Error(`"${text}": inches must be under 12 (feet first, then inches, e.g. 10 6 r)`);
+  s = s.replace(fiPair, "$1$2'$3");
   const tokens = s.split(/\s+/).filter(Boolean);
   // Auto-extend: just a direction with no length → snap to next aligned vertex (resolved by caller).
   if (tokens.length === 1 && tokens[0] in DIR_BASE) {
@@ -157,6 +169,7 @@ function parseSegment(text, priorHeadingDeg = null) {
     }
   }
   const length = parseLength(tokens[0]);
+  if (length === 0) throw new Error(`"${text}": the length must be above zero`);
   if (!(length > 0)) throw new Error(`"${text}": invalid length`);
   const dir = tokens[1];
   if (!(dir in DIR_BASE)) throw new Error(`"${text}": direction must be r, l, u, or d`);
