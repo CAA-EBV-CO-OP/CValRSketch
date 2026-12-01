@@ -4687,7 +4687,7 @@ function addCmd() {
       const left = document.getElementById('cmd');
       if (left && left.value.trim()) { left.value = raw; return; }   // refused: its note is showing
     }
-    if (state.preview) commitWalkPreview(true);
+    if (state.preview) commitWalkPreview(true, false, true);   // closing means walls, even in Move
     closeWalkToStart();
     return;
   }
@@ -4959,11 +4959,11 @@ function snapWalkToPoint(target) {
 // Enter on a preview: in Move mode (the default) the pen goes to the end of the
 // preview with no walls (before a walk has begun, the start point moves there);
 // in Draw mode (Tab) the legs become walls. forceMove: Shift+Enter, always a move.
-function commitWalkPreview(silent, forceMove = false) {
+function commitWalkPreview(silent, forceMove = false, forceDraw = false) {
   if (!state.preview) return;
   const { dir } = state.preview;
   const legs = previewLegs();
-  const move = forceMove || !walkDrawMode;
+  const move = !forceDraw && (forceMove || !walkDrawMode);
   pushUndo();   // one undo step for the whole chain
   if (move && state.segments.length === 0) {
     const from = getStart();
@@ -5131,8 +5131,8 @@ function closeWalkToStart() {
   const input = document.getElementById('cmd');
   if (state.mode !== 'walk') return;
   if (input) input.value = '';
-  if (!currentEnclose() && !state.segments.some(s => s.jump)) {
-    if (state.segments.length < 2) { boxNote(input, 'Nothing to close yet: draw at least two walls, then c.'); return; }
+  if (!currentEnclose()) {
+    if (state.segments.filter(s => !s.jump).length < 2) { boxNote(input, 'Nothing to close yet: draw at least two walls, then c.'); return; }
     const pts = pathPointsHere(state.segments);
     const start = pts[0], pen = pts[pts.length - 1];
     if (Math.hypot(pen.x - start.x, pen.y - start.y) > state.settings.autoCloseFeet) snapWalkToPoint(start);
