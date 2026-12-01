@@ -29,7 +29,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **New Help section, View and layout:** zoom and pan, interface text size and drawing label size, dark or light, hiding the side panel and folding its sections, and the guided tours. Help's buttons there show where each control is.
 
 ### Added
-- **Guided tour: Type the walls as a list.** Opens the Walls panel from its ☰ button, adds walls a line at a time, changes one, closes with `c` and puts the panel away. **Get started** now mentions `c` and Label fit, and the View tour points out the ☰ button.
+- **Guided tour: Type the walls as a list.** Opens the Walls panel from its ☰ button, adds walls a line at a time, changes one, closes with `c` and puts the panel away. **Get started** now mentions `c` and Label fit.
+- **View and layout is now the first tour in the list**, as a look round the screen, with two more steps: the ☰ Walls panel button, which is easy to miss, and the Measure tool.
 
 ---
 

@@ -6678,7 +6678,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.52.1', '2026-12-01', 'Help caught up with the last few weeks: closing with c, the Walls panel, Patio and Balcony, labels that fit, shared walls, lining up from the keyboard, fence tick boxes and Set floor, deleting a measurement on the drawing, the basement split from drawn areas, and the export preview\'s Text size, Subtitle and draggable labels. A new View section covers zoom, sizes, dark mode and the side panel. Guide has a new tour, Type the walls as a list, and Get started now mentions c.'],
+  ['0.52.1', '2026-12-01', 'Help caught up with the last few weeks: closing with c, the Walls panel, Patio and Balcony, labels that fit, shared walls, lining up from the keyboard, fence tick boxes and Set floor, deleting a measurement on the drawing, the basement split from drawn areas, and the export preview\'s Text size, Subtitle and draggable labels. A new View section covers zoom, sizes, dark mode and the side panel. Guide has a new tour, Type the walls as a list, and Get started now mentions c. View and layout is now the first tour, a look round the screen, with new steps for the ☰ Walls button and the Measure tool.'],
   ['0.52.0', '2026-12-01', 'Walls panel: click the small ☰ button beside the zoom buttons (Walk mode) and the walk in progress pops out as text at the right of the drawing, one wall per line. Change a length, delete a line or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. A direction alone (l) lines up with the next corner, and c on the last line closes the walk. Click ☰ or × to put it away; it stays how you left it. Settings can hide the button.'],
   ['0.51.2', '2026-12-01', 'Type c in the walk box to close: it draws the wall straight back to the start, if the pen is not already there, and asks for the area name. It works last in a list too: 5 r, 10 d, l, c draws three walls and closes the rectangle.'],
   ['0.51.1', '2026-12-01', 'Area labels now fit their shape. A name too wide for the walls beside it (Covered entry porch on a 4 ft porch) stacks on two or three lines, breaking between words. It is turned to run up the shape only as a last resort, when even the stacked lines would cross the walls. Type | in the Label box to choose the break yourself. To pick for one area, right-click it and choose Label fit, then click through Auto, One line, Stacked and Rotated; the same choice is in Edit mode under Label. Labels that already fit look the same as before.'],
@@ -6953,7 +6953,7 @@ function openHelp() {
     </div>
     <div class="help-body">
     <div class="help-nav"><a href="#" data-follow title="Also show the section for what you are doing now; it changes as you switch modes">Follow</a>${HELP_TOPICS.map(([k, t]) => `<a href="#" data-help="${k}" title="Show or hide this section">${t}</a>`).join('')}<a href="#" data-all title="Show every section, or clear your picks">All</a></div>
-    <p class="help-guide"><a href="#" data-guide>🧭 Guided tours</a>: Get started, then common next steps, with the keys for each and the part of the screen glowing.</p>
+    <p class="help-guide"><a href="#" data-guide>🧭 Guided tours</a>: a look round the screen, Get started, then common next steps, with the keys for each and the part of the screen glowing.</p>
     <p class="help-empty" hidden>Pick one or more topics above, or turn on <b>Follow</b> to see help for what you are doing.</p>
     <section data-topic="walk">
     <h4>Walk — typing walls</h4>
@@ -7155,6 +7155,17 @@ function guideSnap() {
     ann: (state.annotations || []).length, typed: guideTypedWalls, theme: document.documentElement.dataset.theme, panel: sidebarCollapsed(), view: userView };
 }
 const GUIDE_TOURS = [
+  { id: 'view', title: 'View and layout', blurb: 'A look round the screen: zoom and pan, the Walls panel, text size, dark mode, Measure, and the side panel.', steps: [
+    { at: guideCanvas, title: 'Zoom and pan', text: 'The mouse wheel or a touchpad pinch zooms about the pointer; a two-finger slide on a touchpad pans (so does a middle-button drag).', done: c => userView !== c.view },
+    { at: '#zoom-bar', title: 'Zoom bar', text: '<b>−</b> / <b>＋</b> zoom, <b>Fit</b> shows the whole drawing again, and <b>✋</b> lets a plain drag pan. The last button, <b>☰</b>, is next.' },
+    { at: () => { const p = document.getElementById('walls-panel'); return p && p.classList.contains('on') ? p : document.querySelector('#zoom-bar .zb-walls'); }, title: 'Walls panel', text: 'This small <b>☰</b> button, last in the zoom bar, pops out the <b>Walls</b> panel at the right of the drawing: the walk you are on as text, one wall per line, which you can change or add to (Walk mode). Click <b>☰</b> and the glow moves to the panel; click it again, or the panel’s <b>×</b>, to put it away. The tour <b>Type the walls as a list</b> goes through it.' },
+    { at: '#ui-size', title: 'Bigger or smaller text', text: '<b>A−</b> / <b>A+</b> change the size of the menus, panel and dialogs (Settings too). The drawing keeps its own label size.' },
+    { at: '#theme-toggle', title: 'Dark or light', text: '☾ switches to dark, ☀ to light; Settings has Auto. Exports always stay light.', done: c => document.documentElement.dataset.theme !== c.theme },
+    { at: 'measure', title: 'Measure tool', text: '<b>📏 Measure</b> (or [M] when you are not typing in a box) measures between any two points, in any mode. The list of measurements is in the side panel. The <b>Measure</b> tour goes through it.' },
+    { at: '#sidebar-tab', title: 'Hide the side panel', text: 'This tab, or [Ctrl+\\], hides the panel; typing still works from the bar at the bottom of the drawing.', done: c => sidebarCollapsed() !== c.panel },
+    { at: () => document.querySelector('#sidebar .section[data-fold] > h2'), need: { panel: true }, title: 'Fold sections', text: 'In the side panel, click a heading (Areas, Measurements, Basement, Totals) to fold that section away or open it again. The first one is glowing.' },
+    { at: 'header button[onclick="openHelp()"]', title: 'Help and this guide', text: '<b>❓ Help</b> follows what you are doing ([F1] opens it too, when you are not typing in a box). <b>🧭 Guide</b> brings these tours back.' },
+  ] },
   { id: 'start', title: 'Get started', blurb: 'Set a start, walk a few walls from the keyboard, close the shape and name it.', steps: [
     { at: 'walk', title: 'Walk mode', text: 'Everything is drawn in <b>Walk</b>. Click it if it isn\'t already on.', done: () => state.mode === 'walk', okAtOpen: 'Walk is already on.' },
     { at: guideCanvas, title: 'Pick a start', text: 'Click a green corner of an area, or any blank spot, to put the <b>START</b> there. From the keyboard: an arrow steps a ring from corner to corner and [Enter] starts there.',
@@ -7238,15 +7249,6 @@ const GUIDE_TOURS = [
     { at: '#autosave-chip', title: 'Autosave', text: 'This shows whether autosave is on and when it last saved.' },
     { at: 'recent', title: 'Recent and Save As', text: '<b>Recent</b> reopens sketches kept in this browser; <b>Save As…</b> saves under a new name and autosave follows it.' },
     { at: 'appcopy', title: 'Save app copy', text: 'Keeps a frozen copy of this version of the app beside a job, so the sketch reopens the same way years later.' },
-  ] },
-  { id: 'view', title: 'View and layout', blurb: 'Zoom and pan, text size, dark mode, and folding the panel.', steps: [
-    { at: guideCanvas, title: 'Zoom and pan', text: 'The mouse wheel or a touchpad pinch zooms about the pointer; a two-finger slide on a touchpad pans (so does a middle-button drag).', done: c => userView !== c.view },
-    { at: '#zoom-bar', title: 'Zoom bar', text: '<b>−</b> / <b>＋</b> zoom, <b>Fit</b> shows the whole drawing again, <b>✋</b> lets a plain drag pan, and <b>☰</b> pops out the Walls panel (the walk as text) in Walk mode.' },
-    { at: '#ui-size', title: 'Bigger or smaller text', text: '<b>A−</b> / <b>A+</b> change the size of the menus, panel and dialogs (Settings too). The drawing keeps its own label size.' },
-    { at: '#theme-toggle', title: 'Dark or light', text: '☾ switches to dark, ☀ to light; Settings has Auto. Exports always stay light.', done: c => document.documentElement.dataset.theme !== c.theme },
-    { at: '#sidebar-tab', title: 'Hide the side panel', text: 'This tab, or [Ctrl+\\], hides the panel; typing still works from the bar at the bottom of the drawing.', done: c => sidebarCollapsed() !== c.panel },
-    { at: () => document.querySelector('#sidebar .section[data-fold] > h2'), need: { panel: true }, title: 'Fold sections', text: 'Click a heading (Areas, Measurements, Basement, Totals) to fold it away or open it again.' },
-    { at: 'header button[onclick="openHelp()"]', title: 'Help and this guide', text: '<b>❓ Help</b> follows what you are doing ([F1] opens it too, when you are not typing in a box). <b>🧭 Guide</b> brings these tours back.' },
   ] },
 ];
 // The keys the app really has (Help > Keyboard), for the menu's cheat sheet.
