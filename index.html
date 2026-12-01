@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.50.0"></script>
-<script src="dictation.js?v=0.50.0"></script>
+<script src="core.js?v=0.50.1"></script>
+<script src="dictation.js?v=0.50.1"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -131,7 +131,7 @@
   #guide-card .g-keys summary { cursor: pointer; font-weight: bold; margin: 4px 0; }
   #guide-card .g-keys td { padding: 2px 6px 2px 0; vertical-align: top; font-size: .92em; }
   #guide-card .g-keys td:first-child { white-space: nowrap; }
-  #guide-offer { position: absolute; right: 12px; bottom: 12px; z-index: 8; background: var(--panel); color: var(--text); border: 2px solid #f59e0b; border-radius: 10px;
+  #guide-offer { position: absolute; left: 12px; top: 12px; z-index: 8; background: var(--panel); color: var(--text); border: 2px solid #f59e0b; border-radius: 10px;
     padding: 10px 12px; box-shadow: 0 4px 16px rgba(0,0,0,.22); font: calc(13px * var(--ui-scale)) -apple-system, Segoe UI, Arial, sans-serif; }
   @media (prefers-reduced-motion: reduce) { #guide-ring, #guide-card.guide-step, #guide-card.g-pop { animation: none; } }   /* steady, at full brightness */
   @media print { #guide-ring, #guide-card, #guide-offer { display: none !important; } }
@@ -558,7 +558,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.50.0</span>
+  <span class="version-chip" id="app-version">v0.50.1</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -6427,6 +6427,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.50.1', '2026-11-30', 'The first-run "New here?" tour offer now sits at the top left of the drawing, where you start reading, and Take the tour opens the tour list in the same place.'],
   ['0.50.0', '2026-11-30', 'Guided tours: 🧭 Guide (beside Help) lists short tours. Get started walks you through setting a start, drawing walls from the keyboard, closing and naming an area; others cover pieces, basements, fence, measure, floors and buildings, export and saving, and the view. Each step glows round the part of the screen it is about, shows the keys, and moves on when you have done it. Tours never change your sketch; Esc leaves when nothing else uses it.'],
   ['0.49.2', '2026-11-29', 'Enter before any move starts drawing from the start shown: Draw goes on (the pin reads START · DRAW), the start stays put, and arrows then preview walls that Enter draws. Esc takes it back to Move. Enter on the corner cursor now starts there in Draw too.'],
   ['0.49.1', '2026-11-29', 'The light / dark switch (now an icon: ☾ for dark, ☀ for light) and A− / A+ (interface text size) stay in the top-right corner at one size, so you can click any of them again and again without chasing it as the header rewraps.'],
@@ -7003,11 +7004,11 @@ function guideClick(e) {
   else if (a === 'back') guideGo(guide.i - 1);
   else if (a === 'skip') openGuide();
   else if (a === 'tour') startTour(b.dataset.id);
-  else if (a === 'offer-yes') { closeGuideOffer(); openGuide(); }
+  else if (a === 'offer-yes') { closeGuideOffer(); openGuide(true); }
   else if (a === 'offer-no') closeGuideOffer();
 }
 // The menu of tours (ticks for the ones finished) and the key cheat sheet.
-function openGuide() {
+function openGuide(fromOffer) {
   stopGuideLoop(); guide = null;
   closeGuideOffer();
   saveGuidePrefs({ offered: true });
@@ -7022,7 +7023,7 @@ function openGuide() {
     <details class="g-keys"><summary>Typing a wall</summary><table>${GUIDE_WALL.map(([k, d]) => `<tr><td><code>${k}</code></td><td>${d}</td></tr>`).join('')}
       <tr><td>also works: <code>r</code>, then <code>10 6</code> ${guideKeys('[Enter]')}</td><td>direction first: <code>r</code> previews, the length sets it (feet then inches, as above). No angle (<code>r 10 45</code> is refused with a hint), and in Move (orange) it moves the pen instead of drawing a wall. Length first avoids both.</td></tr></table></details>
     <details class="g-keys"><summary>Keyboard shortcuts</summary><table>${GUIDE_KEYS.map(([k, d]) => `<tr><td>${guideKeys(k)}</td><td>${d}</td></tr>`).join('')}</table></details>`;
-  guidePlaceCenter(card);
+  guidePlaceCenter(card, fromOffer);
 }
 function startTour(id) {
   const tour = GUIDE_TOURS.find(t => t.id === id);
@@ -7155,7 +7156,7 @@ function guidePosition(first) {
       else if (r.top + r.height <= C.top + 1) cands.push([tcx - cw / 2, yMin]);    // in the header / floor bar: just below it
       else cands.push([tcx - cw / 2, r.top + r.height + pad + 16], [tcx - cw / 2, r.top - pad - 16 - ch], [r.left + r.width + pad + 16, tcy - ch / 2], [r.left - pad - 16 - cw, tcy - ch / 2]);
     }
-    cands.push([xMax - 40, yMin], [xMin, yMin], [(xMin + xMax) / 2, yMin], [xMax, yMax], [xMin + 200, yMax], [(xMin + xMax) / 2, yMax]);
+    cands.push([xMin, yMin], [xMax - 40, yMin], [(xMin + xMax) / 2, yMin], [xMax, yMax], [xMin + 200, yMax], [(xMin + xMax) / 2, yMax]);
     // Last resort, when the drawing area is under twice the card's height and too small to
     // hold it clear of the drawing and the target (a short window at large text): above it,
     // over the header and floor bar, still never over the side panel.
@@ -7189,14 +7190,16 @@ function guidePosition(first) {
     arrow.hidden = !side;
   }
 }
-function guidePlaceCenter(card) {
+function guidePlaceCenter(card, topLeft) {
   const w = guideCanvas(), b = w ? w.getBoundingClientRect() : { left: 0, top: 0, width: window.innerWidth, height: window.innerHeight };
   const cw = card.offsetWidth, h = card.offsetHeight, vw = window.innerWidth, vh = window.innerHeight;
   // Near the top of the drawing, but always wholly on screen (a tall header at 150% text
   // can push the drawing's top half-way down a small window).
   const top = b.top + Math.min(40, Math.max(8, (b.height - h) / 2));
-  card.style.left = Math.round(Math.max(8, Math.min(b.left + (b.width - cw) / 2, vw - cw - 8))) + 'px';
-  card.style.top = Math.round(Math.max(8, Math.min(top, vh - h - 8))) + 'px';
+  // From the first-run offer: where the offer was (the drawing's top left), so the eye stays put.
+  const left = topLeft ? b.left + 12 : b.left + (b.width - cw) / 2;
+  card.style.left = Math.round(Math.max(8, Math.min(left, vw - cw - 8))) + 'px';
+  card.style.top = Math.round(Math.max(8, Math.min(topLeft ? b.top + 12 : top, vh - h - 8))) + 'px';
 }
 // Drag the step card by its header; it then stays there for the rest of the tour.
 function guideDragStart(e) {

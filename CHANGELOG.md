@@ -14,6 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.50.1] — 2026-11-30
+
+### Changed
+- **The "New here? Take the 2-minute tour" offer** now sits at the top left of the drawing instead of the bottom right, where it was easy to miss: people read from the top left. Its text, buttons and look are unchanged, and it is still offered only once.
+- **Take the tour** opens the tour list where the offer was, at the top left, so the eye does not jump across the screen. A step card that has no control to point at also starts at the top left. Steps that point at something still put the card beside it, and **🧭 Guide** in the header still opens the list near the top middle.
+
+---
+
 ## [0.50.0] — 2026-11-30
 
 ### Fixed

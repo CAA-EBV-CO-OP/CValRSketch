@@ -1,6 +1,6 @@
 # Version
 
-**Current version:** `0.50.0`
+**Current version:** `0.50.1`
 **Released:** 2026-11-30
 
 CValRSketch follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
@@ -12,6 +12,7 @@ While the project is below 1.0, the public "API" (segment syntax, JSON save form
 
 | Version | Date       | Type   | Headline change                                                            |
 |---------|------------|--------|----------------------------------------------------------------------------|
+| 0.50.1  | 2026-11-30 | patch  | The first-run tour offer sits at the top left of the drawing, where the eye starts; Take the tour opens the list in the same place. |
 | 0.50.0  | 2026-11-30 | minor  | Guided tours: Get started and common next steps, with key caps and a glowing highlight on each step's part of the screen (desktop). |
 | 0.49.2  | 2026-11-29 | patch  | Enter before any wall starts drawing from the start shown (Draw on, start unchanged); Enter on the corner cursor starts there in Draw. |
 | 0.49.1  | 2026-11-29 | patch  | The light / dark switch and A− / A+ stay pinned in the top-right corner at one size, so repeated clicks hit the same button. |
