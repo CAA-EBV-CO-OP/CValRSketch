@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.51.2"></script>
-<script src="dictation.js?v=0.51.2"></script>
+<script src="core.js?v=0.52.0"></script>
+<script src="dictation.js?v=0.52.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -174,7 +174,7 @@
      on-screen position stays where the code puts it. The export preview keeps its
      own size (its page drags measure in its own pixels). */
   :root { --ui-scale: 1; }
-  header, #floor-bar, aside#sidebar, .modal:not(.export-modal), #sidebar-tab, #zoom-bar,
+  header, #floor-bar, aside#sidebar, .modal:not(.export-modal), #sidebar-tab, #zoom-bar, #walls-panel,
   .floor-menu > *, #quickbar > *, .help-panel > * { zoom: var(--ui-scale); }
   .modal:not(.export-modal) { max-height: calc(80vh / var(--ui-scale)); }
   /* The theme switch and A- / A+ sit outside the (scaled) header, fixed in the window's
@@ -233,6 +233,18 @@
   #zoom-bar button:hover { background: #eef3f8; }
   #zoom-bar button.on { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
   #zoom-bar .zb-pct { min-width: 38px; text-align: center; color: #2b3a4a; font-variant-numeric: tabular-nums; }
+  /* Optional Walls panel (Settings): the walk in progress, one wall per line, editable. */
+  #walls-panel { position: absolute; right: 10px; top: 44px; bottom: 12px; width: 150px; display: none; flex-direction: column; gap: 4px; padding: 6px;
+    background: rgba(255,255,255,.94); border: 1px solid #c9d3dd; border-radius: 8px; font-size: 12px; }
+  #walls-panel.on { display: flex; }
+  #walls-panel .wp-title { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #2b3a4a; }
+  #walls-panel .wp-title button { border: none; background: none; cursor: pointer; font-size: 15px; line-height: 1; color: #5d6b7a; padding: 0 2px; }
+  #zoom-bar button:disabled { opacity: .45; cursor: default; }
+  #walls-panel textarea { flex: 1 1 auto; min-height: 60px; resize: none; border: 1px solid #c0c8d0; border-radius: 5px; padding: 5px 6px; font-family: ui-monospace, monospace;
+    font-size: 13px; line-height: 1.5; background: #fff; color: #222; }
+  #walls-panel .wp-status { color: #5d6b7a; line-height: 1.35; overflow-wrap: anywhere; }
+  #walls-panel .wp-status.err { color: #b3261e; }
+  #walls-panel .wp-status.ok { color: #1b7a43; }
   .pdfimp-table th, .pdfimp-table td { padding: 4px 5px; vertical-align: top; }
   .pdfimp-table td:nth-last-child(-n+3), .pdfimp-table th:nth-last-child(-n+3) { white-space: nowrap; }
   .pdfimp-table select { max-width: 150px; font-size: 12px; }
@@ -488,6 +500,13 @@
   html[data-theme="dark"] #zoom-bar button { background: var(--panel-2); color: var(--text); border-color: #46515c; }
   html[data-theme="dark"] #zoom-bar button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
   html[data-theme="dark"] #zoom-bar .zb-pct { color: #dbe3ea; }
+  html[data-theme="dark"] #walls-panel { background: rgba(31,37,44,.95); border-color: var(--line); }
+  html[data-theme="dark"] #walls-panel .wp-title { color: var(--text); }
+  html[data-theme="dark"] #walls-panel .wp-title button { color: #9fb0c2; }
+  html[data-theme="dark"] #walls-panel textarea { background: var(--panel-2); color: var(--text); border-color: #46515c; }
+  html[data-theme="dark"] #walls-panel .wp-status { color: #9fb0c2; }
+  html[data-theme="dark"] #walls-panel .wp-status.err { color: #ff8a80; }
+  html[data-theme="dark"] #walls-panel .wp-status.ok { color: #7ee2a8; }
 
   /* Inline colours written by the sidebar and dialogs (light greys, pale tints). */
   html[data-theme="dark"] :is(aside, .modal, .floor-menu, .help-panel, #floor-bar, #quickbar) :is([style*="color:#555"], [style*="color: #555"], [style*="color:#666"], [style*="color: #666"], [style*="color:#444"], [style*="color: #444"], [style*="color:#333"], [style*="color:#777"], [style*="color: #777"], [style*="color:#888"], [style*="color: #888"], [style*="color:#999"], [style*="color: #999"], [style*="color:#2b3a4a"]) { color: var(--muted) !important; }
@@ -560,7 +579,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.51.2</span>
+  <span class="version-chip" id="app-version">v0.52.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -629,12 +648,19 @@
     <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
     <button type="button" id="sidebar-tab" onclick="runUiAction('toggleSidebar')" title="Hide the side panel (Ctrl+\)">&#10217;</button>
     <div id="quickbar"></div>
+    <div id="walls-panel">
+      <div class="wp-title"><span>Walls</span><button type="button" onclick="toggleWallsPanel()" title="Close (the ☰ button by the zoom buttons opens it again)">×</button></div>
+      <textarea id="walls-text" spellcheck="false" autocomplete="off" placeholder="23 r&#10;22 u&#10;l&#10;c"
+        title="The walk in progress, one wall per line. Type or change a line and press Enter. A direction alone (l) lines up with the next corner; c closes."></textarea>
+      <div class="wp-status" id="walls-status"></div>
+    </div>
     <div id="zoom-bar" title="Zoom: mouse wheel or pinch (about the cursor). Pan: two-finger slide on a touchpad, drag with the middle button, or turn on ✋ and drag.">
       <button type="button" onclick="zoomAt(1/ZOOM_STEP)" title="Zoom out">−</button>
       <span class="zb-pct">Fit</span>
       <button type="button" onclick="zoomAt(ZOOM_STEP)" title="Zoom in">＋</button>
       <button type="button" onclick="zoomFit()" title="Fit the whole drawing">Fit</button>
       <button type="button" class="zb-pan" onclick="togglePanMode()" title="Pan: drag the drawing with the left button (middle-drag always pans)">✋</button>
+      <button type="button" class="zb-walls" onclick="toggleWallsPanel()" title="Walls: pop out the walk as text, one wall per line, to change or add to (Walk mode)">☰</button>
     </div>
   </div>
 
@@ -2009,6 +2035,7 @@ const UI_ACTIONS = [
 function runUiAction(id) { const a = UI_ACTIONS.find(x => x.id === id); if (a) a.run(); }
 
 function renderSidebar() {
+  renderWallsPanel();
   const collapsed = sidebarCollapsed();
   const aside = document.getElementById('sidebar'), qb = document.getElementById('quickbar');
   // Collapsed, the same panel HTML (same ids) goes into the floating bar instead, so
@@ -4653,6 +4680,122 @@ function compassDir(dir) {
   input.focus();
 }
 
+// ----- Walls panel (optional, Settings) ----------------------------------------
+// The walk in progress as text, one wall per line, editable in place: change a
+// length, delete a line, add walls at the end, finish with c. Enter (or clicking
+// away) applies the text to the walk as one undo step. A line that was not touched
+// keeps its wall exactly; only changed lines are read again.
+let wallsBusy = false;
+// Popped out or not is a per-browser choice, like the folded side panel.
+let wallsOpen = (() => { try { return localStorage.getItem('cvalrWalls') === 'open'; } catch (e) { return false; } })();
+function toggleWallsPanel() {
+  wallsOpen = !wallsOpen;
+  try { if (wallsOpen) localStorage.setItem('cvalrWalls', 'open'); else localStorage.removeItem('cvalrWalls'); } catch (e) {}
+  renderWallsPanel();
+  if (wallsOpen) { const ta = document.getElementById('walls-text'); if (ta && ta.offsetParent) ta.focus(); }
+}
+function wallLineOf(seg, i) {
+  if (seg.txt) return seg.txt;
+  let t = seg.raw || '';
+  let good = false;
+  if (!seg.jump) {
+    try { const p = parseSegment(t, i > 0 ? headingDeg(state.segments[i - 1]) : null); good = !p.autoExtend && Math.hypot(p.dx - seg.dx, p.dy - seg.dy) < 1e-6; } catch (e) {}
+  }
+  if (!good) t = segmentBetween({ x: 0, y: 0 }, { x: seg.dx, y: seg.dy }).raw;
+  return (seg.jump ? 'move ' : '') + t;
+}
+// One typed line -> a segment, read as the walk box reads it, plus: "move 5 l" for a
+// pen move, the direction first ("L23'"), and a changed length on an angled wall
+// keeps that wall's direction.
+function wallLineSegment(line, prior, sofar, old) {
+  let t = line, jump = false;
+  const mv = t.match(/^(?:m|move|j|jump)\s+(.+)$/i);
+  if (mv) { jump = true; t = mv[1]; }
+  const df = t.match(/^([rlud])\s*([\d'"\s.\/]+)$/i);
+  if (df) t = df[2].trim() + ' ' + df[1];
+  let seg = null;
+  if (old && Math.hypot(old.dx, old.dy) > 1e-9) {
+    // "14'8 l -45.0" with only the length changed: same direction as before.
+    const canon = segmentBetween({ x: 0, y: 0 }, { x: old.dx, y: old.dy });
+    const tail = canon.raw.replace(/^\S+\s+/, '');
+    const m = t.match(/^(\S+)\s+(.+)$/);
+    if (m && /\s/.test(tail) && m[2].replace(/\s+/g, ' ').toLowerCase() === tail && parseLength(m[1]) > 0) {
+      const L = parseLength(m[1]), k = L / canon.length;
+      seg = { length: L, dir: canon.dir, angle: canon.angle, dx: old.dx * k, dy: old.dy * k, raw: `${formatLength(L)} ${tail}` };
+    }
+  }
+  if (!seg) {
+    const p = parseSegment(t, prior);
+    if (p.autoExtend) {
+      const cands = findAlignedCandidatesHere(sofar, p.dir);
+      if (!cands.length) throw new Error(`nothing lines up ${DIR_WORD[p.dir]} of the pen`);
+      seg = { ...cands[0].segment };
+    } else seg = p;
+  }
+  seg.txt = line;
+  if (jump) seg.jump = true;
+  return seg;
+}
+function applyWallsText() {
+  const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
+  if (!ta || wallsBusy || state.mode !== 'walk' || !wallsOpen) return;
+  const lines = ta.value.split('\n').map(l => l.trim()).filter(Boolean);
+  const closing = lines.length && /^(?:c|cl|close)$/i.test(lines[lines.length - 1]);
+  if (closing) lines.pop();
+  const old = state.segments, oldLines = old.map(wallLineOf);
+  const next = [];
+  let changed = lines.length !== old.length, prior = null;
+  for (let i = 0; i < lines.length; i++) {
+    let seg;
+    if (i < old.length && lines[i] === oldLines[i]) seg = old[i];
+    else {
+      changed = true;
+      try { seg = wallLineSegment(lines[i], prior, next, old[i]); }
+      catch (err) { st.className = 'wp-status err'; st.textContent = `Line ${i + 1}: ${err.message}`; return; }
+    }
+    next.push(seg);
+    prior = headingDeg(seg);
+  }
+  if (changed) { pushUndo(); state.segments = next; state.preview = null; }
+  if (closing) {
+    // The close dialog takes the focus; the text is refilled from the walk afterwards.
+    wallsBusy = true;
+    try { ta.blur(); render(); closeWalkToStart(); } finally { wallsBusy = false; }
+    renderWallsPanel();
+  } else if (changed) render();
+  else renderWallsPanel();
+}
+function renderWallsPanel() {
+  const box = document.getElementById('walls-panel');
+  if (!box) return;
+  const usable = state.mode === 'walk' && !galleryActive();
+  const on = !!state.settings.showWallsText && wallsOpen && usable;
+  box.classList.toggle('on', on);
+  const btn = document.querySelector('#zoom-bar .zb-walls');
+  if (btn) { btn.style.display = state.settings.showWallsText ? '' : 'none'; btn.classList.toggle('on', on); btn.disabled = !usable; }
+  if (!on) return;
+  const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
+  if (document.activeElement !== ta) ta.value = state.segments.map(wallLineOf).join('\n');
+  st.className = 'wp-status';
+  if (!state.segments.length) { st.textContent = 'One wall per line; Enter applies. c closes.'; return; }
+  const pts = pathPointsHere(state.segments);
+  const a = pts[0], b = pts[pts.length - 1];
+  const gap = Math.hypot(b.x - a.x, b.y - a.y);
+  if (gap <= state.settings.autoCloseFeet && state.segments.length >= 3) {
+    st.className = 'wp-status ok';
+    st.textContent = `✓ closed · ${Math.round(polygonArea([...pts.slice(0, -1), a]))} sf · type c to name it`;
+  } else st.textContent = `gap ${formatLength(gap)} · c closes it`;
+}
+(() => {
+  const ta = document.getElementById('walls-text');
+  ta.addEventListener('keydown', ev => {
+    ev.stopPropagation();
+    if (ev.key === 'Escape') ta.blur();
+  });
+  // Enter: act once the new line is in the text.
+  ta.addEventListener('input', ev => { if (ev.inputType === 'insertLineBreak' || ev.inputType === 'insertParagraph') applyWallsText(); });
+  ta.addEventListener('blur', () => { if (!wallsBusy) { applyWallsText(); renderWallsPanel(); } });
+})();
 function addCmd() {
   const input = document.getElementById('cmd');
   if (!input) return;
@@ -5130,9 +5273,9 @@ function assemblePolygonFromWalls(walls) {
 function closeWalkToStart() {
   const input = document.getElementById('cmd');
   if (state.mode !== 'walk') return;
+  if (!currentEnclose() && state.segments.filter(s => !s.jump).length < 2) { boxNote(input, 'Nothing to close yet: draw at least two walls, then c.'); return; }
   if (input) input.value = '';
   if (!currentEnclose()) {
-    if (state.segments.filter(s => !s.jump).length < 2) { boxNote(input, 'Nothing to close yet: draw at least two walls, then c.'); return; }
     const pts = pathPointsHere(state.segments);
     const start = pts[0], pen = pts[pts.length - 1];
     if (Math.hypot(pen.x - start.x, pen.y - start.y) > state.settings.autoCloseFeet) snapWalkToPoint(start);
@@ -6297,6 +6440,7 @@ function openSettings() {
         ${settingRow('showVertexDots', 'Show vertex dots when not in edit mode')}
         ${settingRow('showFloorGhosts', 'Show other floors faded as ghosts')}
         ${settingRow('touchpadPan', 'Touchpad: two-finger slide pans the drawing (pinch zooms). Turn off if your mouse wheel pans instead of zooming')}
+        ${settingRow('showWallsText', 'Walls button: a small ☰ button by the zoom buttons that pops out the walk as text, one wall per line, to change or add to')}
         ${settingRow('exportIncludeTitle', 'Include subject as title on SVG/PNG exports')}
         ${settingRow('exportIncludeLegend', 'Include legend (fill/line key) on SVG/PNG exports')}
         ${settingRow('confirmDelete', 'Confirm before deleting walls/vertices/shapes')}
@@ -6436,7 +6580,7 @@ function settingRow(key, label) {
 }
 
 function applySettings() {
-  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
+  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','showWallsText','exportIncludeTitle','exportIncludeLegend','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
     state.settings[k] = document.getElementById('set-'+k).checked;
   });
   state.settings.defaultLengthEditMode = document.getElementById('set-default-mode').value;
@@ -6534,6 +6678,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.52.0', '2026-12-01', 'Walls panel: click the small ☰ button beside the zoom buttons (Walk mode) and the walk in progress pops out as text at the right of the drawing, one wall per line. Change a length, delete a line or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. A direction alone (l) lines up with the next corner, and c on the last line closes the walk. Click ☰ or × to put it away; it stays how you left it. Settings can hide the button.'],
   ['0.51.2', '2026-12-01', 'Type c in the walk box to close: it draws the wall straight back to the start, if the pen is not already there, and asks for the area name. It works last in a list too: 5 r, 10 d, l, c draws three walls and closes the rectangle.'],
   ['0.51.1', '2026-12-01', 'Area labels now fit their shape. A name too wide for the walls beside it (Covered entry porch on a 4 ft porch) stacks on two or three lines, breaking between words. It is turned to run up the shape only as a last resort, when even the stacked lines would cross the walls. Type | in the Label box to choose the break yourself. To pick for one area, right-click it and choose Label fit, then click through Auto, One line, Stacked and Rotated; the same choice is in Edit mode under Label. Labels that already fit look the same as before.'],
   ['0.51.0', '2026-12-01', 'Two new area types: Patio and Balcony. Like a deck or porch they are drawn with a dashed outline, show by name in the legend, totals and export captions, and never count in living or basement area. An existing area can be switched in Edit mode (Type). PDF import now brings in an area labelled PATIO or BALCONY as that type instead of as a deck.'],
