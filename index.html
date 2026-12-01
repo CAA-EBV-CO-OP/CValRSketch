@@ -237,7 +237,9 @@
   #walls-panel { position: absolute; right: 10px; top: 44px; bottom: 12px; width: 150px; display: none; flex-direction: column; gap: 4px; padding: 6px;
     background: rgba(255,255,255,.94); border: 1px solid #c9d3dd; border-radius: 8px; font-size: 12px; }
   #walls-panel.on { display: flex; }
-  #walls-panel .wp-title { font-weight: bold; color: #2b3a4a; }
+  #walls-panel .wp-title { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #2b3a4a; }
+  #walls-panel .wp-title button { border: none; background: none; cursor: pointer; font-size: 15px; line-height: 1; color: #5d6b7a; padding: 0 2px; }
+  #zoom-bar button:disabled { opacity: .45; cursor: default; }
   #walls-panel textarea { flex: 1 1 auto; min-height: 60px; resize: none; border: 1px solid #c0c8d0; border-radius: 5px; padding: 5px 6px; font-family: ui-monospace, monospace;
     font-size: 13px; line-height: 1.5; background: #fff; color: #222; }
   #walls-panel .wp-status { color: #5d6b7a; line-height: 1.35; overflow-wrap: anywhere; }
@@ -500,6 +502,7 @@
   html[data-theme="dark"] #zoom-bar .zb-pct { color: #dbe3ea; }
   html[data-theme="dark"] #walls-panel { background: rgba(31,37,44,.95); border-color: var(--line); }
   html[data-theme="dark"] #walls-panel .wp-title { color: var(--text); }
+  html[data-theme="dark"] #walls-panel .wp-title button { color: #9fb0c2; }
   html[data-theme="dark"] #walls-panel textarea { background: var(--panel-2); color: var(--text); border-color: #46515c; }
   html[data-theme="dark"] #walls-panel .wp-status { color: #9fb0c2; }
   html[data-theme="dark"] #walls-panel .wp-status.err { color: #ff8a80; }
@@ -646,7 +649,7 @@
     <button type="button" id="sidebar-tab" onclick="runUiAction('toggleSidebar')" title="Hide the side panel (Ctrl+\)">&#10217;</button>
     <div id="quickbar"></div>
     <div id="walls-panel">
-      <div class="wp-title">Walls</div>
+      <div class="wp-title"><span>Walls</span><button type="button" onclick="toggleWallsPanel()" title="Close (the ☰ button by the zoom buttons opens it again)">×</button></div>
       <textarea id="walls-text" spellcheck="false" autocomplete="off" placeholder="23 r&#10;22 u&#10;l&#10;c"
         title="The walk in progress, one wall per line. Type or change a line and press Enter. A direction alone (l) lines up with the next corner; c closes."></textarea>
       <div class="wp-status" id="walls-status"></div>
@@ -657,6 +660,7 @@
       <button type="button" onclick="zoomAt(ZOOM_STEP)" title="Zoom in">＋</button>
       <button type="button" onclick="zoomFit()" title="Fit the whole drawing">Fit</button>
       <button type="button" class="zb-pan" onclick="togglePanMode()" title="Pan: drag the drawing with the left button (middle-drag always pans)">✋</button>
+      <button type="button" class="zb-walls" onclick="toggleWallsPanel()" title="Walls: pop out the walk as text, one wall per line, to change or add to (Walk mode)">☰</button>
     </div>
   </div>
 
@@ -4682,6 +4686,14 @@ function compassDir(dir) {
 // away) applies the text to the walk as one undo step. A line that was not touched
 // keeps its wall exactly; only changed lines are read again.
 let wallsBusy = false;
+// Popped out or not is a per-browser choice, like the folded side panel.
+let wallsOpen = (() => { try { return localStorage.getItem('cvalrWalls') === 'open'; } catch (e) { return false; } })();
+function toggleWallsPanel() {
+  wallsOpen = !wallsOpen;
+  try { if (wallsOpen) localStorage.setItem('cvalrWalls', 'open'); else localStorage.removeItem('cvalrWalls'); } catch (e) {}
+  renderWallsPanel();
+  if (wallsOpen) { const ta = document.getElementById('walls-text'); if (ta && ta.offsetParent) ta.focus(); }
+}
 function wallLineOf(seg, i) {
   if (seg.txt) return seg.txt;
   let t = seg.raw || '';
@@ -4726,7 +4738,7 @@ function wallLineSegment(line, prior, sofar, old) {
 }
 function applyWallsText() {
   const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
-  if (!ta || wallsBusy || state.mode !== 'walk' || !state.settings.showWallsText) return;
+  if (!ta || wallsBusy || state.mode !== 'walk' || !wallsOpen) return;
   const lines = ta.value.split('\n').map(l => l.trim()).filter(Boolean);
   const closing = lines.length && /^(?:c|cl|close)$/i.test(lines[lines.length - 1]);
   if (closing) lines.pop();
@@ -4756,8 +4768,11 @@ function applyWallsText() {
 function renderWallsPanel() {
   const box = document.getElementById('walls-panel');
   if (!box) return;
-  const on = !!state.settings.showWallsText && state.mode === 'walk' && !galleryActive();
+  const usable = state.mode === 'walk' && !galleryActive();
+  const on = !!state.settings.showWallsText && wallsOpen && usable;
   box.classList.toggle('on', on);
+  const btn = document.querySelector('#zoom-bar .zb-walls');
+  if (btn) { btn.style.display = state.settings.showWallsText ? '' : 'none'; btn.classList.toggle('on', on); btn.disabled = !usable; }
   if (!on) return;
   const ta = document.getElementById('walls-text'), st = document.getElementById('walls-status');
   if (document.activeElement !== ta) ta.value = state.segments.map(wallLineOf).join('\n');
@@ -6425,7 +6440,7 @@ function openSettings() {
         ${settingRow('showVertexDots', 'Show vertex dots when not in edit mode')}
         ${settingRow('showFloorGhosts', 'Show other floors faded as ghosts')}
         ${settingRow('touchpadPan', 'Touchpad: two-finger slide pans the drawing (pinch zooms). Turn off if your mouse wheel pans instead of zooming')}
-        ${settingRow('showWallsText', 'Walls panel: show the walk in progress as text at the right of the drawing, one wall per line, to change or add to')}
+        ${settingRow('showWallsText', 'Walls button: a small ☰ button by the zoom buttons that pops out the walk as text, one wall per line, to change or add to')}
         ${settingRow('exportIncludeTitle', 'Include subject as title on SVG/PNG exports')}
         ${settingRow('exportIncludeLegend', 'Include legend (fill/line key) on SVG/PNG exports')}
         ${settingRow('confirmDelete', 'Confirm before deleting walls/vertices/shapes')}
@@ -6663,7 +6678,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.52.0', '2026-12-01', 'Optional Walls panel: turn it on in Settings and the walk in progress is listed as text at the right of the drawing, one wall per line. Change a length, delete a line or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. A direction alone (l) lines up with the next corner, and c on the last line closes the walk.'],
+  ['0.52.0', '2026-12-01', 'Walls panel: click the small ☰ button beside the zoom buttons (Walk mode) and the walk in progress pops out as text at the right of the drawing, one wall per line. Change a length, delete a line or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. A direction alone (l) lines up with the next corner, and c on the last line closes the walk. Click ☰ or × to put it away; it stays how you left it. Settings can hide the button.'],
   ['0.51.2', '2026-12-01', 'Type c in the walk box to close: it draws the wall straight back to the start, if the pen is not already there, and asks for the area name. It works last in a list too: 5 r, 10 d, l, c draws three walls and closes the rectangle.'],
   ['0.51.1', '2026-12-01', 'Area labels now fit their shape. A name too wide for the walls beside it (Covered entry porch on a 4 ft porch) stacks on two or three lines, breaking between words. It is turned to run up the shape only as a last resort, when even the stacked lines would cross the walls. Type | in the Label box to choose the break yourself. To pick for one area, right-click it and choose Label fit, then click through Auto, One line, Stacked and Rotated; the same choice is in Edit mode under Label. Labels that already fit look the same as before.'],
   ['0.51.0', '2026-12-01', 'Two new area types: Patio and Balcony. Like a deck or porch they are drawn with a dashed outline, show by name in the legend, totals and export captions, and never count in living or basement area. An existing area can be switched in Edit mode (Type). PDF import now brings in an area labelled PATIO or BALCONY as that type instead of as a deck.'],
