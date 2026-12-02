@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.52.2"></script>
-<script src="dictation.js?v=0.52.2"></script>
+<script src="core.js?v=0.52.3"></script>
+<script src="dictation.js?v=0.52.3"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -242,6 +242,7 @@
   #walls-panel.on { display: flex; }
   #walls-panel .wp-title { display: flex; justify-content: space-between; align-items: center; font-weight: bold; color: #2b3a4a; }
   #walls-panel .wp-title button { border: none; background: none; cursor: pointer; font-size: 15px; line-height: 1; color: #5d6b7a; padding: 0 2px; }
+  #zoom-bar[hidden] { display: none; }
   #zoom-bar button:disabled { opacity: .45; cursor: default; }
   #walls-panel textarea { flex: 1 1 auto; min-height: 60px; resize: none; border: 1px solid #c0c8d0; border-radius: 5px; padding: 5px 6px; font-family: ui-monospace, monospace;
     font-size: 13px; line-height: 1.5; background: #fff; color: #222; }
@@ -606,7 +607,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.52.2</span>
+  <span class="version-chip" id="app-version">v0.52.3</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -1447,7 +1448,7 @@ function render() {
 
   // The gallery fits each building to its own panel, so a zoom or pan means nothing
   // there: drop it on the way in (leaving the gallery shows the building fitted).
-  if (galleryActive()) { userView = null; endViewGestureTransform(); updateZoomBar(); renderGallery(); renderSidebar(); return; }
+  if (galleryActive()) { userView = null; endViewGestureTransform(); renderGallery(); updateZoomBar(); renderSidebar(); return; }   // zoom bar last: the per-building renders inside renderGallery() show it again
 
   endViewGestureTransform();
   // SVG render
@@ -6909,6 +6910,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.52.3', '2026-12-02', 'Gallery: clicking a building now opens it even when the ✋ pan button is on. Before, ✋ swallowed the click in every mode and only the Building list or the side panel buttons worked. The zoom bar is now put away while the gallery is up, as it has nothing to do there; it comes back when you open a building.'],
   ['0.52.2', '2026-12-02', 'Fixed a freeze: with the drawing zoomed or panned, picking All in the Building list (the gallery) locked the page until the browser gave up. The gallery now opens straight away; your sketch was never at risk. Zoom is dropped on the way into the gallery, since each building there is fitted to its own panel, and the building you open from it comes up fitted.'],
   ['0.52.1', '2026-12-01', 'Help caught up with the last few weeks: closing with c, the Walls panel, Patio and Balcony, labels that fit, shared walls, lining up from the keyboard, fence tick boxes and Set floor, deleting a measurement on the drawing, the basement split from drawn areas, and the export preview\'s Text size, Subtitle and draggable labels. A new View section covers zoom, sizes, dark mode and the side panel. Guide has a new tour, Type the walls as a list, and Get started now mentions c. View and layout is now the first tour, a look round the screen, with new steps for the ☰ Walls button and the Measure tool.'],
   ['0.52.0', '2026-12-01', 'Walls panel: click the small ☰ button beside the zoom buttons (Walk mode) and the walk in progress pops out as text at the right of the drawing, one wall per line. Change a length, delete a line or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. A direction alone (l) lines up with the next corner, and c on the last line closes the walk. Click ☰ or × to put it away; it stays how you left it. Settings can hide the button.'],
@@ -8181,6 +8183,7 @@ window.addEventListener('mousemove', (e) => {
 window.addEventListener('mouseup', () => { if (panDrag) { settleViewGesture(); panDrag.endedAt = Date.now(); window._panEnded = panDrag; panDrag = null; } });
 // A click that ends a pan drag (or any click while ✋ is on) must not also draw, pick or select.
 svg.addEventListener('click', (e) => {
+  if (galleryActive()) return;   // nothing to pan or draw there: a click opens a building, ✋ on or not
   const ended = window._panEnded;
   if (panMode || (ended && ended.moved && Date.now() - ended.endedAt < 300)) { e.stopImmediatePropagation(); e.preventDefault(); }
 }, true);
