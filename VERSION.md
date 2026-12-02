@@ -1,7 +1,7 @@
 # Version
 
-**Current version:** `0.52.1`
-**Released:** 2026-12-01
+**Current version:** `0.52.2`
+**Released:** 2026-12-02
 
 CValRSketch follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 While the project is below 1.0, the public "API" (segment syntax, JSON save format) may still change between minor versions; breaking changes will be called out in [CHANGELOG.md](./CHANGELOG.md).
@@ -12,6 +12,7 @@ While the project is below 1.0, the public "API" (segment syntax, JSON save form
 
 | Version | Date       | Type   | Headline change                                                            |
 |---------|------------|--------|----------------------------------------------------------------------------|
+| 0.52.2  | 2026-12-02 | patch  | Fixed a freeze when switching to the building gallery (Building: All) with the drawing zoomed or panned. |
 | 0.52.1  | 2026-12-01 | patch  | Help brought up to date with 0.45 to 0.52 and given a View section; new guided tour for the Walls panel. |
 | 0.52.0  | 2026-12-01 | minor  | Walls panel: a ☰ button by the zoom buttons pops out the walk in progress as editable text, one wall per line; `c` on the last line closes. |
 | 0.51.2  | 2026-12-01 | patch  | `c` in the walk box closes the walk: a wall straight back to the start, then the area name; also last in a list (`5 r, 10 d, l, c`). |

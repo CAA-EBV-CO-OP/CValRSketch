@@ -14,6 +14,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.52.2] — 2026-12-02
+
+### Fixed
+- **The page no longer freezes when you open the building gallery while zoomed.** With the drawing zoomed or panned, picking **All** in the Building list (or anything else that brought the gallery up) locked the page for half a minute or more and ended in a "Maximum call stack size exceeded" error. The sketch itself was never harmed. Cause: the gallery draws each building at the automatic fit and then puts your zoom back, and putting it back redrew the gallery, which started the same thing again without end.
+- **Zoom and the gallery.** The gallery fits every building to its own panel, so a zoom or pan has no meaning there: it is dropped on the way in. The building you then open (by clicking its panel or from the Building list) comes up fitted to the window, with the zoom bar reading **Fit**.
+- Exports, the export preview and saving while zoomed are unchanged: they still use the full-plan fit and leave your zoom exactly as it was. The code that does this can no longer start a second fit inside the first, whatever is on the canvas.
+
+---
+
 ## [0.52.1] — 2026-12-01
 
 ### Changed

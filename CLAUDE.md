@@ -106,7 +106,7 @@ A wall may carry a circular arc: `shape.arcs = { [wallIdx]: rise }` (feet; posit
 - **World coords (feet)** — used for `state.startPoint`, `state.segments[i].dx/dy`, `shape.points[i].{x,y}`, `state.annotations[i].{a,b}`. Y grows downward.
 - **Screen coords (pixels)** — produced by `W(p)` inside `render()`, which closes over the current `fitView` output.
 - `viewTransform` is a module-level snapshot so mouse handlers can call `screenToWorld(clientX, clientY)` without access to the render closure.
-- **Zoom/pan:** `render()` uses `userView` (the reader's zoom/pan, same shape as `fitView()`'s result) when set, else `fitView()`. Anything that copies the live canvas for an export must see the automatic fit: `svgForExport`, `captureLivePanel`, `withFloorRendered` and `withBuildingRendered` re-enter themselves through `withFitView()`. Do the same for any new export path. Loading or starting a sketch clears `userView`; the gallery ignores it.
+- **Zoom/pan:** `render()` uses `userView` (the reader's zoom/pan, same shape as `fitView()`'s result) when set, else `fitView()`. Anything that copies the live canvas for an export must see the automatic fit: `svgForExport`, `captureLivePanel`, `withFloorRendered` and `withBuildingRendered` re-enter themselves through `withFitView()`, guarded by `needsFitView()` (never a bare `if (userView)`: `withFitView()` ends with a `render()`, and that render must not be able to start another fit). Do the same for any new export path. Loading or starting a sketch clears `userView`; so does `render()` on entering the gallery, where each building is fitted to its own panel.
 
 ### 4.4 Cardinal Direction Conventions
 
@@ -164,6 +164,8 @@ Each `render()` call sets `svg.innerHTML` and redraws everything. Do not attach 
 **2026-05-19 — Vertex rings appearing in PNG exports.** Fence-selection highlight rings had no class and survived the export strip. Fix: tag any visual that should not export with `class: 'ui-overlay'`.
 
 **2026-05-19 — Legend text too small in letter-fit exports.** The legend was inside the scaled canvas group and shrank with it. Fix: render legend in page coordinates on the outer SVG.
+
+**2026-12-02 — Page froze on switching to the gallery while zoomed (0.52.1).** `withFitView()` restored `userView` and called `render()`; in gallery mode that render ran `renderGallery()` → `withBuildingRendered()` → `withFitView()` again, without end, until the stack overflowed. Fix: `render()` clears `userView` in the gallery branch, and `withFitView()` holds `fittingView` through its closing render so `needsFitView()` is false there.
 
 **Multiple sessions — Angle convention confusion.** `r 45` after going east was interpreted as SE (45° CW from east), but the intuitive meaning in perimeter walking is a 45° right turn from the current heading. Fix: `r`/`l` with an explicit angle are always turns from the previous heading. See section 4.4.
 

@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.52.1"></script>
-<script src="dictation.js?v=0.52.1"></script>
+<script src="core.js?v=0.52.2"></script>
+<script src="dictation.js?v=0.52.2"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -606,7 +606,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.52.1</span>
+  <span class="version-chip" id="app-version">v0.52.2</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -759,7 +759,7 @@ let state = {
 let viewTransform = null; // { tx, ty, scale } from latest fitView, used for screen↔world
 // The reader's zoom/pan, same shape as fitView()'s result, or null for the automatic
 // fit. Exports and the gallery always use the fit (see withFitView).
-let userView = null;
+let userView = null, fittingView = false;   // fittingView: inside withFitView()
 
 function snapshotState() {
   return JSON.stringify({
@@ -1445,7 +1445,9 @@ function render() {
       ? 'Type segments to build a shape — or click any vertex (green) to start from there. Click a blank spot to drop the start, then Shift+Arrow to snap it onto aligned vertices.'
       : 'Type segments to extend the path, or click any vertex to draw a straight line to it. Close Shape when you return to start.');
 
-  if (galleryActive()) { updateZoomBar(); renderGallery(); renderSidebar(); return; }
+  // The gallery fits each building to its own panel, so a zoom or pan means nothing
+  // there: drop it on the way in (leaving the gallery shows the building fitted).
+  if (galleryActive()) { userView = null; endViewGestureTransform(); updateZoomBar(); renderGallery(); renderSidebar(); return; }
 
   endViewGestureTransform();
   // SVG render
@@ -6907,6 +6909,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.52.2', '2026-12-02', 'Fixed a freeze: with the drawing zoomed or panned, picking All in the Building list (the gallery) locked the page until the browser gave up. The gallery now opens straight away; your sketch was never at risk. Zoom is dropped on the way into the gallery, since each building there is fitted to its own panel, and the building you open from it comes up fitted.'],
   ['0.52.1', '2026-12-01', 'Help caught up with the last few weeks: closing with c, the Walls panel, Patio and Balcony, labels that fit, shared walls, lining up from the keyboard, fence tick boxes and Set floor, deleting a measurement on the drawing, the basement split from drawn areas, and the export preview\'s Text size, Subtitle and draggable labels. A new View section covers zoom, sizes, dark mode and the side panel. Guide has a new tour, Type the walls as a list, and Get started now mentions c. View and layout is now the first tour, a look round the screen, with new steps for the ☰ Walls button and the Measure tool.'],
   ['0.52.0', '2026-12-01', 'Walls panel: click the small ☰ button beside the zoom buttons (Walk mode) and the walk in progress pops out as text at the right of the drawing, one wall per line. Change a length, delete a line or add walls at the end and press Enter; the drawing follows, and Ctrl+Z undoes it. A direction alone (l) lines up with the next corner, and c on the last line closes the walk. Click ☰ or × to put it away; it stays how you left it. Settings can hide the button.'],
   ['0.51.2', '2026-12-01', 'Type c in the walk box to close: it draws the wall straight back to the start, if the pen is not already there, and asks for the area name. It works last in a list too: 5 r, 10 d, l, c draws three walls and closes the rectangle.'],
@@ -8079,10 +8082,20 @@ function exportPNG(clone, filename) {
 // world reads viewTransform, which render() takes from userView when set.
 const ZOOM_STEP = 1.2;
 let panMode = false, panDrag = null;
+// Run fn() against the automatic fit, then put the reader's zoom back. Callers guard
+// with needsFitView(), which is false for the whole of this call, the closing render
+// included, so nothing that render reaches can start a second fit inside the first.
+// (0.52.1: that render, in the gallery with the zoom restored, re-entered without end.)
+function needsFitView() { return !!userView && !fittingView; }
 function withFitView(fn) {
+  if (!needsFitView()) return fn();
   const saved = userView;
-  userView = null; render();
-  try { return fn(); } finally { userView = saved; render(); }
+  fittingView = true;
+  try { userView = null; render(); return fn(); }
+  finally {
+    try { userView = galleryActive() ? null : saved; render(); }
+    finally { fittingView = false; }
+  }
 }
 function svgPoint(clientX, clientY) {
   const rect = (viewGestureOn ? svg.parentNode : svg).getBoundingClientRect();   // the canvas box, not its transformed drawing
@@ -8219,7 +8232,7 @@ document.addEventListener('wheel', (e) => {
 })();
 
 function captureLivePanel() {
-  if (userView) return withFitView(() => captureLivePanel());
+  if (needsFitView()) return withFitView(() => captureLivePanel());
   const allWorldPts = [];
   const sceneShapes = state.settings.showFloorGhosts ? visibleShapes() : shapesOnFloor(state.activeFloor);
   sceneShapes.forEach(sh => allWorldPts.push(...shapeExtentPoints(sh)));
@@ -8272,7 +8285,7 @@ function captureLivePanel() {
 // Temporarily draw `floor` alone (ghosts off, no in-progress walk or start marker),
 // run fn() against that canvas, then put the live view back exactly as it was.
 function withFloorRendered(floor, fn) {
-  if (userView) return withFitView(() => withFloorRendered(floor, fn));
+  if (needsFitView()) return withFitView(() => withFloorRendered(floor, fn));
   const saved = {
     activeFloor: state.activeFloor, segments: state.segments, preview: state.preview,
     startPoint: state.startPoint, ghosts: state.settings.showFloorGhosts,
@@ -8295,7 +8308,7 @@ function withFloorRendered(floor, fn) {
 // run fn() against it, then put the view filter back. Callers re-render afterwards
 // (renderGallery does so implicitly by overwriting the canvas; exports call render()).
 function withBuildingRendered(building, fn) {
-  if (userView) return withFitView(() => withBuildingRendered(building, fn));
+  if (needsFitView()) return withFitView(() => withBuildingRendered(building, fn));
   const saved = { view: state.viewBuilding, segments: state.segments, preview: state.preview, startPoint: state.startPoint, selection: state.selection };
   state.viewBuilding = building;
   state.segments = []; state.preview = null; state.startPoint = null; state.selection = null;
@@ -8426,7 +8439,7 @@ function captionAreaText(shapes) {
 }
 
 function svgForExport() {
-  if (userView) return withFitView(() => svgForExport());
+  if (needsFitView()) return withFitView(() => svgForExport());
   const ns = 'http://www.w3.org/2000/svg';
   const mk = (tag, attrs, text) => {
     const el = document.createElementNS(ns, tag);
