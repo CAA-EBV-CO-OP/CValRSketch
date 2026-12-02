@@ -14,6 +14,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.52.3] — 2026-12-02
+
+### Fixed
+- **Clicking a building in the gallery opens it even when ✋ is on.** With the pan button (**✋** on the zoom bar) switched on, a click on a gallery panel did nothing, in every mode; only the Building list and the side panel's building buttons worked. ✋ is meant to stop a click from drawing or selecting on the drawing while you drag it about; in the gallery there is nothing to pan, so it no longer takes the click. The tick box at a panel's corner works with ✋ on too.
+- **The zoom bar is put away while the gallery is up.** It was meant to be hidden there (its buttons do nothing in the gallery) but stayed on screen. It comes back, as you left it, when you open a building.
+
+---
+
 ## [0.52.2] — 2026-12-02
 
 ### Fixed
