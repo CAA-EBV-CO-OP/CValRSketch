@@ -71,6 +71,80 @@ const EXPORT_PAGE_SIZES = {
   'letter-landscape': { w: 1056, h: 816 },
 };
 
+// ----- Loaded files -----
+// A project read from a file, the clipboard or browser storage is somebody else's
+// text until it has been through here. Fields a person types (names, labels, notes)
+// keep whatever they hold, and the pages escape them when they show them. Every
+// other field must be a number, true/false, or a plain word; anything else is dropped,
+// so a value can only ever be what its field is for.
+const LOADED_FREE_TEXT = new Set(['label', 'text', 'subject', 'subtitle', 'raw', 'name', 'floor', 'building', 'activeFloor', 'viewBuilding']);
+const LOADED_FREE_TEXT_LISTS = new Set(['floors', 'buildings', 'ghostDimFloors']);
+const LOADED_NAME_KEYED = new Set(['basements']);          // maps whose keys are building names
+const LOADED_DROPPED = new Set(['__proto__', 'constructor', 'prototype', 'undoStack', 'redoStack']);
+const LOADED_PLAIN = /^[A-Za-z0-9 _.,:;#%+()\/-]{0,100}$/;
+const LOADED_COLOUR = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+const LOADED_IMAGE = /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+\/=]+$/;
+const LOADED_TEXT_MAX = 4000;
+
+function cleanLoadedProject(d) {
+  if (!d || typeof d !== 'object' || Array.isArray(d)) throw new Error('this is not a CValRSketch file');
+  const DROP = {};   // marks a value to leave out
+  const clean = (v, key, freeList, depth) => {
+    if (depth > 12) return DROP;
+    if (v === null || typeof v === 'boolean') return v;
+    if (typeof v === 'number') return isFinite(v) ? v : DROP;
+    if (typeof v === 'string') {
+      if (freeList || LOADED_FREE_TEXT.has(key)) return v.slice(0, LOADED_TEXT_MAX);
+      if (key === 'src') return LOADED_IMAGE.test(v) ? v : DROP;
+      if (key === 'color' || key === 'line') return LOADED_COLOUR.test(v) ? v : DROP;
+      return LOADED_PLAIN.test(v) ? v : DROP;
+    }
+    if (Array.isArray(v)) {
+      const free = LOADED_FREE_TEXT_LISTS.has(key);
+      return v.map(x => clean(x, free ? '' : key, free, depth + 1))
+        .filter(x => x !== DROP && !(free && (typeof x !== 'string' || !x.trim())));
+    }
+    if (typeof v === 'object') {
+      if (freeList || LOADED_FREE_TEXT.has(key)) return DROP;      // a name must be text
+      const out = {};
+      Object.keys(v).forEach(k => {
+        if (LOADED_DROPPED.has(k)) return;
+        if (!LOADED_NAME_KEYED.has(key) && !LOADED_PLAIN.test(k)) return;
+        const c = clean(v[k], k, false, depth + 1);
+        if (c !== DROP) out[k.slice(0, LOADED_TEXT_MAX)] = c;
+      });
+      return out;
+    }
+    return DROP;
+  };
+  const out = clean(d, '', false, 0);
+
+  const point = p => p && typeof p === 'object' && typeof p.x === 'number' && typeof p.y === 'number';
+  const hasId = o => typeof o.id === 'number' || (typeof o.id === 'string' && o.id !== '');   // a text id is a plain word by now
+  const numbered = (list, keep) => {            // every item an object with an id of its own
+    const items = (Array.isArray(list) ? list : []).filter(o => o && typeof o === 'object' && !Array.isArray(o) && keep(o));
+    let next = items.reduce((m, o) => typeof o.id === 'number' ? Math.max(m, o.id) : m, 0) + 1;
+    const seen = new Set();
+    items.forEach(o => { if (!hasId(o) || seen.has(o.id)) o.id = next++; seen.add(o.id); });
+    return items;
+  };
+  out.shapes = numbered(out.shapes, sh => Array.isArray(sh.points) && sh.points.length >= 3 && sh.points.every(point));
+  out.shapes.forEach(sh => {
+    if (typeof sh.type !== 'string') sh.type = 'living';
+    if (typeof sh.label !== 'string') sh.label = '';
+    if (!Array.isArray(sh.segments)) sh.segments = [];
+  });
+  if (!Array.isArray(out.segments)) out.segments = [];
+  if (!Array.isArray(out.floors) || !out.floors.length) delete out.floors;
+  if ('labels' in out) out.labels = numbered(out.labels, l => typeof l.text === 'string' && typeof l.x === 'number' && typeof l.y === 'number');
+  if ('annotations' in out) out.annotations = (Array.isArray(out.annotations) ? out.annotations : []).filter(a => a && point(a.a) && point(a.b));
+  if ('startPoint' in out && !point(out.startPoint)) out.startPoint = null;
+  if ('underlay' in out && !(out.underlay && typeof out.underlay.src === 'string')) out.underlay = null;
+  ['settings', 'basements'].forEach(k => { if (k in out && (!out[k] || typeof out[k] !== 'object' || Array.isArray(out[k]))) delete out[k]; });
+  ['subject', 'subtitle', 'activeFloor', 'viewBuilding'].forEach(k => { if (k in out && typeof out[k] !== 'string') delete out[k]; });
+  return out;
+}
+
 // ----- Parsing & formatting -----
 
 function parseLength(s) {

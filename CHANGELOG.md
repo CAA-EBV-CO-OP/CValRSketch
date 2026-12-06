@@ -14,6 +14,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.52.4] — 2026-12-05
+
+### Changed
+- **A sketch is checked as it is opened.** A file you load, a sketch you paste on the phone, a recent project and the session the app brings back all pass through one check in `core.js` (`cleanLoadedProject`) before anything is shown. What a person types (the title, area labels, notes, wall entries, floor and building names, the image name) comes in exactly as typed. Every other value must be a number, a yes/no or a plain word; a colour must be a hex colour; an image to trace over must be a picture stored in the file itself. Anything else is left out. Files saved by CValRSketch open as before.
+- **Floor and building names are shown as plain text everywhere**, including the floor tabs, the floor and building lists, and the basement controls in Totals.
+- **Undo history is no longer read from a file.** Very old files carried it; a loaded sketch now starts with the history you had.
+
+### Added
+- `scripts/test-loaded.js`: checks for the above. Run with `node scripts/test-loaded.js`.
+
+---
+
 ## [0.52.3] — 2026-12-02
 
 ### Fixed
