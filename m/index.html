@@ -14,8 +14,8 @@
 <link rel="icon" type="image/svg+xml" href="../icon.svg">
 <link rel="apple-touch-icon" href="../icon-192.png">
 <title>CValRSketch — Mobile</title>
-<script src="../core.js?v=0.52.3"></script>
-<script src="../dictation.js?v=0.52.3"></script>
+<script src="../core.js?v=0.52.4"></script>
+<script src="../dictation.js?v=0.52.4"></script>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { height: 100%; margin: 0; overflow: hidden; }
@@ -451,7 +451,7 @@
 // Uses ../core.js for parsing, geometry, and shape-edit ops.
 // =============================================================================
 
-const APP_VERSION = '0.52.3'; // bump on every mobile release; surfaced in header + drawer
+const APP_VERSION = '0.52.4'; // bump on every mobile release; surfaced in header + drawer
 const $ = (id) => document.getElementById(id);
 const svg = $('canvas');
 
@@ -556,7 +556,7 @@ function autoRestoreSession() {
   try { saved = JSON.parse(localStorage.getItem(AUTOSAVE_KEY) || 'null'); } catch (e) { return false; }
   if (!saved || !saved.snap) return false;
   try {
-    restoreState(saved.snap);
+    restoreState(JSON.stringify(cleanLoadedProject(JSON.parse(saved.snap))));
     if (typeof saved.subject === 'string') state.subject = saved.subject;
     return !!(state.shapes.length || state.segments.length);
   } catch (e) { return false; }
@@ -1979,9 +1979,9 @@ function openShapeEditor(sh) {
   const typeOpts = Object.entries(TYPES).map(([k, v]) =>
     `<option value="${k}"${k === sh.type ? ' selected' : ''}>${v.name}</option>`).join('');
   const floorOpts = state.floors.map(f =>
-    `<option value="${f}"${f === sh.floor ? ' selected' : ''}>${f}</option>`).join('');
+    `<option value="${escapeHtml(f)}"${f === sh.floor ? ' selected' : ''}>${escapeHtml(f)}</option>`).join('');
   const buildingOpts = (Array.isArray(state.buildings) && state.buildings.length ? state.buildings : BUILDINGS).map(b =>
-    `<option value="${b}"${b === (sh.building || DEFAULT_BUILDING) ? ' selected' : ''}>${b}</option>`).join('');
+    `<option value="${escapeHtml(b)}"${b === (sh.building || DEFAULT_BUILDING) ? ' selected' : ''}>${escapeHtml(b)}</option>`).join('');
   showModal(`
     <h3>Shape "${escapeHtml(sh.label)}"</h3>
     <label style="font-size:12px; color:#666;">Label</label>
@@ -2106,7 +2106,7 @@ function closeDrawer() { $('drawer').classList.remove('open'); $('drawer-bg').cl
 function renderDrawer() {
   // Floor tabs
   $('floor-tabs').innerHTML = state.floors.map(f =>
-    `<button data-floor="${f}" class="${f === state.activeFloor ? 'active' : ''}">${f}</button>`
+    `<button data-floor="${escapeHtml(f)}" class="${f === state.activeFloor ? 'active' : ''}">${escapeHtml(f)}</button>`
   ).join('');
   document.querySelectorAll('#floor-tabs button').forEach(b => {
     b.onclick = () => {
@@ -2502,7 +2502,7 @@ function loadFromRecents(key) {
     if (!confirm('Discard the current sketch and load this recent project?')) return;
   }
   try {
-    const d = JSON.parse(raw);
+    const d = cleanLoadedProject(JSON.parse(raw));
     Object.assign(state, d);
     state.undoStack = []; state.redoStack = [];
     state.selection = null; state.fenceSelection = null; state.fenceDraw = null;
@@ -2578,7 +2578,7 @@ async function pasteJSONFromClipboard() {
   catch (e) { toast('Clipboard read denied — iOS sometimes blocks it; try opening drawer and tapping again'); return; }
   if (!text || !text.trim()) { toast('Clipboard is empty'); return; }
   let d;
-  try { d = JSON.parse(text); }
+  try { d = cleanLoadedProject(JSON.parse(text)); }
   catch (e) { toast('Clipboard is not a valid sketch JSON'); return; }
   if (!d || typeof d !== 'object' || !Array.isArray(d.shapes)) {
     toast('That clipboard text is not a CValRSketch sketch'); return;
@@ -2604,7 +2604,7 @@ function loadJSON(file) {
   const r = new FileReader();
   r.onload = () => {
     try {
-      const d = JSON.parse(r.result);
+      const d = cleanLoadedProject(JSON.parse(r.result));
       Object.assign(state, d);
       state.selection = null;
       state.undoStack = []; state.redoStack = [];

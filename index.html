@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.52.3"></script>
-<script src="dictation.js?v=0.52.3"></script>
+<script src="core.js?v=0.52.4"></script>
+<script src="dictation.js?v=0.52.4"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -607,7 +607,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.52.3</span>
+  <span class="version-chip" id="app-version">v0.52.4</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -828,7 +828,7 @@ function autoRestoreSession() {
   try { saved = JSON.parse(localStorage.getItem(AUTOSAVE_KEY) || 'null'); } catch (e) { return; }
   if (!saved || !saved.snap) return;
   try {
-    restoreState(saved.snap);            // restoreState resets transient UI fields itself
+    restoreState(JSON.stringify(cleanLoadedProject(JSON.parse(saved.snap))));   // restoreState resets transient UI fields itself
     // Title fields live outside the undo snapshot, so carry them separately.
     if (typeof saved.subject === 'string') state.subject = saved.subject;
     if (typeof saved.subtitle === 'string') state.subtitle = saved.subtitle;
@@ -1430,7 +1430,7 @@ function render() {
   // Floor tabs
   const ftEl = document.getElementById('floor-tabs');
   ftEl.innerHTML = state.floors.map(f =>
-    `<button class="${f===state.activeFloor?'active':''}" onclick="state.activeFloor='${f}'; state.selection=null; state.splitSelection=null; render();">${f}</button>`
+    `<button class="${f===state.activeFloor?'active':''}" data-floor="${escapeHtml(f)}" onclick="state.activeFloor=this.dataset.floor; state.selection=null; state.splitSelection=null; render();">${escapeHtml(f)}</button>`
   ).join('');
   syncBuildingSelect();
   syncMarkControls();
@@ -2436,7 +2436,7 @@ function sidebarFence() {
     ${whole && whole.shapes.length ? `
     <div class="input-row" style="margin-top:8px;">
       <select id="fence-floor" title="Floor (level) for every shape captured whole">
-        ${state.floors.map(f => `<option value="${f}"${f === state.activeFloor ? ' selected' : ''}>${f}</option>`).join('')}
+        ${state.floors.map(f => `<option value="${escapeHtml(f)}"${f === state.activeFloor ? ' selected' : ''}>${escapeHtml(f)}</option>`).join('')}
       </select>
       <button data-act="moveFencedToFloor">Set floor (${whole.shapes.length} shape${whole.shapes.length === 1 ? '' : 's'})</button>
     </div>` : ''}
@@ -3208,7 +3208,7 @@ function sidebarUnderlay() {
       <div class="help">${u.w}×${u.h} px · currently ${formatLength(spanFt)} wide${onFloor ? '' : ' · <b>hidden</b>, it belongs to the ' + escapeHtml(u.floor) + ' floor'}</div>
       <div class="field"><label>Fade</label><input type="range" min="0.05" max="1" step="0.05" value="${u.opacity}" oninput="setUnderlayOpacity(this.value)"></div>
       <div class="field"><label>Floor</label><select onchange="setUnderlayFloor(this.value)">
-        ${state.floors.map(f => `<option value="${f}"${f === u.floor ? ' selected' : ''}>${f}</option>`).join('')}
+        ${state.floors.map(f => `<option value="${escapeHtml(f)}"${f === u.floor ? ' selected' : ''}>${escapeHtml(f)}</option>`).join('')}
       </select></div>
       <div class="field"><label></label><label class="inline"><input type="checkbox" ${u.locked ? 'checked' : ''} onchange="toggleUnderlayLock()"> Lock it in place</label></div>
       <div class="field"><label></label><label class="inline"><input type="checkbox" ${u.onTop ? 'checked' : ''} onchange="toggleUnderlayOnTop()"> Show on top of the drawing</label></div>
@@ -3570,7 +3570,7 @@ function sidebarEdit() {
           ${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${k===sh.type?' selected':''}>${v.name}</option>`).join('')}
         </select></div>
         <div class="field"><label>Floor</label><select id="sh-floor">
-          ${state.floors.map(f=>`<option value="${f}"${f===sh.floor?' selected':''}>${f}</option>`).join('')}
+          ${state.floors.map(f=>`<option value="${escapeHtml(f)}"${f===sh.floor?' selected':''}>${escapeHtml(f)}</option>`).join('')}
         </select></div>
         <div class="field"><label>Building</label><select id="sh-building">
           ${buildingList().map(b=>`<option value="${escapeHtml(b)}"${b===(sh.building||DEFAULT_BUILDING)?' selected':''}>${escapeHtml(b)}</option>`).join('')}
@@ -3663,14 +3663,14 @@ function sidebarSplit() {
 
 function sidebarShapes() {
   const onFloor = shapesOnFloor(state.activeFloor);
-  if (onFloor.length === 0) return `<div class="section"><h2>Areas on "${state.activeFloor}"</h2><div class="help">None yet.</div></div>`;
+  if (onFloor.length === 0) return `<div class="section"><h2>Areas on "${escapeHtml(state.activeFloor)}"</h2><div class="help">None yet.</div></div>`;
   const html = onFloor.map(sh => {
     const isSel = state.selection && state.selection.shapeId === sh.id;
     const area = shapeArea(sh);
     return `
       <div class="shape-item${isSel?' selected':''}">
         <div class="hdr"><span>${escapeHtml(plainLabel(sh.label))}</span><span>${Math.round(area)} sf</span></div>
-        <div class="meta">${TYPES[sh.type].name} · ${sh.floor} · ${escapeHtml(sh.building||DEFAULT_BUILDING)}</div>
+        <div class="meta">${TYPES[sh.type].name} · ${escapeHtml(sh.floor)} · ${escapeHtml(sh.building||DEFAULT_BUILDING)}</div>
         <div class="actions">
           <button data-act="selectShape" data-id="${sh.id}">Select</button>
           <button data-act="editShape" data-id="${sh.id}">Quick edit</button>
@@ -3678,7 +3678,7 @@ function sidebarShapes() {
         </div>
       </div>`;
   }).join('');
-  return `<div class="section"><h2>Areas on "${state.activeFloor}"</h2>${overlapNotes()}${html}</div>`;
+  return `<div class="section"><h2>Areas on "${escapeHtml(state.activeFloor)}"</h2>${overlapNotes()}${html}</div>`;
 }
 
 // ----- Overlapping areas: outlined in dashed red, listed above the areas -----
@@ -3879,7 +3879,7 @@ function sidebarBasement() {
     const auto = Math.round(mainFloorFootprint(b));
     html += `<div style="padding:6px 0; border-bottom:1px solid #eee;">
       <label style="display:flex; align-items:center; gap:8px; font-size:12px; font-weight:bold; cursor:pointer;">
-        <input type="checkbox" onchange="toggleBasement('${b}', this.checked)" ${enabled ? 'checked' : ''}> ${escapeHtml(b)}</label>`;
+        <input type="checkbox" data-b="${escapeHtml(b)}" onchange="toggleBasement(this.dataset.b, this.checked)" ${enabled ? 'checked' : ''}> ${escapeHtml(b)}</label>`;
     if (mainLivingShapes(b).length) {
       const drawn = basementFoundationShapes(b);
       const drawnArea = Math.round(drawn.reduce((a, sh) => a + shapeArea(sh), 0));
@@ -3896,18 +3896,18 @@ function sidebarBasement() {
       html += `
         <div class="field"><label style="flex:1;">Area (sf)</label>
           <input type="number" style="width:90px;" value="${areaVal}" placeholder="auto ${auto}" title="Blank = main-floor footprint (${auto} sf)"
-            onchange="setBasementArea('${b}', this.value)"></div>`;
+            data-b="${escapeHtml(b)}" onchange="setBasementArea(this.dataset.b, this.value)"></div>`;
       if (sp.fromDrawn) {
         const same = Math.abs(sp.area - (sp.dFin + sp.dUnf)) < 1;
         html += `<div style="${line}">From drawn areas: <b>${n(sp.fin)}</b> finished · <b>${n(sp.unf)}</b> unfinished (<b>${Math.round(sp.pct)}%</b>)${same ? '' : ` of ${n(sp.area)} sf`}</div>
-          <div class="row-buttons" style="margin:2px 0 0;"><button style="${small}" onclick="setBasementPctManual('${b}', true)" title="Type the finished % yourself instead">Set % by hand</button></div>`;
+          <div class="row-buttons" style="margin:2px 0 0;"><button style="${small}" data-b="${escapeHtml(b)}" onclick="setBasementPctManual(this.dataset.b, true)" title="Type the finished % yourself instead">Set % by hand</button></div>`;
       } else {
         html += `
         <div class="field"><label style="flex:1;">% finished</label>
           <input type="number" min="0" max="100" style="width:90px;" value="${sp.pct}"
-            onchange="setBasementPct('${b}', this.value)"></div>
+            data-b="${escapeHtml(b)}" onchange="setBasementPct(this.dataset.b, this.value)"></div>
         <div style="${line}">Finished <b>${n(sp.fin)}</b> · Unfinished <b>${n(sp.unf)}</b> of ${n(sp.area)} sf</div>
-        ${sp.canDraw ? `<div class="row-buttons" style="margin:2px 0 0;"><button style="${small}" onclick="setBasementPctManual('${b}', false)" title="Use the finished and unfinished areas drawn on the basement floor">Use drawn areas (${Math.round(100 * sp.dFin / (sp.dFin + sp.dUnf))}%)</button></div>` : ''}`;
+        ${sp.canDraw ? `<div class="row-buttons" style="margin:2px 0 0;"><button style="${small}" data-b="${escapeHtml(b)}" onclick="setBasementPctManual(this.dataset.b, false)" title="Use the finished and unfinished areas drawn on the basement floor">Use drawn areas (${Math.round(100 * sp.dFin / (sp.dFin + sp.dUnf))}%)</button></div>` : ''}`;
       }
     }
     html += '</div>';
@@ -3931,7 +3931,7 @@ function sidebarTotals() {
     html += `<div style="margin-top:8px;font-weight:bold;font-size:12px;color:#2b3a4a;border-bottom:1px solid #ddd;">${escapeHtml(building)}</div>`;
     let buildingTotal = 0;
     Object.entries(floors).forEach(([floor, types]) => {
-      html += `<div style="margin-top:4px;font-weight:bold;font-size:11px;color:#555;">&nbsp;&nbsp;${floor}</div>`;
+      html += `<div style="margin-top:4px;font-weight:bold;font-size:11px;color:#555;">&nbsp;&nbsp;${escapeHtml(floor)}</div>`;
       let floorTotal = 0;
       Object.entries(types).forEach(([k,v]) => {
         html += `<div class="row"><span>&nbsp;&nbsp;&nbsp;&nbsp;${TYPES[k]?TYPES[k].name:k}</span><span>${Math.round(v)} sf</span></div>`;
@@ -6910,6 +6910,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.52.4', '2026-12-05', 'Opening a sketch: every file, pasted sketch and recent project is now checked as it is read. Names, labels and notes come in exactly as typed; every other value has to be a number, a yes/no or a plain word, and anything else is left out.'],
   ['0.52.3', '2026-12-02', 'Gallery: clicking a building now opens it even when the ✋ pan button is on. Before, ✋ swallowed the click in every mode and only the Building list or the side panel buttons worked. The zoom bar is now put away while the gallery is up, as it has nothing to do there; it comes back when you open a building.'],
   ['0.52.2', '2026-12-02', 'Fixed a freeze: with the drawing zoomed or panned, picking All in the Building list (the gallery) locked the page until the browser gave up. The gallery now opens straight away; your sketch was never at risk. Zoom is dropped on the way into the gallery, since each building there is fitted to its own panel, and the building you open from it comes up fitted.'],
   ['0.52.1', '2026-12-01', 'Help caught up with the last few weeks: closing with c, the Walls panel, Patio and Balcony, labels that fit, shared walls, lining up from the keyboard, fence tick boxes and Set floor, deleting a measurement on the drawing, the basement split from drawn areas, and the export preview\'s Text size, Subtitle and draggable labels. A new View section covers zoom, sizes, dark mode and the side panel. Guide has a new tour, Type the walls as a list, and Get started now mentions c. View and layout is now the first tour, a look round the screen, with new steps for the ☰ Walls button and the Measure tool.'],
@@ -7882,7 +7883,7 @@ function openExportPreview() {
       ${state.floors.map(f => {
         const isActive = f === state.activeFloor;
         const on = isActive || (s.ghostDimFloors||[]).includes(f);
-        return `<label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" data-dimfloor="${f}" ${on?'checked':''} ${isActive?'disabled':''}> ${escapeHtml(f)}${isActive?' (active)':''}</label>`;
+        return `<label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" data-dimfloor="${escapeHtml(f)}" ${on?'checked':''} ${isActive?'disabled':''}> ${escapeHtml(f)}${isActive?' (active)':''}</label>`;
       }).join('')}
     </div>
     <style>#prev-area text[data-dim], #prev-area text[data-area] { cursor: move; }</style>
@@ -8764,7 +8765,7 @@ function loadFromRecents(key) {
     if (!confirm('Discard current sketch and load this recent project?')) return;
   }
   try {
-    const d = JSON.parse(raw);
+    const d = cleanLoadedProject(JSON.parse(raw));
     endShapeDrag(true);   // a drag armed on the old project must not move shapes of the new one
     Object.assign(state, d);
     state.shapeDrag = null; state.shapeMovePick = null;
@@ -8948,7 +8949,7 @@ document.getElementById('add-json').addEventListener('change', async (e) => {
   for (let i = 0; i < files.length; i++) {
     const f = files[i];
     let d;
-    try { d = JSON.parse(await f.text()); }
+    try { d = cleanLoadedProject(JSON.parse(await f.text())); }
     catch (err) { alert(f.name + ': could not read (' + err.message + ')'); continue; }
     await openAddFileModal(d, f.name, files.length > 1 ? (i + 1) + ' of ' + files.length : '');
   }
@@ -9144,7 +9145,7 @@ function newProject() {
   setTimeout(focusWalkInput, 0);
 }
 function applyLoadedProject(text) {
-  const d = JSON.parse(text);
+  const d = cleanLoadedProject(JSON.parse(text));
   endShapeDrag(true);
   userView = null;
   Object.assign(state, d);
