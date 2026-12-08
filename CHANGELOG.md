@@ -14,6 +14,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.52.5] — 2026-12-08
+
+### Fixed
+- **Several buildings on one sheet came out small on a mostly blank page** when the sketch held a measurement (or a note). Measurements and notes carry no building name, so the export drew each one again in every building's panel: a line measured along the house was also drawn in the outbuildings' panel, at its place on the canvas, and that panel was stretched across the empty ground between the two. Every panel then shrank to make room. This has been so since measurements arrived in 0.33.0; the sheet layout itself (0.27.1) had not changed.
+- A measurement or note now belongs to the building it sits on or nearest (`ownerBuildings` in `core.js`), and is drawn only with that building: in the "All buildings — one sheet" export, in "Each building — one file per building", in the gallery, and on the canvas when one building is picked in the Building dropdown. With Building set to All and a single building in the file, nothing changes. Where buildings are drawn over one another and a measurement is equally near both, it shows with both, as before.
+
+### Changed
+- **Buildings on a Letter page are arranged whichever way draws them largest.** Two wide buildings now stack on a portrait page instead of sharing its width; each column is as wide as its widest building and each row as tall as its tallest. On the Auto page the arrangement is as before.
+- Areas, wall lengths, totals and the "Not to scale" note are untouched.
+
+### Added
+- **Scale choice for several buildings on one sheet** (Export / Print preview, shown when Building is "All buildings — one sheet"). *Same scale — every building* (the default) draws every building at one scale, so a garage is no longer drawn larger than the house beside it. *Fill the page — each building fitted* draws each building as large as its space allows, as before. Wall lengths and area labels are one size across the sheet either way. The choice is remembered.
+- `scripts/test-export-layout.js`: checks for the above. Run with `node scripts/test-export-layout.js`.
+
+---
+
 ## [0.52.4] — 2026-12-05
 
 ### Changed
