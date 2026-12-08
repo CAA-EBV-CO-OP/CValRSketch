@@ -830,6 +830,67 @@ function ptInRing(p, ring) {
   return inside;
 }
 
+// Distance in feet from a point to a shape: 0 inside it, else to its nearest wall
+// (a curved wall counts as its chord).
+function distToShape(p, shape) {
+  const ring = ringOf(shape);
+  if (ring.length < 2) return Infinity;
+  if (ptInRing(p, ring)) return 0;
+  let best = Infinity;
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i], b = ring[(i + 1) % ring.length];
+    const vx = b.x - a.x, vy = b.y - a.y, len2 = vx * vx + vy * vy;
+    const t = len2 ? Math.max(0, Math.min(1, ((p.x - a.x) * vx + (p.y - a.y) * vy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(p.x - (a.x + t * vx), p.y - (a.y + t * vy)));
+  }
+  return best;
+}
+
+// Which building(s) a measurement or a note belongs to. Neither carries a building
+// name (an area can be handed to another building later), so it goes by where it
+// sits: the building whose areas on `floor` are nearest its points. An exact tie
+// (buildings drawn over one another) names each of them; [] when no building has an
+// area on that floor.
+function ownerBuildings(pts, shapes, floor, defaultBuilding) {
+  const total = {};
+  pts.forEach(p => {
+    const near = {};
+    shapes.forEach(sh => {
+      if (sh.floor !== floor || !sh.points || sh.points.length < 3) return;
+      const b = sh.building || defaultBuilding;
+      near[b] = Math.min(b in near ? near[b] : Infinity, distToShape(p, sh));
+    });
+    Object.keys(near).forEach(b => { total[b] = (total[b] || 0) + near[b]; });
+  });
+  const names = Object.keys(total);
+  if (!names.length) return [];
+  const best = Math.min(...names.map(b => total[b]));
+  return names.filter(b => total[b] - best < WALL_TOL);
+}
+
+// Arrange panels (sizes in drawing pixels) in a grid on a page area (page pixels):
+// each column as wide as its widest panel, each row as tall as its tallest, `gap`
+// between cells and `captionH` under each row. Tries every column count in
+// `colChoices` and keeps the one that draws the panels largest.
+function packPanelGrid(sizes, availW, availH, gap, captionH, colChoices) {
+  const n = sizes.length;
+  let best = null;
+  (colChoices || sizes.map((_, i) => i + 1)).forEach(cols => {
+    if (cols < 1 || cols > n) return;
+    const rows = Math.ceil(n / cols);
+    const colW = Array(cols).fill(0), rowH = Array(rows).fill(0);
+    sizes.forEach((s, i) => {
+      colW[i % cols] = Math.max(colW[i % cols], s.w);
+      rowH[Math.floor(i / cols)] = Math.max(rowH[Math.floor(i / cols)], s.h);
+    });
+    const contentW = colW.reduce((a, b) => a + b, 0), contentH = rowH.reduce((a, b) => a + b, 0);
+    const fixedW = gap * (cols - 1), fixedH = captionH * rows + gap * (rows - 1);
+    const scale = Math.min((availW - fixedW) / contentW, (availH - fixedH) / contentH);
+    if (!best || scale > best.scale * 1.001) best = { cols, rows, colW, rowH, contentW, contentH, fixedW, fixedH, scale };
+  });
+  return best;
+}
+
 // Move each vertex of `ring` onto a nearby vertex, or else a nearby wall, of `other`.
 function snapRingTo(ring, other) {
   return ring.map(p => {

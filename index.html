@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.52.4"></script>
-<script src="dictation.js?v=0.52.4"></script>
+<script src="core.js?v=0.52.5"></script>
+<script src="dictation.js?v=0.52.5"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -607,7 +607,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.52.4</span>
+  <span class="version-chip" id="app-version">v0.52.5</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -1214,6 +1214,17 @@ function viewBuildingOrAll() {
 function visibleShapes() {
   const v = viewBuildingOrAll();
   return v === 'all' ? state.shapes : state.shapes.filter(sh => (sh.building || DEFAULT_BUILDING) === v);
+}
+// With one building on the canvas (picked in the Building dropdown, a gallery panel,
+// a per-building export), a measurement or note shows only with the building it sits
+// on or nearest; drawn with every building it stretched their panels across the gap.
+// A building with nothing on the floor yet shows them all, so a note placed before
+// the first wall does not vanish.
+function inViewBuilding(floor, pts) {
+  const v = viewBuildingOrAll();
+  if (v === 'all' || !state.shapes.some(sh => (sh.building || DEFAULT_BUILDING) === v && sh.floor === floor)) return true;
+  const owners = ownerBuildings(pts, state.shapes, floor, DEFAULT_BUILDING);
+  return !owners.length || owners.includes(v);
 }
 function galleryActive() { return viewBuildingOrAll() === 'all' && buildingsPresent().length > 1; }
 function newShapeBuilding() { const v = viewBuildingOrAll(); return v === 'all' ? DEFAULT_BUILDING : v; }
@@ -2487,7 +2498,8 @@ function sidebarOffsets() {
 
 // Measurements made before they carried a floor show on every floor.
 function annotationsOnFloor(floor) {
-  return state.annotations.map((ann, i) => ({ ann, i })).filter(({ ann }) => !ann.floor || ann.floor === floor);
+  return state.annotations.map((ann, i) => ({ ann, i }))
+    .filter(({ ann }) => (!ann.floor || ann.floor === floor) && inViewBuilding(floor, [ann.a, ann.b]));
 }
 
 const MEASURE_MAG = '#d946ef';
@@ -2594,7 +2606,7 @@ function scheduleMeasureLive() {
 // Free-text labels (Text mode). Stored in world coords; rendered on top of shapes.
 // The text itself is export content; only the selection box is a ui-overlay.
 function labelsOnFloor(floor) {
-  return state.labels.filter(l => (l.floor || 'main') === floor);
+  return state.labels.filter(l => (l.floor || 'main') === floor && inViewBuilding(floor, [l]));
 }
 // Per-line style for a label: heading mode makes line 0 large+bold and the rest
 // smaller; otherwise every line is uniform. Returns [{txt,size,weight,lh}].
@@ -2616,7 +2628,7 @@ function renderLabels(W) {
   const surfaced = state.settings.ghostDimFloors || [];
   const visible = state.labels.filter(l => {
     const f = l.floor || 'main';
-    return f === state.activeFloor || surfaced.includes(f);
+    return (f === state.activeFloor || surfaced.includes(f)) && inViewBuilding(f, [l]);
   });
   visible.forEach(l => {
     const onActiveFloor = (l.floor || 'main') === state.activeFloor;
@@ -6910,6 +6922,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.52.5', '2026-12-08', 'Export of several buildings on one sheet: a measurement or a note is now drawn only with the building it sits on or nearest. Before, it was drawn again in the panel of every building, which stretched the panels across the empty ground between buildings and left the drawings small on a mostly blank page. The same applies on the canvas when one building is picked in the Building dropdown. On Letter pages the buildings are also arranged whichever way draws them largest (two wide buildings stack on a portrait page). Areas, wall lengths and totals are unchanged.'],
   ['0.52.4', '2026-12-05', 'Opening a sketch: every file, pasted sketch and recent project is now checked as it is read. Names, labels and notes come in exactly as typed; every other value has to be a number, a yes/no or a plain word, and anything else is left out.'],
   ['0.52.3', '2026-12-02', 'Gallery: clicking a building now opens it even when the ✋ pan button is on. Before, ✋ swallowed the click in every mode and only the Building list or the side panel buttons worked. The zoom bar is now put away while the gallery is up, as it has nothing to do there; it comes back when you open a building.'],
   ['0.52.2', '2026-12-02', 'Fixed a freeze: with the drawing zoomed or panned, picking All in the Building list (the gallery) locked the page until the browser gave up. The gallery now opens straight away; your sketch was never at risk. Zoom is dropped on the way into the gallery, since each building there is fitted to its own panel, and the building you open from it comes up fitted.'],
@@ -8518,17 +8531,26 @@ function svgForExport() {
   const gap = 28;                    // page px, between panels
   const sumW = panels.reduce((a, p) => a + p.tight.w, 0), sumH = panels.reduce((a, p) => a + p.tight.h, 0);
   const maxW = Math.max(...panels.map(p => p.tight.w)), maxH = Math.max(...panels.map(p => p.tight.h));
-  const cols = grid ? (n <= 2 ? n : (n <= 4 ? 2 : 3)) : 1;
-  const rows = grid ? Math.ceil(n / cols) : 1;
-  // Drawing extent (screen px, scales with fitScale) vs fixed page chrome (gaps, captions)
-  const contentW = grid ? cols * maxW : (horiz ? sumW : maxW);
-  const contentH = grid ? rows * maxH : (horiz ? maxH : sumH);
-  const fixedW = grid ? gap * (cols - 1) : (horiz ? gap * (n - 1) : 0);
-  const fixedH = grid ? captionH * rows + gap * (rows - 1) : (horiz ? captionH : captionH * n + gap * (n - 1));
-
-  // ---- 3. Page size & available canvas area ----
   const page = EXPORT_PAGE_SIZES[state.settings.exportPageSize] || null;
   const sideMargin = 24;
+  // Buildings grid: on a fixed page, whichever number of columns draws the buildings
+  // largest (two wide buildings stack on a portrait page instead of sharing its width).
+  let gridLay = null;
+  if (grid) {
+    const usual = n <= 2 ? n : (n <= 4 ? 2 : 3);
+    const sizes = panels.map(p => p.tight);
+    gridLay = page
+      ? packPanelGrid(sizes, page.w - sideMargin * 2, page.h - titleH - legendH - sideMargin * 2, gap, captionH,
+                      [usual, ...sizes.map((_, i) => i + 1).filter(c => c !== usual)])
+      : packPanelGrid(sizes, 1, 1, gap, captionH, [usual]);
+  }
+  // Drawing extent (screen px, scales with fitScale) vs fixed page chrome (gaps, captions)
+  const contentW = grid ? gridLay.contentW : (horiz ? sumW : maxW);
+  const contentH = grid ? gridLay.contentH : (horiz ? maxH : sumH);
+  const fixedW = grid ? gridLay.fixedW : (horiz ? gap * (n - 1) : 0);
+  const fixedH = grid ? gridLay.fixedH : (horiz ? captionH : captionH * n + gap * (n - 1));
+
+  // ---- 3. Page size & available canvas area ----
   let pageW, pageH;
   if (page) {
     pageW = page.w;
@@ -8614,8 +8636,10 @@ function svgForExport() {
     const fw = p.tight.w * fitScale, fh = p.tight.h * fitScale;
     let px, py, capY;
     if (grid) {
-      const cellW = maxW * fitScale, cellH = maxH * fitScale;
-      const cellX = blockX + (i % cols) * (cellW + gap), cellY = blockY + Math.floor(i / cols) * (cellH + captionH + gap);
+      const c = i % gridLay.cols, r = Math.floor(i / gridLay.cols);
+      const before = (arr, k) => arr.slice(0, k).reduce((a, b) => a + b, 0) * fitScale;
+      const cellW = gridLay.colW[c] * fitScale, cellH = gridLay.rowH[r] * fitScale;
+      const cellX = blockX + before(gridLay.colW, c) + c * gap, cellY = blockY + before(gridLay.rowH, r) + r * (captionH + gap);
       px = cellX + (cellW - fw) / 2; py = cellY + (cellH - fh) / 2;
       capY = cellY + cellH + 15;
     }
