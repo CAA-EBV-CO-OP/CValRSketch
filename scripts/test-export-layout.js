@@ -72,5 +72,11 @@ ok('an equal choice keeps the usual arrangement', ctx.pack(squares, 800, 800, 0,
 ok('one building is one cell', ctx.pack([{ w: 500, h: 300 }], 768, 800, 28, 22, usualFirst(1)).cols === 1);
 ok('a single allowed arrangement is used as given (Auto page)', ctx.pack(two, 1, 1, 28, 22, [2]).cols === 2);
 
-console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed');
+// 4. The scale choice for several buildings on one sheet.
+vm.runInContext('this.defaults = SETTINGS_DEFAULTS; this.clean = cleanLoadedProject;', ctx);
+ok('several buildings are drawn at one scale unless asked otherwise', ctx.defaults.exportBuildingScale === 'same');
+ok('the scale choice is kept when a sketch is opened',
+  ctx.clean({ shapes: [], settings: { exportBuildingScale: 'fit' } }).settings.exportBuildingScale === 'fit');
+
+console.log(failed ?'\n' + failed + ' FAILED' : '\nall passed');
 process.exit(failed ? 1 : 0);

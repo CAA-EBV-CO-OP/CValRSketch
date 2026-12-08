@@ -761,6 +761,7 @@ let viewTransform = null; // { tx, ty, scale } from latest fitView, used for scr
 // The reader's zoom/pan, same shape as fitView()'s result, or null for the automatic
 // fit. Exports and the gallery always use the fit (see withFitView).
 let userView = null, fittingView = false;   // fittingView: inside withFitView()
+let fitScaleCap = null;   // px per foot the automatic fit may not exceed (export: every building at one scale)
 
 function snapshotState() {
   return JSON.stringify({
@@ -1414,7 +1415,7 @@ function fitView() {
   const minY=Math.min(...ys), maxY=Math.max(...ys);
   const ww = (maxX-minX) || 1, hh = (maxY-minY) || 1;
   const pad = 80;
-  const scale = Math.min((w-2*pad)/ww, (h-2*pad)/hh, 40);
+  const scale = Math.min((w-2*pad)/ww, (h-2*pad)/hh, fitScaleCap || 40);
   const tx = pad + (w-2*pad - ww*scale)/2 - minX*scale;
   const ty = pad + (h-2*pad - hh*scale)/2 - minY*scale;
   return { tx, ty, scale };
@@ -6922,7 +6923,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
-  ['0.52.5', '2026-12-08', 'Export of several buildings on one sheet: a measurement or a note is now drawn only with the building it sits on or nearest. Before, it was drawn again in the panel of every building, which stretched the panels across the empty ground between buildings and left the drawings small on a mostly blank page. The same applies on the canvas when one building is picked in the Building dropdown. On Letter pages the buildings are also arranged whichever way draws them largest (two wide buildings stack on a portrait page). Areas, wall lengths and totals are unchanged.'],
+  ['0.52.5', '2026-12-08', 'Export of several buildings on one sheet: a measurement or a note is now drawn only with the building it sits on or nearest. Before, it was drawn again in the panel of every building, which stretched the panels across the empty ground between buildings and left the drawings small on a mostly blank page. The same applies on the canvas when one building is picked in the Building dropdown. On Letter pages the buildings are also arranged whichever way draws them largest (two wide buildings stack on a portrait page). New Scale choice in Export / Print preview for several buildings on one sheet: Same scale draws every building at one scale (the default now, so a garage is not drawn larger than the house); Fill the page draws each building as large as its space allows. Areas, wall lengths and totals are unchanged.'],
   ['0.52.4', '2026-12-05', 'Opening a sketch: every file, pasted sketch and recent project is now checked as it is read. Names, labels and notes come in exactly as typed; every other value has to be a number, a yes/no or a plain word, and anything else is left out.'],
   ['0.52.3', '2026-12-02', 'Gallery: clicking a building now opens it even when the ✋ pan button is on. Before, ✋ swallowed the click in every mode and only the Building list or the side panel buttons worked. The zoom bar is now put away while the gallery is up, as it has nothing to do there; it comes back when you open a building.'],
   ['0.52.2', '2026-12-02', 'Fixed a freeze: with the drawing zoomed or panned, picking All in the Building list (the gallery) locked the page until the browser gave up. The gallery now opens straight away; your sketch was never at risk. Zoom is dropped on the way into the gallery, since each building there is fitted to its own panel, and the building you open from it comes up fitted.'],
@@ -7883,6 +7884,12 @@ function openExportPreview() {
           <option value="each">Each building — one file per building</option>
         </select>
       </label>
+      <label id="prev-bscale-row" style="display:none;">Scale:
+        <select id="prev-bscale" style="margin-left:6px;" title="Several buildings on one sheet: draw them all at one scale, so they keep their size against each other, or draw each as large as its space allows">
+          <option value="same">Same scale — every building</option>
+          <option value="fit">Fill the page — each building fitted</option>
+        </select>
+      </label>
       <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="prev-title" ${s.exportIncludeTitle?'checked':''}> Title</label>
       <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="prev-legend" ${s.exportIncludeLegend?'checked':''}> Legend</label>
       <label style="display:flex; align-items:center; gap:6px;" title="Size of wall lengths and area labels on the sheet (same as Label size on the toolbar)">Text size
@@ -7922,9 +7929,14 @@ function openExportPreview() {
     return [v];
   };
   const buildFor = b => (b === 'all' ? svgForExport() : withBuildingRendered(b, svgForExport));
+  const scSel = div.querySelector('#prev-bscale');
+  scSel.value = s.exportBuildingScale === 'fit' ? 'fit' : 'same';
   const draw = () => {
     s.exportPageSize = sel.value;
     s.exportLayout = laySel.value;
+    s.exportBuildingScale = scSel.value;
+    // The scale choice only means something with several buildings on one sheet.
+    div.querySelector('#prev-bscale-row').style.display = (galleryActive() && (!bSel || bSel.value === 'view')) ? '' : 'none';
     // Multi-floor layouts draw every floor with its own dims, so the surfacing row is moot.
     div.querySelector('#prev-dimrow').style.display = s.exportLayout === 'active' ? '' : 'none';
     s.exportIncludeTitle = div.querySelector('#prev-title').checked;
@@ -8043,6 +8055,7 @@ function openExportPreview() {
   });
   sel.addEventListener('change', draw);
   laySel.addEventListener('change', draw);
+  scSel.addEventListener('change', draw);
   div.querySelector('#prev-title').addEventListener('change', draw);
   div.querySelector('#prev-legend').addEventListener('change', draw);
   div.querySelectorAll('[data-dimfloor]').forEach(cb => cb.addEventListener('change', draw));
@@ -8511,12 +8524,21 @@ function svgForExport() {
       const has = f => state.shapes.some(sh => (sh.building || DEFAULT_BUILDING) === b && sh.floor === f);
       return [state.activeFloor, 'main', 'other', ...state.floors].find(has) || state.activeFloor;
     };
-    panels = buildingsPresent().map(b => {
+    const capture = () => buildingsPresent().map(b => {
       const f = floorFor(b);
       const cap = f === state.activeFloor ? withBuildingRendered(b, captureLivePanel)
                                           : withBuildingRendered(b, () => withFloorRendered(f, captureLivePanel));
       return { building: b, floor: f, ...cap };
     });
+    panels = capture();
+    // Each capture is fitted to the canvas on its own, so a small garage comes out
+    // drawn larger than the house. "Same scale": capture them all again at the scale
+    // of the one that needed the smallest, so a foot is the same length in every panel
+    // (and the labels, sized in canvas pixels, stay one size across the sheet).
+    if ((state.settings.exportBuildingScale || 'same') === 'same') {
+      fitScaleCap = Math.min(...panels.map(p => p.vscale));
+      try { panels = capture(); } finally { fitScaleCap = null; }
+    }
   } else if (!multi) {
     panels = [{ floor: state.activeFloor, ...captureLivePanel() }];
   } else {

@@ -52,6 +52,7 @@ const SETTINGS_DEFAULTS = {
   exportIncludeLegend: true,
   exportPageSize: 'auto',  // 'auto' | 'letter-portrait' | 'letter-landscape'
   exportLayout: 'active',  // 'active' (live canvas) | 'horizontal' | 'vertical' (every floor as its own panel)
+  exportBuildingScale: 'same',  // several buildings on one sheet: 'same' (one scale for all) | 'fit' (each as large as its space allows)
   showWallsText: true,    // a small button by the zoom buttons that pops out the walk as editable text, one wall per line
   touchpadPan: true,      // a two-finger slide on a touchpad pans the drawing (pinch zooms; a mouse wheel zooms)
   autosaveToFile: true,    // after Save As / Load via the picker, rewrite that file after every change (Chrome/Edge)

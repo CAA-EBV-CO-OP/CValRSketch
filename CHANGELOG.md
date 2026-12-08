@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Areas, wall lengths, totals and the "Not to scale" note are untouched.
 
 ### Added
+- **Scale choice for several buildings on one sheet** (Export / Print preview, shown when Building is "All buildings — one sheet"). *Same scale — every building* (the default) draws every building at one scale, so a garage is no longer drawn larger than the house beside it. *Fill the page — each building fitted* draws each building as large as its space allows, as before. Wall lengths and area labels are one size across the sheet either way. The choice is remembered.
 - `scripts/test-export-layout.js`: checks for the above. Run with `node scripts/test-export-layout.js`.
 
 ---
