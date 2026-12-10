@@ -80,6 +80,12 @@ d = project(); d.shapes[1].id = 1;
 ok('two areas never share an id', new Set(clean(d).shapes.map(s => s.id)).size === 2);
 let threw = false; try { ctx.clean([1, 2, 3]); } catch (e) { threw = true; }
 ok('something that is not a project is refused', threw);
+d = project();
+d.exportPanels = [{ layout: 'horizontal', building: 'all', floor: 'Games room (upper)', x: 12.5, y: -3 },
+                  { layout: 'vertical', building: 'Dwelling 1', floor: 'basement', x: 0, y: 40 }];
+ok('floors placed by hand in the export preview are kept', same(clean(d).exportPanels, d.exportPanels));
+d.exportPanels = [{ layout: MARK, building: 'all', floor: 'main', x: MARK, y: 3 }];
+ok('a placed floor keeps only what its fields are for', same(clean(d).exportPanels, [{ building: 'all', floor: 'main', y: 3 }]));
 
 console.log(failed ? '\n' + failed + ' FAILED' : '\nall passed');
 process.exit(failed ? 1 : 0);
