@@ -1,7 +1,7 @@
 # Version
 
-**Current version:** `0.52.5`
-**Released:** 2026-12-08
+**Current version:** `0.53.0`
+**Released:** 2026-12-10
 
 CValRSketch follows [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`).
 While the project is below 1.0, the public "API" (segment syntax, JSON save format) may still change between minor versions; breaking changes will be called out in [CHANGELOG.md](./CHANGELOG.md).
@@ -12,6 +12,7 @@ While the project is below 1.0, the public "API" (segment syntax, JSON save form
 
 | Version | Date       | Type   | Headline change                                                            |
 |---------|------------|--------|----------------------------------------------------------------------------|
+| 0.53.0  | 2026-12-10 | minor  | Export / Print preview: with All floors, drag each floor (drawing and caption) anywhere on the sheet, snapping to the other floors' edges; kept in the sketch; Reset layout and Ctrl+Z go back. |
 | 0.52.5  | 2026-12-08 | patch  | Export of several buildings: measurements and notes stay with their own building, so the sheet is filled instead of mostly blank; buildings arranged to draw largest on Letter pages; new Scale choice (same scale for every building, or each fitted). |
 | 0.52.4  | 2026-12-05 | patch  | Opening a sketch: every loaded file is checked as it is read; values that are not what their field is for are left out. |
 | 0.52.3  | 2026-12-02 | patch  | Gallery: clicking a building opens it even with the ✋ pan button on; the zoom bar is put away while the gallery is up. |

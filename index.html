@@ -39,8 +39,8 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.52.5"></script>
-<script src="dictation.js?v=0.52.5"></script>
+<script src="core.js?v=0.53.0"></script>
+<script src="dictation.js?v=0.53.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -607,7 +607,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.52.5</span>
+  <span class="version-chip" id="app-version">v0.53.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -733,6 +733,7 @@ let state = {
   redoStack: [],
   annotations: [],      // [{ a:{x,y}, b:{x,y}, floor }] — measurement labels between two points (no floor = legacy, shown on every floor)
   basements: {},        // { [building]: { areaOverride: number|null, pctFinished: number, pctManual?: true } } — declared below-grade area; see basementSplit()
+  exportPanels: [],     // [{ layout, building, floor, x, y }] — floor panels placed by hand in the export preview (feet, panel top-left); none for a layout = automatic
   labels: [],           // [{ id, x, y, text, floor }] — free-text labels in WORLD coords
   nextLabelId: 1,
   selectedLabel: null,  // id of the currently selected free-text label (Text mode)
@@ -774,6 +775,7 @@ function snapshotState() {
     startPoint: state.startPoint,
     annotations: state.annotations,
     basements: state.basements,
+    exportPanels: state.exportPanels,
     labels: state.labels,
     nextLabelId: state.nextLabelId,
   });
@@ -793,6 +795,7 @@ function restoreState(snap) {
   state.startPoint = d.startPoint;
   state.annotations = d.annotations || [];
   state.basements = d.basements || {};
+  state.exportPanels = Array.isArray(d.exportPanels) ? d.exportPanels : [];
   state.labels = d.labels || [];
   state.nextLabelId = d.nextLabelId || 1;
   state.selection = keepOk ? keep : null;
@@ -1172,6 +1175,7 @@ function renameFloor() {
   state.floors[state.floors.indexOf(old)] = name;
   state.shapes.forEach(s => { if (s.floor === old) s.floor = name; });
   state.annotations.forEach(a => { if (a.floor === old) a.floor = name; });
+  state.exportPanels.forEach(p => { if (p.floor === old) p.floor = name; });
   state.activeFloor = name;
   render();
 }
@@ -1182,6 +1186,7 @@ function removeFloor() {
   pushUndo();
   state.shapes = state.shapes.filter(s => s.floor !== f);
   state.annotations = state.annotations.filter(a => a.floor !== f);
+  state.exportPanels = state.exportPanels.filter(p => p.floor !== f);
   state.floors = state.floors.filter(x => x !== f);
   if (!state.floors.length) state.floors = ['main'];
   state.activeFloor = state.floors[0];
@@ -1260,6 +1265,7 @@ function renameBuilding(cur) {
   state.buildings = state.buildings.map(b => b === cur ? name : b);
   state.shapes.forEach(sh => { if ((sh.building || DEFAULT_BUILDING) === cur) sh.building = name; });
   if (state.basements[cur]) { state.basements[name] = state.basements[cur]; delete state.basements[cur]; }
+  state.exportPanels.forEach(p => { if (p.building === cur) p.building = name; });
   if (state.viewBuilding === cur) state.viewBuilding = name;
   render();
   refreshBuildingsModal();
@@ -6923,6 +6929,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.53.0', '2026-12-10', 'Export / Print preview: with Layout set to All floors (side by side or stacked), you can now drag each floor about the sheet, its drawing and caption together, to nest the floors and fill the gaps. A floor snaps to the other floors\' edges, lined up or a small gap apart. Floors keep their scale while you drag; on a Letter page the arrangement is then fitted to the page. The arrangement is kept in the sketch, for each layout, and the PNG and SVG come out as the preview shows. Reset layout (or Ctrl+Z) goes back to the automatic layout.'],
   ['0.52.5', '2026-12-08', 'Export of several buildings on one sheet: a measurement or a note is now drawn only with the building it sits on or nearest. Before, it was drawn again in the panel of every building, which stretched the panels across the empty ground between buildings and left the drawings small on a mostly blank page. The same applies on the canvas when one building is picked in the Building dropdown. On Letter pages the buildings are also arranged whichever way draws them largest (two wide buildings stack on a portrait page). New Scale choice in Export / Print preview for several buildings on one sheet: Same scale draws every building at one scale (the default now, so a garage is not drawn larger than the house); Fill the page draws each building as large as its space allows. Areas, wall lengths and totals are unchanged.'],
   ['0.52.4', '2026-12-05', 'Opening a sketch: every file, pasted sketch and recent project is now checked as it is read. Names, labels and notes come in exactly as typed; every other value has to be a number, a yes/no or a plain word, and anything else is left out.'],
   ['0.52.3', '2026-12-02', 'Gallery: clicking a building now opens it even when the ✋ pan button is on. Before, ✋ swallowed the click in every mode and only the Building list or the side panel buttons worked. The zoom bar is now put away while the gallery is up, as it has nothing to do there; it comes back when you open a building.'],
@@ -7275,7 +7282,7 @@ function openHelp() {
     <section data-topic="export">
     <h4>Export and saving</h4>
     <div class="help-do-row"><a href="#" class="help-do" data-do="export">🖨 Export / Preview</a><a href="#" class="help-do" data-do="save">Save</a><a href="#" class="help-do" data-do="saveas">Save As…</a><a href="#" class="help-do" data-do="recent">📂 Recent</a><a href="#" class="help-do" data-do="appcopy">💾 Save app copy</a></div>
-    <p><i>Export / Preview</i> shows the printable sheet — page size, title, legend, floors side by side or one per building — and saves PNG or SVG. <i>Save</i> (Ctrl+S) / <i>Save As…</i> write the sketch file; in Chrome or Edge the file you saved or loaded is then autosaved after every change. <i>Recent</i> reopens sketches kept in this browser. <i>Save app copy</i> keeps a frozen copy of this version of the app beside a job.</p>
+    <p><i>Export / Preview</i> shows the printable sheet — page size, title, legend, floors side by side or one per building — and saves PNG or SVG. With All floors, drag a floor about the sheet to nest the floors; <i>Reset layout</i> puts them back. <i>Save</i> (Ctrl+S) / <i>Save As…</i> write the sketch file; in Chrome or Edge the file you saved or loaded is then autosaved after every change. <i>Recent</i> reopens sketches kept in this browser. <i>Save app copy</i> keeps a frozen copy of this version of the app beside a job.</p>
     <p><b>In the preview:</b> <i>Text size</i> resizes the labels as you drag it, <i>Subtitle</i> sets the line under the title, and wall lengths and area labels can be dragged on the page to tidy it. The window resizes from its bottom-right corner. Each floor's caption lists living area apart from garage, deck and other areas. Exports always come out light, whatever the theme on screen.</p>
     </section>
     <section data-topic="view">
@@ -7877,6 +7884,7 @@ function openExportPreview() {
           <option value="vertical">All floors — stacked vertically</option>
         </select>
       </label>
+      <button id="prev-reset-layout" style="display:none;" title="Put the floors back where the layout places them">Reset layout</button>
       <label id="prev-buildings-row" style="${buildingsPresent().length > 1 ? '' : 'display:none;'}">Building:
         <select id="prev-buildings" style="margin-left:6px;" title="Export one building at full page size, or every building as its own file">
           <option value="view">${galleryActive() ? 'All buildings — one sheet (as on canvas)' : 'As shown on canvas'}</option>
@@ -7906,8 +7914,9 @@ function openExportPreview() {
         return `<label style="display:flex; align-items:center; gap:4px;"><input type="checkbox" data-dimfloor="${escapeHtml(f)}" ${on?'checked':''} ${isActive?'disabled':''}> ${escapeHtml(f)}${isActive?' (active)':''}</label>`;
       }).join('')}
     </div>
-    <style>#prev-area text[data-dim], #prev-area text[data-area] { cursor: move; }</style>
-    <div class="help" style="font-size:11px; margin:0 0 6px;">Tip: drag a wall length or an area label on the page to move it. Ctrl+Z after closing undoes a move.</div>
+    <style>#prev-area text[data-dim], #prev-area text[data-area] { cursor: move; }
+      #prev-area svg[data-panel], #prev-area text[data-panel-cap] { cursor: grab; }</style>
+    <div class="help" style="font-size:11px; margin:0 0 6px;">Tip: drag a wall length or an area label on the page to move it. With All floors, drag a floor (its drawing or its caption) to arrange the sheet; it snaps to the other floors' edges. Ctrl+Z undoes a move.</div>
     <div id="prev-area" style="background:#e9edf1; padding:14px; display:flex; flex-direction:column; align-items:center; flex:1 1 auto; overflow:auto; border:1px solid #ccc; border-radius:4px; min-height:200px;"></div>
     <div class="modal-buttons">
       <button onclick="closeModal()">Cancel</button>
@@ -7962,15 +7971,115 @@ function openExportPreview() {
     svgEl.style.boxShadow = '0 2px 8px rgba(0,0,0,0.25)';
     svgEl.style.flex = '0 0 auto';
     area.appendChild(svgEl);
+    // Reset layout: only while the sheet shows floor panels that were placed by hand.
+    div.querySelector('#prev-reset-layout').style.display =
+      (svgEl.querySelector('svg[data-panel]') && panelPlacesFor(s.exportLayout, sheetBuilding()).length) ? '' : 'none';
     fitPreview();
   };
+  // The building view the previewed sheet is drawn for (svgForExport keys placed floors by it).
+  const sheetBuilding = () => { const b = exportTargets()[0]; return b === 'all' ? viewBuildingOrAll() : b; };
+  // Drag a whole floor panel (drawing + caption) about the sheet. While it moves only the
+  // panel's position changes, never its scale; it snaps to the other panels' edges
+  // (lined up, or set a small gap apart). On release every panel's place is stored in
+  // feet and the sheet is rebuilt, so the PNG / SVG are made from the same arrangement.
+  const PANEL_SNAP_PX = 8, PANEL_GAP = 14;   // screen px to catch a snap; page px between snapped panels
+  const panelDrag = ev => {
+    const hit = ev.target.closest && (ev.target.closest('svg[data-panel]') || ev.target.closest('text[data-panel-cap]'));
+    if (!hit) return;
+    const page = div.querySelector('#prev-area > svg');
+    if (!page) return;
+    const all = [...page.querySelectorAll(':scope > svg[data-panel]')].map(el => {
+      const i = el.dataset.panel;
+      return { el, i, floor: el.dataset.floor, pxft: parseFloat(el.dataset.pxft) || 1,
+        x: parseFloat(el.getAttribute('x')), y: parseFloat(el.getAttribute('y')),
+        w: parseFloat(el.getAttribute('width')), h: parseFloat(el.getAttribute('height')),
+        cap: page.querySelector(`:scope > text[data-panel-cap="${i}"]`) };
+    });
+    const me = all.find(p => p.i === (hit.dataset.panel || hit.dataset.panelCap));
+    if (!me) return;
+    ev.preventDefault();
+    const ctm = page.getScreenCTM();
+    if (!ctm) return;
+    const inv = ctm.inverse();
+    const toPage = (cx, cy) => { const pt = page.createSVGPoint(); pt.x = cx; pt.y = cy; return pt.matrixTransform(inv); };
+    const start = toPage(ev.clientX, ev.clientY);
+    const tol = PANEL_SNAP_PX / (ctm.a || 1);
+    const capH = 22;   // the caption under a panel (svgForExport's captionH)
+    const box = p => ({ l: p.x, r: p.x + p.w, t: p.y, b: p.y + p.h + capH });
+    const others = all.filter(p => p !== me).map(box);
+    // Best shift (within tol) that puts one of my edges on one of theirs; null if none.
+    const snap1 = (mine, theirs) => {
+      let best = null;
+      mine.forEach(m => theirs.forEach(o => { const d = o - m; if (Math.abs(d) <= tol && (best === null || Math.abs(d) < Math.abs(best.d))) best = { d, at: o }; }));
+      return best;
+    };
+    const guides = [];
+    const clearGuides = () => { guides.splice(0).forEach(g => g.remove()); };
+    const guide = (x1, y1, x2, y2) => {
+      const g = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      Object.entries({ x1, y1, x2, y2, stroke: '#1e88e5', 'stroke-width': 1 / (ctm.a || 1), 'stroke-dasharray': `${4 / (ctm.a || 1)} ${3 / (ctm.a || 1)}`, 'pointer-events': 'none' })
+        .forEach(([k, v]) => g.setAttribute(k, v));
+      page.appendChild(g); guides.push(g);
+    };
+    const pw = parseFloat(page.getAttribute('viewBox').split(/\s+/)[2]), ph = parseFloat(page.getAttribute('viewBox').split(/\s+/)[3]);
+    const capDX = me.cap ? parseFloat(me.cap.getAttribute('x')) - me.x : me.w / 2;
+    let nx = me.x, ny = me.y, moved = false;
+    const place = () => {
+      me.el.setAttribute('x', nx); me.el.setAttribute('y', ny);
+      if (me.cap) { me.cap.setAttribute('x', nx + capDX); me.cap.setAttribute('y', ny + me.h + 15); }
+    };
+    const move = e => {
+      const p = toPage(e.clientX, e.clientY);
+      const dx = p.x - start.x, dy = p.y - start.y;
+      if (!moved && Math.hypot(dx, dy) * (ctm.a || 1) < 3) return;   // a click, not a drag yet
+      moved = true;
+      nx = me.x + dx; ny = me.y + dy;
+      const b = { l: nx, r: nx + me.w, t: ny, b: ny + me.h + capH };
+      const sx = snap1([b.l, b.r, (b.l + b.r) / 2],
+        others.flatMap(o => [o.l, o.r, o.r + PANEL_GAP, o.l - PANEL_GAP, (o.l + o.r) / 2]));
+      const sy = snap1([b.t, b.b, (b.t + b.b) / 2],
+        others.flatMap(o => [o.t, o.b, o.b + PANEL_GAP, o.t - PANEL_GAP, (o.t + o.b) / 2]));
+      clearGuides();
+      if (sx) { nx += sx.d; guide(sx.at, 0, sx.at, ph); }
+      if (sy) { ny += sy.d; guide(0, sy.at, pw, sy.at); }
+      place();
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+      clearGuides();
+      if (!moved) return;
+      me.x = nx; me.y = ny;
+      pushUndo();
+      setPanelPlaces(s.exportLayout, sheetBuilding(), all.map(p => ({ floor: p.floor, x: p.x / p.pxft, y: p.y / p.pxft })));
+      draw();
+    };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
+  };
+  div.querySelector('#prev-reset-layout').addEventListener('click', () => {
+    if (!panelPlacesFor(s.exportLayout, sheetBuilding()).length) return;
+    pushUndo();
+    setPanelPlaces(s.exportLayout, sheetBuilding(), []);
+    draw();
+  });
+  // The page's own keyboard handler stands aside while a dialog is open; here Ctrl+Z /
+  // Ctrl+Y undo and redo a panel or label move and the preview follows.
+  const prevKeys = e => {
+    if (!div.isConnected) { window.removeEventListener('keydown', prevKeys, true); return; }
+    const t = e.target;
+    if (t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && t.type === 'text') || t.isContentEditable)) return;
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const k = e.key.toLowerCase();
+    if (k === 'z' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); undoHistory(); draw(); }
+    else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); e.stopPropagation(); redoHistory(); draw(); }
+  };
+  window.addEventListener('keydown', prevKeys, true);
   // Drag wall lengths and area labels right on the preview page. A drag moves the
   // label on the page as you go; on release it is stored as the same per-label nudge
   // (world feet) that dragging on the canvas uses, and the preview is rebuilt.
   div.querySelector('#prev-area').addEventListener('mousedown', ev => {
     if (ev.button !== 0) return;
     const t = ev.target.closest && ev.target.closest('text[data-dim], text[data-area]');
-    if (!t) return;
+    if (!t) { panelDrag(ev); return; }
     const panel = t.closest('svg[data-vscale]');
     if (!panel) return;
     ev.preventDefault();
@@ -8468,6 +8577,39 @@ function captionAreaText(shapes) {
   return keys.map(k => `${(TYPES[k] || TYPES.living).name} ${Math.round(by[k]).toLocaleString()} sq ft`).join('  ·  ');
 }
 
+// Floor panels placed by hand in the export preview, kept per layout and per building
+// view in state.exportPanels (undo-able, saved with the sketch). Positions are feet, the
+// panel's top-left on a sheet of its own; only their differences matter, so the export
+// still centres and fits the arrangement on the page.
+function panelPlacesFor(layout, building) {
+  return (state.exportPanels || []).filter(p => p.layout === layout && p.building === building && isFinite(p.x) && isFinite(p.y));
+}
+function setPanelPlaces(layout, building, places) {   // places: [{ floor, x, y }]; empty = back to the automatic layout
+  state.exportPanels = (state.exportPanels || []).filter(p => !(p.layout === layout && p.building === building))
+    .concat(places.map(q => ({ layout, building, floor: q.floor, x: q.x, y: q.y })));
+}
+// Top-left of each captured panel in capture px, or null when nothing has been placed
+// by hand (the automatic layout). A floor with no place of its own, added after the
+// others were arranged, goes after them in the layout's direction.
+function placedPanels(layout, building, panels, gap, captionH) {
+  const stored = panelPlacesFor(layout, building);
+  if (!stored.length) return null;
+  const at = f => stored.find(p => p.floor === f);
+  if (!panels.some(p => at(p.floor))) return null;
+  const places = panels.map(p => { const q = at(p.floor); return q ? { x: q.x * (p.vscale || 1), y: q.y * (p.vscale || 1) } : null; });
+  const vert = layout === 'vertical';
+  const known = places.map((q, i) => q && { q, p: panels[i] }).filter(Boolean);
+  let edge = Math.max(...known.map(k => vert ? k.q.y + k.p.tight.h + captionH : k.q.x + k.p.tight.w));
+  const start = Math.min(...known.map(k => vert ? k.q.x : k.q.y));
+  places.forEach((q, i) => {
+    if (q) return;
+    const p = panels[i];
+    places[i] = vert ? { x: start, y: edge + gap } : { x: edge + gap, y: start };
+    edge += gap + (vert ? p.tight.h + captionH : p.tight.w);
+  });
+  return places;
+}
+
 function svgForExport() {
   if (needsFitView()) return withFitView(() => svgForExport());
   const ns = 'http://www.w3.org/2000/svg';
@@ -8566,11 +8708,22 @@ function svgForExport() {
                       [usual, ...sizes.map((_, i) => i + 1).filter(c => c !== usual)])
       : packPanelGrid(sizes, 1, 1, gap, captionH, [usual]);
   }
+  // Floors placed by hand in the preview (see placedPanels): each panel's top-left in
+  // capture px, and the box they span. The caption under each panel is page px, so it
+  // is the only fixed part; everything else scales with the drawing.
+  const placed = (multi && !grid) ? placedPanels(layout, viewBuildingOrAll(), panels, gap, captionH) : null;
+  let placedBox = null;
+  if (placed) {
+    const x0 = Math.min(...placed.map(q => q.x)), y0 = Math.min(...placed.map(q => q.y));
+    placedBox = { x: x0, y: y0,
+      w: Math.max(...placed.map((q, i) => q.x + panels[i].tight.w)) - x0,
+      h: Math.max(...placed.map((q, i) => q.y + panels[i].tight.h)) - y0 };
+  }
   // Drawing extent (screen px, scales with fitScale) vs fixed page chrome (gaps, captions)
-  const contentW = grid ? gridLay.contentW : (horiz ? sumW : maxW);
-  const contentH = grid ? gridLay.contentH : (horiz ? maxH : sumH);
-  const fixedW = grid ? gridLay.fixedW : (horiz ? gap * (n - 1) : 0);
-  const fixedH = grid ? gridLay.fixedH : (horiz ? captionH : captionH * n + gap * (n - 1));
+  const contentW = placed ? placedBox.w : grid ? gridLay.contentW : (horiz ? sumW : maxW);
+  const contentH = placed ? placedBox.h : grid ? gridLay.contentH : (horiz ? maxH : sumH);
+  const fixedW = placed ? 0 : grid ? gridLay.fixedW : (horiz ? gap * (n - 1) : 0);
+  const fixedH = placed ? captionH : grid ? gridLay.fixedH : (horiz ? captionH : captionH * n + gap * (n - 1));
 
   // ---- 3. Page size & available canvas area ----
   let pageW, pageH;
@@ -8665,6 +8818,7 @@ function svgForExport() {
       px = cellX + (cellW - fw) / 2; py = cellY + (cellH - fh) / 2;
       capY = cellY + cellH + 15;
     }
+    else if (placed) { px = blockX + (placed[i].x - placedBox.x) * fitScale; py = blockY + (placed[i].y - placedBox.y) * fitScale; }
     else if (horiz) { px = cx; py = blockY + (contentH * fitScale - fh) / 2; cx += fw + gap; }
     else       { px = blockX + (blockW - fw) / 2; py = cy; cy += fh + captionH + gap; }
     const nested = mk('svg', {
@@ -8673,6 +8827,8 @@ function svgForExport() {
       preserveAspectRatio: 'xMidYMid meet',
       'data-vscale': p.vscale || 1,   // capture px per foot — lets the preview turn a label drag into feet
     });
+    // Floor panels can be dragged about in the preview: which floor, and page px per foot.
+    if (multi && !grid) { nested.setAttribute('data-panel', i); nested.setAttribute('data-floor', p.floor); nested.setAttribute('data-pxft', fitScale * (p.vscale || 1)); }
     while (p.content.firstChild) nested.appendChild(p.content.firstChild);
     out.appendChild(nested);
     if (multi) {
@@ -8680,12 +8836,14 @@ function svgForExport() {
         ? state.shapes.filter(sh => (sh.building || DEFAULT_BUILDING) === p.building && sh.floor === p.floor)
         : shapesOnFloor(p.floor);
       const areaText = captionAreaText(panelShapes);
-      if (!grid) capY = (horiz ? blockY + contentH * fitScale : py + fh) + 15;
+      if (!grid) capY = (horiz && !placed ? blockY + contentH * fitScale : py + fh) + 15;
       const head = p.building ? `${p.building} — ${floorCaption(p.floor)}` : floorCaption(p.floor);
-      out.appendChild(mk('text', {
+      const cap = mk('text', {
         x: px + fw / 2, y: capY, 'text-anchor':'middle', 'font-family':'Arial, sans-serif',
         'font-size': 12, fill:'#222'
-      }, areaText ? `${head} — ${areaText}` : head));
+      }, areaText ? `${head} — ${areaText}` : head);
+      if (!grid) cap.setAttribute('data-panel-cap', i);
+      out.appendChild(cap);
     }
   });
 
@@ -8816,6 +8974,7 @@ function loadFromRecents(key) {
     Object.assign(state, d);
     state.shapeDrag = null; state.shapeMovePick = null;
     state.settings = { ...SETTINGS_DEFAULTS, ...(d.settings || {}) };
+    state.exportPanels = Array.isArray(d.exportPanels) ? d.exportPanels : [];
     state.undoStack = []; state.redoStack = [];
     state.selection = null; state.fenceSelection = null; state.fenceDraw = null;
     state.offsetPick = null; state.preview = null;
@@ -9164,6 +9323,7 @@ function newProject() {
   state.startPoint = null;
   state.annotations = [];
   state.basements = {};
+  state.exportPanels = [];
   state.labels = [];
   state.nextLabelId = 1;
   state.selectedLabel = null;
@@ -9200,6 +9360,7 @@ function applyLoadedProject(text) {
   state.selection = null; state.splitSelection = null;
   state.labels = d.labels || []; state.nextLabelId = d.nextLabelId || 1;
   state.basements = d.basements || {};
+  state.exportPanels = Array.isArray(d.exportPanels) ? d.exportPanels : [];   // older files have none: the automatic layout
   state.buildings = normalizeBuildings(d.buildings);      // older files: the five defaults plus whatever the shapes use
   state.viewBuilding = d.viewBuilding || 'all';
   markedBuildings.clear();

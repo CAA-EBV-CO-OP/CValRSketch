@@ -14,6 +14,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [0.53.0] — 2026-12-10
+
+### Added
+- **Arrange the floors by hand on the export sheet.** In Export / Print preview, with Layout set to *All floors — side by side* or *stacked vertically*, drag a floor (its drawing or its caption) to any spot on the page. Floors of different sizes can now be nested, for example a large basement under the main floor and a small games room beside it, instead of the gaps the automatic row or column leaves. While you drag, a floor snaps to the other floors' edges (lined up with an edge or centre, or set a small gap apart) and a thin blue guide shows the line. A floor keeps its scale while it moves; on a Letter page the arrangement as a whole is then fitted to the page, and on the Auto page the page grows or shrinks to fit it.
+- **The arrangement is kept in the sketch** (`exportPanels` in the file: layout, building, floor and the floor's place in feet), for each layout and building on its own, so it is there after a reload, in a saved file, and in the next export. Side by side and stacked each keep their own arrangement. A floor added later goes after the arranged ones; renaming or deleting a floor or a building takes its place along.
+- **Reset layout** (beside Layout, shown once a floor has been moved) goes back to the automatic layout. Moving a floor and Reset are each one undo step, and Ctrl+Z / Ctrl+Y now work while the preview is open (for label moves too), with the preview following.
+- The PNG and SVG are made by the same code as the preview, so they match it.
+- `scripts/test-loaded.js`: checks that a placed floor is read back from a file, and that it keeps only what its fields are for.
+
+### Unchanged
+- Until a floor is moved, the automatic layouts (side by side, stacked, the buildings sheet) come out exactly as in 0.52.5. Areas, wall lengths, totals and captions are untouched.
+
+---
+
 ## [0.52.5] — 2026-12-08
 
 ### Fixed
