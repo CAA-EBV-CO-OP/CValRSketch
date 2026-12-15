@@ -12,8 +12,8 @@ const root = path.join(__dirname, '..');
 const ctx = { console, Math, JSON };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'core.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'floorplan.js'), 'utf8') +
-  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove };', ctx);
-const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove } = ctx.api;
+  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove, fpWallsFor, fpFixtureSize, fpMoveFixture, fpResizeFixture, fpFixtureGrip };', ctx);
+const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove, fpWallsFor, fpFixtureSize, fpMoveFixture, fpResizeFixture, fpFixtureGrip } = ctx.api;
 const plain = v => JSON.parse(JSON.stringify(v));
 
 let failed = 0;
@@ -291,6 +291,19 @@ const scan = () => ({
   const nLines = d3.lines.length, nFix = d3.fixtures.length;
   ok('a line, a fixture and a stair can each be taken out', fpRemove(d3, { type: 'line', i: short }) && d3.lines.length === nLines - 1 && fpRemove(d3, fpHit(d3, P(101, 60), 0.4)) && d3.fixtures.length === nFix - 1 &&
     fpRemove(d3, { type: 'stair', i: 0 }) && d3.stairs.pieces.length === 0 && d3.stairs.paths.length === 0);
+  const fx9 = { fixtures: [{ kind: 'cabinet', outline: [P(10, 10), P(14, 10), P(14, 12), P(10, 12)] }] };
+  ok('a fixture has a width along its back and a depth', near(fpFixtureSize(fx9.fixtures[0]).w, 4, 1e-9) && near(fpFixtureSize(fx9.fixtures[0]).depth, 2, 1e-9));
+  ok('a press takes an edge by its middle, the body elsewhere, nothing outside', fpFixtureGrip(fx9, 0, P(14.1, 11), 0.3).edge === 1 && fpFixtureGrip(fx9, 0, P(11, 11.2), 0.3).edge === null && fpFixtureGrip(fx9, 0, P(20, 11), 0.3) === null);
+  ok('a fixture moves by a distance', fpMoveFixture(fx9, 0, 0.5, -1) && at(fx9.fixtures[0].outline[0], 10.5, 9) && at(fx9.fixtures[0].outline[2], 14.5, 11) && !fpMoveFixture(fx9, 0, 0, 0));
+  ok('an edge is pushed out and the opposite one stays', fpResizeFixture(fx9, 0, 3, -0.5) && at(fx9.fixtures[0].outline[0], 11, 9) && at(fx9.fixtures[0].outline[3], 11, 11) && at(fx9.fixtures[0].outline[1], 14.5, 9));
+  ok('it cannot be squeezed to nothing', !fpResizeFixture(fx9, 0, 2, -1.9) && near(fpFixtureSize(fx9.fixtures[0]).depth, 2, 1e-9));
+  const hs = { points: [P(0, 0), P(30, 0), P(30, 20), P(0, 20)], detail: { lines: [{ a: P(10, 0.5), b: P(10, 19.5), kind: 'wall' }, { a: P(0.4, 22), b: P(0.4, 25), kind: 'door', hinge: 'a', side: 1, style: 'swing' }, { a: P(12, 19.6), b: P(15, 19.6), kind: 'door' }], rooms: [], stairs: { pieces: [], paths: [] } } };
+  const mud = { points: [P(0, 20), P(30, 20), P(30, 28), P(0, 28)] };
+  ok('an empty area is given walls, and takes the door a neighbour\'s scan put on it', fpWallsFor(mud, [hs]) && mud.detail.walls === true && mud.detail.lines.length === 1 && mud.detail.lines[0].kind === 'door' && hs.detail.lines.length === 2);
+  ok('the door between the two stays with the house, and asking twice does nothing', hs.detail.lines[1].kind === 'door' && !fpWallsFor(mud, [hs]));
+  ok('walls with nothing inside are kept on open', plain(fpCleanDetail({ lines: [], walls: true })).walls === true && fpCleanDetail({ lines: [] }) === undefined);
+  const mudPlan = plain(fpWallPlan(mud, [hs.points], 0.5, 0.375));
+  ok('its door sits in its outside wall, and the wall shared with the house is left to the house', mudPlan.openings[0].outside === true && near(mudPlan.openings[0].a.x, 0.25, 1e-9) && !!mudPlan.inner, JSON.stringify(mudPlan.openings));
   ok('a wood stove is a kind of fixture that is kept on open', plain(fpCleanDetail({ ...plain(d3), fixtures: [{ kind: 'woodstove', outline: plain(d3.fixtures[0].outline) }] })).fixtures[0].kind === 'woodstove');
   ok('none of it changes the area', shapeArea(h3) === before2);
 

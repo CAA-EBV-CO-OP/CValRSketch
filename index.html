@@ -1995,6 +1995,15 @@ function planClick(w) {
   render();
 }
 function planDo(act, arg) {
+  if (act === 'wallsFor') {
+    const sh = state.shapes.find(x => String(x.id) === String(arg));
+    if (!sh || sh.detail) return;
+    pushUndo();
+    fpWallsFor(sh, shapesOnFloor(state.activeFloor).filter(x => x !== sh));
+    state.planSel = null;
+    render();
+    return;
+  }
   const s = planSelected();
   if (!s) return;
   const line = d => d.lines[s.i];
@@ -2017,11 +2026,26 @@ function planDo(act, arg) {
   else if (act === 'swing') ok = planApply(s.sh, d => { const l = line(d); l.side = l.side < 0 ? 1 : -1; });
   else if (act === 'doorStyle') ok = planApply(s.sh, d => { line(d).style = arg; });
   else if (act === 'fixtureKind') ok = planApply(s.sh, d => { d.fixtures[s.i].kind = arg; });
+  else if (act === 'fixtureMove') {
+    const typed = prompt('How far and which way: a distance, then r, l, u or d (right, left, up, down on the screen).\nFor example  6" r  or  1\'2 u');
+    if (typed === null) return;
+    const m = /^(.*?)[\s,]*([rlud])\s*$/i.exec(typed.trim()), len = m ? parseLength(m[1]) : NaN;
+    const v = m && { r: [1, 0], l: [-1, 0], u: [0, -1], d: [0, 1] }[m[2].toLowerCase()];
+    ok = len > 0 && planApply(s.sh, d => fpMoveFixture(d, s.i, v[0] * len, v[1] * len)); note = 'I could not read that. Type a distance and a direction, for example 6" r.';
+  }
+  else if (act === 'fixtureSize') {
+    const size = fpFixtureSize(s.item), now = arg === 'w' ? size.w : size.depth;
+    const typed = prompt((arg === 'w' ? 'Width along the back' : 'Depth out from the back') + ' (for example 3\' or 2\'1). To choose which side moves, drag that side\'s square handle instead.', formatLength(now));
+    if (typed === null) return;
+    const len = parseLength(typed);
+    ok = len > 0 && planApply(s.sh, d => fpResizeFixture(d, s.i, arg === 'w' ? 1 : 2, len - now)); note = 'That is not a size I can use.';
+  }
   if (!ok && note) alert(note);
   render();
 }
 function sidebarPlan() {
   const s = planSelected(), add = state.planAdd;
+  const bareAreas = shapesOnFloor(state.activeFloor).filter(x => !x.detail && !(x.arcs && Object.keys(x.arcs).length));
   const btn = (act, label, arg, on) => `<button class="small-btn${on ? ' on' : ''}" data-act="planDo" data-id="${act}"${arg != null ? ` data-arg="${arg}"` : ''} style="margin:2px 2px 2px 0;">${label}</button>`;
   let body = '';
   if (add) body = `<div class="help" style="margin-top:8px;">Adding ${PLAN_ADD[add.kind] === 'opening' ? 'an' : 'a'} ${PLAN_ADD[add.kind]}: ${add.a ? 'click where it ends.' : 'click where it starts.'}</div><button data-act="planCancel" style="margin-top:6px;">Cancel</button>`;
@@ -2029,7 +2053,9 @@ function sidebarPlan() {
       <div>${btn('stairTurn', '↺ Turn 90°', -1)}${btn('stairTurn', '↻ Turn 90°', 1)}</div>
       <div>${btn('stairReverse', 'Arrow to the other end')}${btn('stairLabel', 'UP ⇄ DN')}</div>
       <div>${btn('delete', 'Delete stair')}</div>`;
-  else if (s && s.type === 'fixture') body = `<h2 style="margin-top:12px;">${FIXTURE_NAMES[s.item.kind] || 'Fixture'}</h2>
+  else if (s && s.type === 'fixture') body = `<h2 style="margin-top:12px;">${FIXTURE_NAMES[s.item.kind] || 'Fixture'} · ${formatLength(fpFixtureSize(s.item).w)} × ${formatLength(fpFixtureSize(s.item).depth)}</h2>
+      <div class="help">Drag it to move it. Drag a square handle to move that side.</div>
+      <div>${btn('fixtureMove', 'Move by…')}${btn('fixtureSize', 'Set width…', 'w')}${btn('fixtureSize', 'Set depth…', 'd')}</div>
       <div class="help">Draw it as:</div><div>${Object.keys(FIXTURE_NAMES).map(k => btn('fixtureKind', FIXTURE_NAMES[k], k, k === s.item.kind)).join('')}</div>
       <div style="margin-top:6px;">${btn('delete', 'Delete')}</div>`;
   else if (s) {
@@ -2048,6 +2074,7 @@ function sidebarPlan() {
       <div class="help">${planShapes().length ? 'Click a stair, an interior wall, a door, window or opening, or a fixture on the plan to change it. These change the drawing only; no area figure moves.' : 'No area on this floor has floor plan detail. It comes in with a scan (Import PDF or scan…).'}</div>
       ${planShapes().length && !add ? `<div style="margin-top:8px;"><span class="help">Add:</span> ${Object.keys(PLAN_ADD).map(k => `<button class="small-btn" data-act="planAdd" data-id="${k}" style="margin:2px 2px 2px 0;">${k.charAt(0).toUpperCase() + k.slice(1)}</button>`).join('')}</div>` : ''}
       ${body}
+      ${!add && bareAreas.length ? `<div class="help" style="margin-top:10px;">Draw the outside walls at their thickness on:</div><div>${bareAreas.map(x => btn('wallsFor', escapeHtml(x.name || 'Area'), x.id)).join('')}</div>` : ''}
     </div>`;
 }
 // What Plan mode has selected or is drawing, over the plan. Never exported.
@@ -2062,6 +2089,11 @@ function renderPlanOverlay(W) {
     ring(state.planSel.end === 'a' ? s.item.a : s.item.b, 5);
   } else if (s) {
     quiet(addEl('polygon', { points: s.item.outline.map(W).map(q => q.x + ',' + q.y).join(' '), fill: 'rgba(31,111,208,0.15)', stroke: BLUE, 'stroke-width': 2, class: 'ui-overlay' }));
+    if (s.type === 'fixture') for (let k = 0; k < 4; k++) {
+      const n = fpFixtureOut(s.item, k); if (!n) continue;
+      const q = W(n.mid);
+      quiet(addEl('rect', { x: q.x - 4, y: q.y - 4, width: 8, height: 8, fill: '#fff', stroke: BLUE, 'stroke-width': 2, class: 'ui-overlay' }));
+    }
   }
   const add = state.planAdd, h = state.planHover;
   if (add && add.a) ring(add.a, 4);
@@ -7069,10 +7101,51 @@ svg.addEventListener('mousemove', (e) => {
 svg.addEventListener('mouseleave', () => { hideTraceLoupe(); if (state.traceHover) { state.traceHover = null; render(); } });
 // Plan mode: capture-phase too, so a click changes the floor plan detail and
 // never the area under it.
+// The press and the release are handled here, not the click: a press that reached
+// the area under it (a mudroom beside the house) started that area's own handlers,
+// whose redraw on release took the pressed element away and with it the click.
+let planPress = null;
+svg.addEventListener('mousedown', (e) => {
+  if (state.mode !== 'plan' || e.button !== 0 || galleryActive() || state.offsetPick || panMode) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  const w = screenToWorld(e.clientX, e.clientY), s = planSelected();
+  const grip = !state.planAdd && s && s.type === 'fixture' ? fpFixtureGrip(s.d, s.i, w, planTol()) : null;
+  planPress = { x: e.clientX, y: e.clientY, w, grip, shapeId: s && s.sh.id, i: s && s.i, from: grip ? JSON.stringify(s.item.outline) : null, moved: false };
+}, true);
+function planDragTo(e) {
+  const p = planPress, sh = state.shapes.find(x => x.id === p.shapeId), f = sh && sh.detail && (sh.detail.fixtures || [])[p.i];
+  if (!f) return false;
+  f.outline = JSON.parse(p.from);
+  const w = screenToWorld(e.clientX, e.clientY), dx = w.x - p.w.x, dy = w.y - p.w.y;
+  if (p.grip.edge === null) return fpMoveFixture(sh.detail, p.i, dx, dy);
+  const n = fpFixtureOut(f, p.grip.edge);
+  return !!n && fpResizeFixture(sh.detail, p.i, p.grip.edge, dx * n.x + dy * n.y);
+}
+window.addEventListener('mousemove', (e) => {
+  const p = planPress;
+  if (!p || !p.grip) return;
+  if (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4) return;
+  p.moved = true;
+  planDragTo(e);
+  render();
+});
+window.addEventListener('mouseup', (e) => {
+  const p = planPress;
+  if (!p || e.button !== 0) return;
+  planPress = null;
+  if (state.mode !== 'plan') return;
+  if (!p.moved) { planClick(p.w); return; }
+  // Put it back, then make the change once through planApply so it is one undo step.
+  const sh = state.shapes.find(x => x.id === p.shapeId), f = sh && sh.detail && (sh.detail.fixtures || [])[p.i];
+  if (!f) { render(); return; }
+  const w = screenToWorld(e.clientX, e.clientY), dx = w.x - p.w.x, dy = w.y - p.w.y;
+  f.outline = JSON.parse(p.from);
+  planApply(sh, d => { if (p.grip.edge === null) return fpMoveFixture(d, p.i, dx, dy); const n = fpFixtureOut(d.fixtures[p.i], p.grip.edge); return !!n && fpResizeFixture(d, p.i, p.grip.edge, dx * n.x + dy * n.y); });
+  render();
+});
 svg.addEventListener('click', (e) => {
   if (state.mode !== 'plan' || galleryActive() || state.offsetPick || panMode) return;
   e.stopImmediatePropagation(); e.preventDefault();
-  planClick(screenToWorld(e.clientX, e.clientY));
 }, true);
 svg.addEventListener('mousemove', (e) => {
   if (state.mode !== 'plan' || !state.planAdd || galleryActive()) return;

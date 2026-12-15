@@ -84,8 +84,10 @@ function fpCleanDetail(d) {
   }));
   const fixtures = list(d.fixtures).filter(f => f && FP_FIXTURE_KINDS.includes(f.kind) && list(f.outline).length === 4 && f.outline.every(fpIsPoint))
     .map(f => ({ kind: f.kind, outline: f.outline.map(q => ({ x: q.x, y: q.y })) }));
-  if (!lines.length && !rooms.length && !pieces.length && !paths.length && !fixtures.length) return undefined;
+  // `walls`: an area with nothing inside it that is still drawn with walls at their thickness.
+  if (!lines.length && !rooms.length && !pieces.length && !paths.length && !fixtures.length && d.walls !== true) return undefined;
   const out = { lines, rooms, stairs: { pieces, paths } };
+  if (d.walls === true) out.walls = true;
   if (fixtures.length) out.fixtures = fixtures;
   if (list(d.ref).length && d.ref.every(fpIsPoint)) out.ref = d.ref.map(q => ({ x: q.x, y: q.y }));
   ['ext', 'int'].forEach(k => { if (typeof d[k] === 'number' && d[k] > 0 && d[k] <= 3) out[k] = d[k]; });
@@ -436,6 +438,63 @@ function fpSetLineLength(d, i, end, len) {
   return true;
 }
 // Takes out what fpHit() found. A stair goes with its walking lines.
+// Give an area with no detail its walls at thickness, and hand it the doors,
+// windows and wall lines a neighbour's scan recorded on it: a scan of the house
+// that also walked the mudroom keeps the mudroom's outside door in the house's detail.
+// `donors` are the other areas on the floor. Changes target and donors in place.
+function fpWallsFor(target, donors) {
+  if (target.detail) return false;
+  const pts = target.points, lines = [];
+  const near = p => { let m = Infinity; for (let i = 0; i < pts.length; i++) m = Math.min(m, fpSegDist(p, pts[i], pts[(i + 1) % pts.length])); return m; };
+  for (const o of donors || []) {
+    if (!o.detail || !o.detail.lines) continue;
+    o.detail.lines = o.detail.lines.filter(l => {
+      const mid = { x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 };
+      const mine = !fpInside(mid, o.points) && (fpInside(mid, pts) || near(mid) <= 1) && near(l.a) <= FP_SAME_WALL && near(l.b) <= FP_SAME_WALL;
+      if (mine) lines.push(l);
+      return !mine;
+    });
+  }
+  target.detail = { lines, rooms: [], stairs: { pieces: [], paths: [] }, walls: true, ref: pts.map(p => ({ x: p.x, y: p.y })) };
+  return true;
+}
+
+// A fixture is four corners, edge 0 -> 1 its back: width along the back, depth out from it.
+function fpFixtureSize(f) {
+  const o = f.outline;
+  return { w: Math.hypot(o[1].x - o[0].x, o[1].y - o[0].y), depth: Math.hypot(o[2].x - o[1].x, o[2].y - o[1].y) };
+}
+function fpMoveFixture(d, i, dx, dy) {
+  const f = (d.fixtures || [])[i];
+  if (!f || !(Math.hypot(dx, dy) > 1e-6)) return false;
+  f.outline = f.outline.map(p => ({ x: fpR4(p.x + dx), y: fpR4(p.y + dy) }));
+  return true;
+}
+// Which way edge k (corner k to k + 1) faces: unit vector away from the opposite edge.
+function fpFixtureOut(f, k) {
+  const o = f.outline, m = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const here = m(o[k], o[(k + 1) % 4]), there = m(o[(k + 2) % 4], o[(k + 3) % 4]);
+  const L = Math.hypot(here.x - there.x, here.y - there.y);
+  return L > 1e-6 ? { x: (here.x - there.x) / L, y: (here.y - there.y) / L, across: L, mid: here } : null;
+}
+// Push edge k out by `by` feet (in, when negative). The opposite edge stays.
+function fpResizeFixture(d, i, k, by) {
+  const f = (d.fixtures || [])[i], n = f && fpFixtureOut(f, k);
+  if (!n || !(Math.abs(by) > 1e-6) || n.across + by < 0.25) return false;
+  const a = k, b = (k + 1) % 4;
+  f.outline = f.outline.map((p, j) => j === a || j === b ? { x: fpR4(p.x + n.x * by), y: fpR4(p.y + n.y * by) } : { x: p.x, y: p.y });
+  return true;
+}
+// What a press at p on fixture i takes hold of: an edge (its middle within tol), the body, or nothing.
+function fpFixtureGrip(d, i, p, tol) {
+  const f = (d.fixtures || [])[i];
+  if (!f) return null;
+  let best = null, bd = tol;
+  for (let k = 0; k < 4; k++) { const n = fpFixtureOut(f, k); if (!n) continue; const dist = Math.hypot(p.x - n.mid.x, p.y - n.mid.y); if (dist <= bd) { bd = dist; best = k; } }
+  if (best !== null) return { edge: best };
+  return fpInside(p, f.outline) ? { edge: null } : null;
+}
+
 function fpRemove(d, hit) {
   if (!hit) return false;
   if (hit.type === 'line' && d.lines && d.lines[hit.i]) { d.lines.splice(hit.i, 1); return true; }
@@ -731,5 +790,5 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { FP_LINE_KINDS, FP_DOOR_STYLES, fpDetailFromScan, fpCleanDetail, fpTranslate, fpTransform, fpFollow, fpSplitDetail, fpMergeDetail, fpExtentPoints, fpDoorSymbol, fpLabelRoom, fpWrapWords,
     FP_DEFAULT_EXT, FP_DEFAULT_INT, fpFrame, fpSharedWalls, fpWallRank, fpInsetWalls, fpWallPlan,
     FP_FIXTURE_KINDS, fpReadCapture, fpFitCapture, fpPlaceFixtures, fpInside,
-    fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove };
+    fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpWallsFor, fpFixtureSize, fpMoveFixture, fpFixtureOut, fpResizeFixture, fpFixtureGrip, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove };
 }
