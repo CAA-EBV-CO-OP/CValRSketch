@@ -8485,6 +8485,7 @@ function openExportPreview() {
       <label id="prev-buildings-row" style="${buildingsPresent().length > 1 ? '' : 'display:none;'}">Building:
         <select id="prev-buildings" style="margin-left:6px;" title="Export one building at full page size, or every building as its own file">
           <option value="view">${galleryActive() ? 'All buildings — one sheet (as on canvas)' : 'As shown on canvas'}</option>
+          ${galleryActive() ? '' : '<option value="all">All buildings — one sheet</option>'}
           ${buildingsPresent().map(b => `<option value="${escapeHtml(b)}">${escapeHtml(b)}</option>`).join('')}
           <option value="each">Each building — one file per building</option>
         </select>
@@ -8537,7 +8538,8 @@ function openExportPreview() {
     if (v === 'view') return [viewBuildingOrAll()];
     return [v];
   };
-  const buildFor = b => (b === 'all' ? svgForExport() : withBuildingRendered(b, svgForExport));
+  // 'all' from a single-building view: draw the gallery for the export, as if the canvas showed it.
+  const buildFor = b => (b === 'all' && galleryActive() ? svgForExport() : withBuildingRendered(b, svgForExport));
   const scSel = div.querySelector('#prev-bscale');
   scSel.value = s.exportBuildingScale === 'fit' ? 'fit' : 'same';
   const draw = () => {
@@ -8545,7 +8547,7 @@ function openExportPreview() {
     s.exportLayout = laySel.value;
     s.exportBuildingScale = scSel.value;
     // The scale choice only means something with several buildings on one sheet.
-    div.querySelector('#prev-bscale-row').style.display = (galleryActive() && (!bSel || bSel.value === 'view')) ? '' : 'none';
+    div.querySelector('#prev-bscale-row').style.display = ((galleryActive() && (!bSel || bSel.value === 'view')) || (bSel && bSel.value === 'all')) ? '' : 'none';
     // Multi-floor layouts draw every floor with its own dims, so the surfacing row is moot.
     div.querySelector('#prev-dimrow').style.display = s.exportLayout === 'active' ? '' : 'none';
     s.exportIncludeTitle = div.querySelector('#prev-title').checked;
@@ -8678,7 +8680,7 @@ function openExportPreview() {
     closeModal();
     for (const b of targets) {
       const clone = buildFor(b);
-      const name = b === 'all' ? exportFilename(fmt) : withBuildingRendered(b, () => exportFilename(fmt));
+      const name = b === 'all' && galleryActive() ? exportFilename(fmt) : withBuildingRendered(b, () => exportFilename(fmt));
       if (fmt === 'svg') await exportSVG(clone, name); else await exportPNG(clone, name);
     }
     render();
