@@ -22,6 +22,8 @@ Any architectural change beyond editing that single file (e.g. splitting into mu
 .
 ├── index.html             ← desktop UI (canonical entry)
 ├── core.js                ← shared pure logic (parsing, geometry, edit ops)
+├── floorplan.js           ← floor plan detail (interior walls, doors, room names, stairs): pure logic, plain script
+├── lidar-import.mjs       ← CValRScan LiDAR scan import (.cvalrscan.json); lazy-loaded ES module
 ├── pdf-import.mjs         ← floor-plan PDF import (format profiles + tracing); lazy-loaded ES module
 ├── vendor/pdfjs/          ← Mozilla PDF.js (Apache-2.0), vendored unmodified; loaded only on PDF import
 ├── m/index.html           ← mobile-first touch UI
@@ -81,7 +83,7 @@ A single syntax error (missing parenthesis, mismatched brace, stray comma) silen
 Always syntax-check after non-trivial JavaScript edits:
 
 ```bash
-node scripts/check-inline.js index.html && node scripts/check-inline.js m/index.html && node --check core.js && node --check dictation.js
+node scripts/check-inline.js index.html && node scripts/check-inline.js m/index.html && node --check core.js && node --check dictation.js && node --check floorplan.js
 ```
 
 Run from the repository root. The helper extracts inline script blocks by tag, skips scripts with a `src` attribute, and runs `node --check` on a temporary file that it then removes. It fails if no inline script blocks are found. This checks both desktop and mobile pages without depending on line numbers. In Windows PowerShell 5.1, run each command separately and stop if one fails (`&&` requires PowerShell 7 or another compatible shell).
@@ -100,6 +102,10 @@ A wall may carry a circular arc: `shape.arcs = { [wallIdx]: rise }` (feet; posit
 ### 4.2b Underlay (traced-over scan)
 
 `state.underlay` is `{ src, w, h, x, y, ftPerPx, opacity, floor, locked, onTop, name }`. `src` is a downscaled JPEG data URL; `x`/`y` are the world position of the image's top-left corner in feet and `ftPerPx` its scale, so image pixel `(px, py)` is world `(x + px*ftPerPx, y + py*ftPerPx)`. `renderUnderlay(W, layer)` is called twice per render — once as `'below'` and once as `'above'` — and returns early unless the layer matches `onTop`. It is tagged `ui-overlay` so exports strip it. Keep it OUT of `snapshotState()` (undo must not carry hundreds of KB) and out of the localStorage autosave (quota); `serializeProject()` includes it, so project files carry it. `underlayDrag` and `underlayCal` are transient and stripped on save.
+
+### 4.2c Floor plan detail
+
+An area may carry `shape.detail` (`{ lines, rooms, stairs, ref }`, world feet, described at the top of `floorplan.js`): interior walls, doors, windows, room names and stairs, today only from a scan import. It is drawing only. Nothing that computes an area or a total may read it. `render()` calls `fpFollow()` on every shape: `detail.ref` is a copy of the corners when the detail was last placed, so a whole-area move (every corner shifted alike) slides the detail and a reshape leaves it in place, with no hook needed in the move code. A turn is not a slide: code that rotates an area must call `fpTransform(shape, pt)` after turning `shape.points`. Code that makes a new shape from an old one must not let two shapes share one detail object (`fpSplitDetail`, `fpMergeDetail`). `cleanLoadedProject()` passes it through `fpCleanDetail()`, so add any new detail field there or it is dropped on open. `renderDetail()` elements carry `fp-*` classes for the dark theme and must stay click-through. Plan mode (`state.mode === 'plan'`, `planClick()`, `planDo()`, `sidebarPlan()`) changes the detail by hand through the `fp*` edit functions, always on a copy via `planApply()` so a change that does nothing leaves no undo step; `state.planSel`, `planAdd` and `planHover` are transient and its overlay is `ui-overlay`. Plan mode takes its picks and drags from the capture-phase `mousedown` and the window `mouseup` (`planPress`), never from `click`: a press that reaches the area underneath is redrawn away before the click arrives. `detail.walls === true` marks an area with nothing inside it that is still drawn with walls at thickness (`fpWallsFor()`); `fpCleanDetail()` keeps such an otherwise empty detail. `detail.fixtures` (cabinets, appliances, bath fixtures, fireplace) come from a RoomPlan capture file through `fpReadCapture()` and `fpPlaceFixtures()`, which lays the capture on the area by matching wall ends, so it needs no stored registration; each fixture is four corners starting with its back edge. With `settings.wallStyle` `solid` or `double`, `renderDetailWalls()` draws from `fpWallPlan()`: the outline is the outside face, so the outside wall band goes inward by `detail.ext` and never changes the outline. The thickness functions are adapted from appraiser-sketch (MIT); keep the credit in `floorplan.js` and `NOTICE`.
 
 ### 4.3 Coordinate Systems
 
