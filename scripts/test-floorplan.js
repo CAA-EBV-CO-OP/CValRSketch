@@ -12,8 +12,8 @@ const root = path.join(__dirname, '..');
 const ctx = { console, Math, JSON };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'core.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'floorplan.js'), 'utf8') +
-  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures };', ctx);
-const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures } = ctx.api;
+  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove };', ctx);
+const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove } = ctx.api;
 const plain = v => JSON.parse(JSON.stringify(v));
 
 let failed = 0;
@@ -192,6 +192,11 @@ const scan = () => ({
   const topY = Math.min(...corners.map(p => p.y));
   ok('a window in an outside wall sits in the middle of the band', win.outside === true && near(win.t, 0.5, 1e-9) && near(win.a.y, topY + 0.25, 0.02) && near(Math.abs(win.b.x - win.a.x), 4, 0.05), JSON.stringify(win));
   ok('a door in an interior wall stays on its wall, at the interior thickness', dr.outside === false && near(dr.t, 0.375, 1e-9) && dr.hinge === 'a' && near(Math.hypot(dr.b.x - dr.a.x, dr.b.y - dr.a.y), 2.667, 0.01));
+  const jog = { points: ell.map(p => ({ ...p })), detail: { lines: [{ a: { x: 0.5, y: 9.7 }, b: { x: 9.4, y: 9.7 }, kind: 'wall' }, { a: { x: 10.5, y: 9.5 }, b: { x: 19.5, y: 9.5 }, kind: 'wall' }] } };
+  const jogPlan = plain(fpWallPlan(jog, [], 0.5, 0.375));
+  ok('an interior wall carrying on from the end of an outside wall is still drawn', jogPlan.walls.length === 1 && near(jogPlan.walls[0].a.x, 0.5, 1e-9), JSON.stringify(jogPlan.walls));
+  const through = plain(fpWallPlan({ points: ell.map(p => ({ ...p })), detail: { lines: [{ a: { x: 0.5, y: 9.7 }, b: { x: 19.5, y: 9.7 }, kind: 'wall' }] } }, [], 0.5, 0.375));
+  ok('a wall that is outside wall for part of its length is drawn as a wall for the rest', through.walls.length === 1 && near(Math.min(through.walls[0].a.x, through.walls[0].b.x), 0.5, 1e-9) && near(Math.max(through.walls[0].a.x, through.walls[0].b.x), 9.15, 0.01), JSON.stringify(through.walls));
   const curvy = area(); curvy.arcs = { 0: 2 };
   ok('an area with a curved wall gets no band', fpWallPlan(curvy, [], 0.5, 0.375).inner === null);
   const withT = area(); withT.detail = fpDetailFromScan(f.detail, p => ({ x: p.x + 100, y: p.y + 50 }), withT.points, 0.5, 0.375);
@@ -245,6 +250,45 @@ const scan = () => ({
   const halves = fpSplitDetail(h2.detail, [[110, 45], [120, 45], [120, 65], [110, 65]].map(([x, y]) => ({ x, y })), [[120, 45], [140, 45], [140, 65], [120, 65]].map(([x, y]) => ({ x, y })));
   ok('on a split each fixture goes with its side', plain(halves.a).fixtures.map(x => x.kind).join() === 'toilet' && plain(halves.b).fixtures.length === 3, JSON.stringify([halves.a && halves.a.fixtures, halves.b && halves.b.fixtures]).slice(0, 300));
   ok('fixtures show by default', SETTINGS_DEFAULTS.showFixtures === true);
+
+  // ---- 10. Changing the detail by hand (the same made-up house, back at 100,50)
+  const h3 = house2(); fpPlaceFixtures(h3, cap);
+  const d3 = h3.detail, P = (x, y) => ({ x, y }), at = (p, x, y) => near(p.x, x, 0.001) && near(p.y, y, 0.001);
+  d3.stairs = { pieces: [{ outline: [P(124, 56), P(127, 56), P(127, 62), P(124, 62)], treads: [[P(124, 58), P(127, 58)], [P(124, 60), P(127, 60)]] }], paths: [{ points: [P(125.5, 56.5), P(125.5, 61.5)], label: 'UP' }] };
+  d3.lines.push({ a: P(110, 54), b: P(110, 57), kind: 'door', hinge: 'a', side: 1, style: 'swing' });
+  ok('a click on a door picks the door, not the wall it is in', plain(fpHit(d3, P(110.1, 55), 0.4)).i === 5 && plain(fpHit(d3, P(110.1, 60), 0.4)).i === 4);
+  ok('a click picks the fixture under it, then the stair, else nothing', fpHit(d3, P(101, 60), 0.4).type === 'fixture' && fpHit(d3, P(125, 59), 0.4).type === 'stair' && fpHit(d3, P(118, 64), 0.4) === null);
+  ok('where cabinets overlap the smaller one is picked', d3.fixtures[fpHit(d3, P(120, 50.4), 0.2).i].kind === 'upper');
+  fpTurnStair(d3, 0, 1);
+  const sp = d3.stairs.pieces[0], bx = k => [Math.min(...sp.outline.map(p => p[k])), Math.max(...sp.outline.map(p => p[k]))];
+  ok('a stair turns a quarter about its own middle', near(bx('x')[0], 122.5, 0.001) && near(bx('x')[1], 128.5, 0.001) && near(bx('y')[0], 57.5, 0.001) && near(bx('y')[1], 60.5, 0.001), JSON.stringify(sp.outline));
+  ok('its treads and its walking line turn with it', near(sp.treads[0][0].x, sp.treads[0][1].x, 0.001) && near(d3.stairs.paths[0].points[0].y, 59, 0.001) && near(d3.stairs.paths[0].points[0].x, 128, 0.001));
+  fpTurnStair(d3, 0, -1);
+  ok('and back again', at(sp.outline[0], 124, 56) && at(d3.stairs.paths[0].points[0], 125.5, 56.5));
+  fpReverseStair(d3, 0); fpRelabelStair(d3, 0);
+  ok('the arrow goes to the other end and UP becomes DN', at(d3.stairs.paths[0].points[0], 125.5, 61.5) && d3.stairs.paths[0].label === 'DN');
+  ok('a click near a wall end lands on it', fpSnap(d3, h3.points, P(110.2, 62.2), 0.4).kind === 'end' && at(fpSnap(d3, h3.points, P(110.2, 62.2), 0.4).p, 110, 62));
+  ok('a click near a wall lands on the wall', fpSnap(d3, h3.points, P(110.2, 58), 0.4).kind === 'wall' && at(fpSnap(d3, h3.points, P(110.2, 58), 0.4).p, 110, 58));
+  const sq = fpSnap(d3, h3.points, P(118, 62.6), 0.4, P(110, 62));
+  ok('a second point squares itself to the plan', sq.kind === 'square' && at(sq.p, 118, 62), JSON.stringify(sq));
+  const stop = fpSnap(d3, h3.points, P(129.8, 62.5), 0.4, P(110, 62));
+  ok('and stops on a wall it reaches', stop.kind === 'wall' && at(stop.p, 130, 62), JSON.stringify(stop));
+  ok('well off square it is left free', fpSnap(d3, h3.points, P(118, 66), 0.4, P(110, 62)).kind === 'free');
+  d3.lines[0].b.y = 50.08;   // the top wall a hair off square, as a scan has it
+  const along = fpSnap(d3, h3.points, P(118, 50.4), 0.4, P(112, 50.03));
+  ok('drawing along a wall is not stopped by that wall', near(along.p.x, 118, 0.05) && near(along.p.y, 50.03, 0.1), JSON.stringify(along));
+  d3.lines[0].b.y = 50;
+  const added = fpAddLine(d3, P(110, 62), stop.p, 'wall');
+  ok('a wall is added, and one too short is not', added === 6 && d3.lines[6].kind === 'wall' && fpAddLine(d3, P(110, 62), P(110.1, 62), 'wall') === -1);
+  ok('an added door comes with a hinge and a swing', d3.lines[fpAddLine(d3, P(114, 62), P(117, 62), 'door')].hinge === 'a');
+  const short = fpAddLine(d3, P(104, 55), P(104, 60), 'wall');
+  ok('a wall end runs on to the next wall', fpExtendLine(d3, h3.points, short, 'b') && at(d3.lines[short].b, 104, 70) && fpExtendLine(d3, h3.points, short, 'a') && at(d3.lines[short].a, 104, 50));
+  ok('a wall is set to a length from its other end', fpSetLineLength(d3, short, 'b', 7.5) && at(d3.lines[short].b, 104, 57.5) && at(d3.lines[short].a, 104, 50) && !fpSetLineLength(d3, short, 'b', 0));
+  const nLines = d3.lines.length, nFix = d3.fixtures.length;
+  ok('a line, a fixture and a stair can each be taken out', fpRemove(d3, { type: 'line', i: short }) && d3.lines.length === nLines - 1 && fpRemove(d3, fpHit(d3, P(101, 60), 0.4)) && d3.fixtures.length === nFix - 1 &&
+    fpRemove(d3, { type: 'stair', i: 0 }) && d3.stairs.pieces.length === 0 && d3.stairs.paths.length === 0);
+  ok('a wood stove is a kind of fixture that is kept on open', plain(fpCleanDetail({ ...plain(d3), fixtures: [{ kind: 'woodstove', outline: plain(d3.fixtures[0].outline) }] })).fixtures[0].kind === 'woodstove');
+  ok('none of it changes the area', shapeArea(h3) === before2);
 
   console.log(failed ? `\n${failed} FAILED` : '\nall passed');
   process.exit(failed ? 1 : 0);

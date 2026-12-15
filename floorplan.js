@@ -29,7 +29,7 @@
 
 const FP_LINE_KINDS = ['wall', 'door', 'entrance', 'window', 'opening'];
 const FP_DOOR_STYLES = ['swing', 'double', 'sliding', 'doubleSliding', 'pocket', 'bifold', 'overhead', 'opening'];
-const FP_FIXTURE_KINDS = ['cabinet', 'upper', 'fridge', 'range', 'dishwasher', 'sink', 'laundry', 'toilet', 'tub', 'fireplace'];
+const FP_FIXTURE_KINDS = ['cabinet', 'upper', 'fridge', 'range', 'dishwasher', 'sink', 'laundry', 'toilet', 'tub', 'fireplace', 'woodstove'];
 const FP_MOVE_TOL = 1e-3;   // feet; corners are saved to 4 decimals
 
 function fpIsPoint(p) {
@@ -306,6 +306,140 @@ function fpPlaceFixtures(shape, capture) {
   return { count: fixtures.length, kinds, matched: best.fit.matched, of: best.fit.of };
 }
 
+// ---- Changing the detail by hand (Plan mode) ----
+const fpR4 = v => +v.toFixed(4);
+function fpPolyArea(o) { let s = 0; for (let i = 0; i < o.length; i++) { const q = o[(i + 1) % o.length]; s += o[i].x * q.y - q.x * o[i].y; } return Math.abs(s) / 2; }
+
+// What is under a point: a door, window or opening before the wall it sits in,
+// then the smallest fixture, then a stair. -> { type: 'line' | 'fixture' | 'stair', i } or null.
+function fpHit(d, p, tol) {
+  let best = null, bd = Infinity;
+  (d.lines || []).forEach((l, i) => { const dist = fpSegDist(p, l.a, l.b); if (dist <= tol) { const score = dist + (l.kind === 'wall' ? tol : 0); if (score < bd) { bd = score; best = i; } } });
+  if (best !== null) return { type: 'line', i: best };
+  (d.fixtures || []).forEach((f, i) => { if (fpInside(p, f.outline)) { const a = fpPolyArea(f.outline); if (a < bd) { bd = a; best = i; } } });
+  if (best !== null) return { type: 'fixture', i: best };
+  const pieces = (d.stairs || {}).pieces || [];
+  for (let i = 0; i < pieces.length; i++) if (fpInside(p, pieces[i].outline)) return { type: 'stair', i };
+  return null;
+}
+
+// The walking lines that belong to a stair piece: those whose middle is on it.
+function fpStairPaths(d, i) {
+  const st = d.stairs || {}, piece = (st.pieces || [])[i];
+  if (!piece) return [];
+  const xs = piece.outline.map(p => p.x), ys = piece.outline.map(p => p.y);
+  return (st.paths || []).filter(p => { const m = fpMid(p.points); return m.x > Math.min(...xs) - 0.5 && m.x < Math.max(...xs) + 0.5 && m.y > Math.min(...ys) - 0.5 && m.y < Math.max(...ys) + 0.5; });
+}
+// A quarter turn of one stair about its own middle (dir +1 clockwise on screen, -1 the other way).
+function fpTurnStair(d, i, dir) {
+  const piece = ((d.stairs || {}).pieces || [])[i];
+  if (!piece) return false;
+  const paths = fpStairPaths(d, i);
+  const xs = piece.outline.map(p => p.x), ys = piece.outline.map(p => p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2, cy = (Math.min(...ys) + Math.max(...ys)) / 2, k = dir < 0 ? -1 : 1;
+  const turn = p => { const x = p.x - cx, y = p.y - cy; p.x = fpR4(cx - k * y); p.y = fpR4(cy + k * x); };
+  piece.outline.forEach(turn);
+  piece.treads.forEach(t => { turn(t[0]); turn(t[1]); });
+  paths.forEach(p => p.points.forEach(turn));
+  return true;
+}
+// The same stair walked the other way: the arrow at the other end. The label (UP or DN) stays as it is.
+function fpReverseStair(d, i) { const paths = fpStairPaths(d, i); paths.forEach(p => p.points.reverse()); return paths.length > 0; }
+function fpRelabelStair(d, i) { const paths = fpStairPaths(d, i); paths.forEach(p => { p.label = /^dn|down/i.test(p.label || '') ? 'UP' : 'DN'; }); return paths.length > 0; }
+
+// The plan's main direction: the way its longest wall runs.
+function fpAxis(d) {
+  let best = 0, len = 0;
+  (d.lines || []).forEach(l => { if (l.kind !== 'wall') return; const L = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y); if (L > len) { len = L; best = Math.atan2(l.b.y - l.a.y, l.b.x - l.a.x); } });
+  return best;
+}
+// Where a click should land when drawing on the plan: on a wall end if one is
+// near; else, with a first point given, square to the plan, and stopped on a wall
+// it nearly reaches; else on the nearest wall. -> { p, kind: 'end' | 'wall' | 'square' | 'free' }
+function fpSnap(d, corners, p, tol, from) {
+  const segs = [...(d.lines || []).map(l => [l.a, l.b]), ...corners.map((c, i) => [c, corners[(i + 1) % corners.length]])];
+  let e = null, ed = tol;
+  for (const s of segs) for (const q of s) { const dd = Math.hypot(q.x - p.x, q.y - p.y); if (dd < ed) { ed = dd; e = q; } }
+  if (e) return { p: { x: e.x, y: e.y }, kind: 'end' };
+  let q = { x: p.x, y: p.y }, kind = 'free', dir = null;
+  if (from && Math.hypot(p.x - from.x, p.y - from.y) > 1e-6) {
+    const ax = fpAxis(d), ang = Math.atan2(p.y - from.y, p.x - from.x), a2 = ax + Math.round((ang - ax) / (Math.PI / 2)) * Math.PI / 2;
+    let off = Math.abs(ang - a2) % (2 * Math.PI); if (off > Math.PI) off = 2 * Math.PI - off;
+    if (off < 12 * Math.PI / 180) {
+      dir = { x: Math.cos(a2), y: Math.sin(a2) };
+      const t = (p.x - from.x) * dir.x + (p.y - from.y) * dir.y;
+      q = { x: from.x + dir.x * t, y: from.y + dir.y * t }; kind = 'square';
+    }
+  }
+  let near = null, nd = tol;
+  for (const s of segs) { const dd = fpSegDist(q, s[0], s[1]); if (dd < nd) { nd = dd; near = s; } }
+  if (near) {
+    const sx = near[1].x - near[0].x, sy = near[1].y - near[0].y, L2 = sx * sx + sy * sy;
+    if (dir && L2) {
+      const den = dir.x * sy - dir.y * sx;
+      // A wall running nearly the same way is one being drawn along, not one to stop on.
+      if (Math.abs(den) > 0.17 * Math.sqrt(L2)) {
+        const t = ((near[0].x - from.x) * sy - (near[0].y - from.y) * sx) / den, x = { x: from.x + dir.x * t, y: from.y + dir.y * t };
+        if (t > 0 && fpSegDist(x, near[0], near[1]) < 0.05) return { p: { x: fpR4(x.x), y: fpR4(x.y) }, kind: 'wall' };
+      }
+    } else if (L2) {
+      const t = Math.max(0, Math.min(1, ((q.x - near[0].x) * sx + (q.y - near[0].y) * sy) / L2));
+      return { p: { x: fpR4(near[0].x + sx * t), y: fpR4(near[0].y + sy * t) }, kind: 'wall' };
+    }
+  }
+  return { p: { x: fpR4(q.x), y: fpR4(q.y) }, kind };
+}
+// A new wall, opening, window or door between two points. -> its index, or -1 if too short.
+function fpAddLine(d, a, b, kind) {
+  if (Math.hypot(b.x - a.x, b.y - a.y) < 0.25) return -1;
+  const l = { a: { x: fpR4(a.x), y: fpR4(a.y) }, b: { x: fpR4(b.x), y: fpR4(b.y) }, kind: FP_LINE_KINDS.includes(kind) ? kind : 'wall' };
+  if (l.kind === 'door' || l.kind === 'entrance') { l.hinge = 'a'; l.side = 1; l.style = 'swing'; }
+  if (!Array.isArray(d.lines)) d.lines = [];
+  d.lines.push(l);
+  return d.lines.length - 1;
+}
+// One end of a line ('a' or 'b') run on to the next wall or outside wall in its path. -> true if it moved.
+function fpExtendLine(d, corners, i, end) {
+  const l = (d.lines || [])[i];
+  if (!l) return false;
+  const p = end === 'a' ? l.a : l.b, o = end === 'a' ? l.b : l.a, L = Math.hypot(p.x - o.x, p.y - o.y);
+  if (!L) return false;
+  const ux = (p.x - o.x) / L, uy = (p.y - o.y) / L;
+  const segs = [...d.lines.filter((m, j) => j !== i && m.kind === 'wall').map(m => [m.a, m.b]), ...corners.map((c, k) => [c, corners[(k + 1) % corners.length]])];
+  let best = Infinity;
+  for (const [a, b] of segs) {
+    const sx = b.x - a.x, sy = b.y - a.y, den = ux * sy - uy * sx;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((a.x - p.x) * sy - (a.y - p.y) * sx) / den, u = ((a.x - p.x) * uy - (a.y - p.y) * ux) / den;
+    if (t > 0.05 && t < best && u > -0.02 && u < 1.02) best = t;
+  }
+  if (!isFinite(best) || best > 60) return false;
+  p.x = fpR4(p.x + ux * best); p.y = fpR4(p.y + uy * best);
+  return true;
+}
+// A line set to a length, moving the given end and leaving the other where it is.
+function fpSetLineLength(d, i, end, len) {
+  const l = (d.lines || [])[i];
+  if (!l || !(len >= 0.25) || len > 500) return false;
+  const p = end === 'a' ? l.a : l.b, o = end === 'a' ? l.b : l.a, L = Math.hypot(p.x - o.x, p.y - o.y);
+  if (!L) return false;
+  p.x = fpR4(o.x + (p.x - o.x) / L * len); p.y = fpR4(o.y + (p.y - o.y) / L * len);
+  return true;
+}
+// Takes out what fpHit() found. A stair goes with its walking lines.
+function fpRemove(d, hit) {
+  if (!hit) return false;
+  if (hit.type === 'line' && d.lines && d.lines[hit.i]) { d.lines.splice(hit.i, 1); return true; }
+  if (hit.type === 'fixture' && d.fixtures && d.fixtures[hit.i]) { d.fixtures.splice(hit.i, 1); if (!d.fixtures.length) delete d.fixtures; return true; }
+  if (hit.type === 'stair' && d.stairs && d.stairs.pieces && d.stairs.pieces[hit.i]) {
+    const gone = fpStairPaths(d, hit.i);
+    d.stairs.paths = (d.stairs.paths || []).filter(p => !gone.includes(p));
+    d.stairs.pieces.splice(hit.i, 1);
+    return true;
+  }
+  return false;
+}
+
 // A door's plan symbol as SVG path data, from the two jambs `a` and `b`
 // already in screen pixels. side +1 is the (-dy, dx) side of a -> b.
 //   swing: the open leaf at the hinge and the quarter circle its edge sweeps
@@ -547,16 +681,30 @@ function fpWallPlan(shape, bare, ext, int) {
       const offA = (a.x - p.x) * nrm.x + (a.y - p.y) * nrm.y, offB = (b.x - p.x) * nrm.x + (b.y - p.y) * nrm.y;
       if (Math.min(offA, offB) < -FP_FACE_SLACK || Math.max(offA, offB) > reach) continue;
       const sA = (a.x - p.x) * e.x + (a.y - p.y) * e.y, sB = (b.x - p.x) * e.x + (b.y - p.y) * e.y;
-      if (Math.max(sA, sB) < -reach || Math.min(sA, sB) > f.len[i] + reach) continue; // beside the wall, not along it
+      // Beside the wall, not along it. A wall that only meets the end of this side
+      // (an interior wall carrying on past a jog) is not along it either.
+      if (Math.min(Math.max(sA, sB), f.len[i] + reach) - Math.max(Math.min(sA, sB), -reach) < Math.min(L, 1)) continue;
       const off = (offA + offB) / 2;
       if (!best || off < best.off) best = { i, off, sA, sB };
     }
     return best;
   };
   const walls = [], openings = [];
+  // A scanned wall can be outside wall for part of its length and interior wall for
+  // the rest (it runs on past a jog in the outline): the part along the outline is
+  // the band, and what sticks out past either end of that side is drawn as a wall.
+  const addWall = (a, b, depth) => {
+    const host = hostOf(a, b);
+    if (!host || depth > 4) { walls.push({ a, b }); return; }
+    const lo = -reach, hi = f.len[host.i] + reach, s0 = host.sA, s1 = host.sB;
+    if (Math.abs(s1 - s0) < 1e-9) return;
+    const at = s => { const t = (s - s0) / (s1 - s0); return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; };
+    if (Math.min(s0, s1) < lo - 0.5) addWall(s0 < s1 ? a : b, at(lo), depth + 1);
+    if (Math.max(s0, s1) > hi + 0.5) addWall(at(hi), s0 < s1 ? b : a, depth + 1);
+  };
   for (const l of d.lines || []) {
+    if (l.kind === 'wall') { addWall(l.a, l.b, 0); continue; }
     const host = hostOf(l.a, l.b);
-    if (l.kind === 'wall') { if (!host) walls.push({ a: l.a, b: l.b }); continue; }
     const more = l.hinge ? { hinge: l.hinge, side: l.side, style: l.style } : {};
     if (!host) { openings.push({ a: l.a, b: l.b, kind: l.kind, t: int, outside: false, ...more }); continue; }
     const p = f.pts[host.i], e = f.dir[host.i], nrm = f.inward[host.i];
@@ -569,5 +717,6 @@ function fpWallPlan(shape, bare, ext, int) {
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { FP_LINE_KINDS, FP_DOOR_STYLES, fpDetailFromScan, fpCleanDetail, fpTranslate, fpTransform, fpFollow, fpSplitDetail, fpMergeDetail, fpExtentPoints, fpDoorSymbol, fpLabelRoom, fpWrapWords,
     FP_DEFAULT_EXT, FP_DEFAULT_INT, fpFrame, fpSharedWalls, fpWallRank, fpInsetWalls, fpWallPlan,
-    FP_FIXTURE_KINDS, fpReadCapture, fpFitCapture, fpPlaceFixtures, fpInside };
+    FP_FIXTURE_KINDS, fpReadCapture, fpFitCapture, fpPlaceFixtures, fpInside,
+    fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove };
 }

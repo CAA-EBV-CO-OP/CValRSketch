@@ -412,6 +412,7 @@
   @media print { .floor-menu, #rotate-notice { display: none; } }
   #floor-bar .plan-switch { display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; font-size: 11px; color: #444; }
   html #floor-bar .plan-switch button.on { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
+  html #sidebar button.small-btn.on, html #quickbar button.small-btn.on { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
   .floor-menu .hint { padding: 4px 8px 0; font-size: 10px; color: #888; }
   .gallery-frame { fill: #fff; stroke: #c0c8d0; stroke-width: 1.5; cursor: pointer; }
   .gallery-panel:hover .gallery-frame { stroke: #2b6cb0; stroke-width: 2.5; }
@@ -635,6 +636,7 @@
     <button data-mode="fence">Fence</button>
     <button data-mode="text">Text</button>
     <button data-mode="underlay" title="Trace over a scanned or photographed plan">Image</button>
+    <button data-mode="plan" id="mode-plan" style="display:none" title="Change the floor plan detail: turn a stair, add or extend an interior wall, add an opening or door, remove or relabel a fixture. Area figures do not change.">Plan</button>
   </div>
   <button id="btn-measure" onclick="toggleMeasure()" title="Measure between any two points (M). Corners and walls snap; Alt = free point, Shift = level/plumb.">📏 Measure</button>
   <div class="sep"></div>
@@ -745,6 +747,9 @@ let state = {
   selection: null,      // {kind:'wall'|'vertex'|'shape', shapeId, idx?}
   splitSelection: null, // {shapeId, idx} for first vertex in split
   mode: 'walk',         // 'walk' | 'edit' | 'split'
+  planSel: null,        // Plan mode: { shapeId, type: 'line' | 'fixture' | 'stair', i }
+  planAdd: null,        // Plan mode, drawing a line: { kind, a?, shapeId? }
+  planHover: null,      // Plan mode, drawing: where the next click would land
   nextShapeId: 1,
   startPoint: null,     // origin of current walk; null = (0,0)
   preview: null,        // walk-mode auto-extend preview: { dir, candIdx, candidates: [{along, point, segment}] }
@@ -822,6 +827,7 @@ function restoreState(snap) {
   state.labelDrag = null;
   state.shapeLabelDrag = null; state.dimLabelDrag = null; state.shapeMovePick = null;
   state.fenceSelection = null;
+  state.planSel = null; state.planAdd = null; state.planHover = null;
   state.fenceDraw = null;
   state.splitSelection = null;
   state.wallRemoval = null;
@@ -1460,6 +1466,8 @@ function render() {
   if (planSw) {
     const on = state.settings.showDetail !== false;
     planSw.style.display = state.shapes.some(s => s.detail) ? '' : 'none';
+    const planTab = document.getElementById('mode-plan');
+    if (planTab) planTab.style.display = state.shapes.some(s => s.detail) ? '' : 'none';
     document.getElementById('btn-plan-basic').classList.toggle('on', !on);
     document.getElementById('btn-plan-detailed').classList.toggle('on', on);
   }
@@ -1484,6 +1492,8 @@ function render() {
                                  : 'Calibrate: click one end of something on the scan whose real length you know.')
       : 'Load a scanned plan, set it to scale, then trace over it in Walk mode. Drag the image to position it.') :
     state.mode==='split' ? 'Click two vertices in a shape to split it.' :
+    state.mode==='plan' ? (state.planAdd ? (state.planAdd.a ? 'Click where the ' + PLAN_ADD[state.planAdd.kind] + ' ends. It squares itself to the plan and stops on a wall it reaches. Esc cancels.' : 'Click where the ' + PLAN_ADD[state.planAdd.kind] + ' starts: a wall end, or a point on a wall. Esc cancels.')
+      : 'Plan: click a stair, an interior wall, a door, window or opening, or a fixture to change it. Delete removes it, Esc deselects. Area figures do not change.') :
     state.mode==='edit' ? 'Click a wall or vertex to edit, or the body of a shape to move/copy/retype it. Esc deselects. Drag a dimension or area label to move it; double-click a dimension label to snap it back.' :
     (state.segments.length === 0
       ? 'Type segments to build a shape — or click any vertex (green) to start from there. Click a blank spot to drop the start, then Shift+Arrow to snap it onto aligned vertices.'
@@ -1534,6 +1544,7 @@ function render() {
 
   // Fence rectangle + selection highlight
   renderFence(W);
+  renderPlanOverlay(W);
   renderWallRemoval(W);
   renderVertexDrag(W);
   renderShapeDrag(W);
@@ -1903,7 +1914,7 @@ function renderDetail(sh, W) {
 // Cabinets, appliances, bath fixtures and fireplaces, as plan symbols in thin ink.
 // Each outline starts with its back edge, so (u, v) below runs along the back
 // and out from the wall. Wall cabinets are dashed, as on a kitchen plan.
-const FIXTURE_TAGS = { fridge: 'REF', dishwasher: 'DW', laundry: 'W/D', fireplace: 'FP' };
+const FIXTURE_TAGS = { fridge: 'REF', dishwasher: 'DW', laundry: 'W/D', fireplace: 'FP', woodstove: 'WS' };
 function renderFixtures(list, W, quiet) {
   const INK = '#222', rank = k => k === 'cabinet' ? 0 : k === 'upper' ? 1 : 2;
   for (const f of [...list].sort((a, b) => rank(a.kind) - rank(b.kind))) {
@@ -1927,6 +1938,130 @@ function renderFixtures(list, W, quiet) {
       quiet(addEl('text', { x: c.x, y: c.y + px * 0.35, 'text-anchor': 'middle', 'font-size': px, fill: '#4b5563', class: 'fp-text',
         ...(wide < labelTextWidth(tag, px) + 2 ? { transform: `rotate(-90 ${c.x.toFixed(1)} ${c.y.toFixed(1)})` } : {}) }, tag));
     }
+  }
+}
+// ===== PLAN MODE: the floor plan detail changed by hand =====
+// Everything here changes shape.detail only, through the fp* functions in
+// floorplan.js, on a copy that replaces the detail once the change worked, so a
+// change that does nothing leaves no undo step.
+const PLAN_ADD = { wall: 'interior wall', opening: 'opening', door: 'door', window: 'window' };
+const FIXTURE_NAMES = { cabinet: 'Cabinet', upper: 'Wall cabinet', fridge: 'Fridge', range: 'Range', dishwasher: 'Dishwasher', sink: 'Sink',
+  laundry: 'Washer/dryer', toilet: 'Toilet', tub: 'Tub', fireplace: 'Fireplace', woodstove: 'Wood stove' };
+const DOOR_STYLE_NAMES = { swing: 'Swing', double: 'Double', sliding: 'Sliding', pocket: 'Pocket', bifold: 'Bifold', overhead: 'Overhead' };
+function planShapes() { return shapesOnFloor(state.activeFloor).filter(sh => sh.detail); }
+function planTol() { return viewTransform ? Math.max(0.3, 7 / viewTransform.scale) : 0.5; }
+function planSelected() {
+  const s = state.planSel, sh = s && state.shapes.find(x => x.id === s.shapeId), d = sh && sh.detail;
+  if (!d) return null;
+  const item = s.type === 'line' ? (d.lines || [])[s.i] : s.type === 'fixture' ? (d.fixtures || [])[s.i] : ((d.stairs || {}).pieces || [])[s.i];
+  return item ? { sh, d, item, type: s.type, i: s.i } : null;
+}
+function planApply(sh, fn) {
+  const trial = JSON.parse(JSON.stringify(sh.detail));
+  if (fn(trial) === false) return false;
+  pushUndo();
+  sh.detail = trial;
+  return true;
+}
+function planSnapAt(w) {
+  const add = state.planAdd, shapes = planShapes();
+  if (!add || !shapes.length) return null;
+  const sh = add.a ? state.shapes.find(x => x.id === add.shapeId) : (shapes.find(s => fpInside(w, s.points)) || shapes[0]);
+  return sh && sh.detail ? { sh, ...fpSnap(sh.detail, sh.points, w, planTol(), add.a || null) } : null;
+}
+function planClick(w) {
+  const shapes = planShapes();
+  if (!shapes.length) return;
+  if (state.planAdd) {
+    const add = state.planAdd, h = planSnapAt(w);
+    if (!h) { state.planAdd = null; render(); return; }
+    if (!add.a) { add.a = h.p; add.shapeId = h.sh.id; state.planHover = null; render(); return; }
+    let made = -1;
+    if (planApply(h.sh, d => { made = fpAddLine(d, add.a, h.p, add.kind); return made >= 0; })) {
+      state.planAdd = null; state.planHover = null;
+      state.planSel = { shapeId: h.sh.id, type: 'line', i: made };
+    }
+    render();
+    return;
+  }
+  state.planSel = null;
+  for (const sh of shapes) { const hit = fpHit(sh.detail, w, planTol()); if (hit) { state.planSel = { shapeId: sh.id, ...hit }; break; } }
+  render();
+}
+function planDo(act, arg) {
+  const s = planSelected();
+  if (!s) return;
+  const line = d => d.lines[s.i];
+  let ok = false, note = '';
+  if (act === 'delete') { ok = planApply(s.sh, d => fpRemove(d, { type: s.type, i: s.i })); if (ok) state.planSel = null; }
+  else if (act === 'stairTurn') ok = planApply(s.sh, d => fpTurnStair(d, s.i, +arg));
+  else if (act === 'stairReverse') { ok = planApply(s.sh, d => fpReverseStair(d, s.i)); note = 'This stair has no walking line to turn round.'; }
+  else if (act === 'stairLabel') { ok = planApply(s.sh, d => fpRelabelStair(d, s.i)); note = 'This stair has no walking line to label.'; }
+  else if (act === 'extend') { ok = planApply(s.sh, d => fpExtendLine(d, s.sh.points, s.i, arg)); note = 'There is no wall in line with that end to run on to.'; }
+  else if (act === 'length') {
+    const now = Math.hypot(s.item.b.x - s.item.a.x, s.item.b.y - s.item.a.y);
+    const typed = prompt('Length (for example 12\'6 or 3\'). The end marked with the ring moves; the other stays.', formatLength(now));
+    if (typed === null) return;
+    const len = parseLength(typed);
+    ok = len > 0 && planApply(s.sh, d => fpSetLineLength(d, s.i, state.planSel.end === 'a' ? 'a' : 'b', len)); note = 'That is not a length I can read.';
+  }
+  else if (act === 'end') { state.planSel.end = state.planSel.end === 'a' ? 'b' : 'a'; render(); return; }
+  else if (act === 'lineKind') ok = planApply(s.sh, d => { const l = line(d); l.kind = arg; if (arg === 'door') { l.hinge = l.hinge || 'a'; l.side = l.side || 1; l.style = l.style || 'swing'; } else { delete l.hinge; delete l.side; delete l.style; } });
+  else if (act === 'hinge') ok = planApply(s.sh, d => { const l = line(d); l.hinge = l.hinge === 'b' ? 'a' : 'b'; });
+  else if (act === 'swing') ok = planApply(s.sh, d => { const l = line(d); l.side = l.side < 0 ? 1 : -1; });
+  else if (act === 'doorStyle') ok = planApply(s.sh, d => { line(d).style = arg; });
+  else if (act === 'fixtureKind') ok = planApply(s.sh, d => { d.fixtures[s.i].kind = arg; });
+  if (!ok && note) alert(note);
+  render();
+}
+function sidebarPlan() {
+  const s = planSelected(), add = state.planAdd;
+  const btn = (act, label, arg, on) => `<button class="small-btn${on ? ' on' : ''}" data-act="planDo" data-id="${act}"${arg != null ? ` data-arg="${arg}"` : ''} style="margin:2px 2px 2px 0;">${label}</button>`;
+  let body = '';
+  if (add) body = `<div class="help" style="margin-top:8px;">Adding ${PLAN_ADD[add.kind] === 'opening' ? 'an' : 'a'} ${PLAN_ADD[add.kind]}: ${add.a ? 'click where it ends.' : 'click where it starts.'}</div><button data-act="planCancel" style="margin-top:6px;">Cancel</button>`;
+  else if (s && s.type === 'stair') body = `<h2 style="margin-top:12px;">Stair</h2>
+      <div>${btn('stairTurn', '↺ Turn 90°', -1)}${btn('stairTurn', '↻ Turn 90°', 1)}</div>
+      <div>${btn('stairReverse', 'Arrow to the other end')}${btn('stairLabel', 'UP ⇄ DN')}</div>
+      <div>${btn('delete', 'Delete stair')}</div>`;
+  else if (s && s.type === 'fixture') body = `<h2 style="margin-top:12px;">${FIXTURE_NAMES[s.item.kind] || 'Fixture'}</h2>
+      <div class="help">Draw it as:</div><div>${Object.keys(FIXTURE_NAMES).map(k => btn('fixtureKind', FIXTURE_NAMES[k], k, k === s.item.kind)).join('')}</div>
+      <div style="margin-top:6px;">${btn('delete', 'Delete')}</div>`;
+  else if (s) {
+    const l = s.item, len = formatLength(Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y)), door = l.kind === 'door' || l.kind === 'entrance';
+    body = `<h2 style="margin-top:12px;">${l.kind === 'wall' ? 'Interior wall' : l.kind.charAt(0).toUpperCase() + l.kind.slice(1)} · ${len}</h2>
+      <div>${btn('length', 'Set length…')}${btn('end', 'Other end')}</div>
+      <div>${btn('extend', 'Run ringed end to next wall', state.planSel.end === 'a' ? 'a' : 'b')}</div>
+      <div class="help" style="margin-top:6px;">Draw it as:</div><div>${['wall', 'opening', 'door', 'window'].map(k => btn('lineKind', k.charAt(0).toUpperCase() + k.slice(1), k, k === l.kind)).join('')}</div>
+      ${door ? `<div class="help" style="margin-top:6px;">Door:</div><div>${btn('hinge', 'Hinge other side')}${btn('swing', 'Swing other way')}</div>
+        <div>${Object.keys(DOOR_STYLE_NAMES).map(k => btn('doorStyle', DOOR_STYLE_NAMES[k], k, k === (l.style || 'swing'))).join('')}</div>` : ''}
+      <div style="margin-top:6px;">${btn('delete', 'Delete')}</div>`;
+  }
+  return `
+    <div class="section">
+      <h2>Floor plan</h2>
+      <div class="help">${planShapes().length ? 'Click a stair, an interior wall, a door, window or opening, or a fixture on the plan to change it. These change the drawing only; no area figure moves.' : 'No area on this floor has floor plan detail. It comes in with a scan (Import PDF or scan…).'}</div>
+      ${planShapes().length && !add ? `<div style="margin-top:8px;"><span class="help">Add:</span> ${Object.keys(PLAN_ADD).map(k => `<button class="small-btn" data-act="planAdd" data-id="${k}" style="margin:2px 2px 2px 0;">${k.charAt(0).toUpperCase() + k.slice(1)}</button>`).join('')}</div>` : ''}
+      ${body}
+    </div>`;
+}
+// What Plan mode has selected or is drawing, over the plan. Never exported.
+function renderPlanOverlay(W) {
+  if (state.mode !== 'plan') return;
+  const BLUE = '#1f6fd0', quiet = el => { el.style.pointerEvents = 'none'; return el; };
+  const ring = (p, r) => { const q = W(p); quiet(addEl('circle', { cx: q.x, cy: q.y, r, fill: '#fff', stroke: BLUE, 'stroke-width': 2, class: 'ui-overlay' })); };
+  const s = planSelected();
+  if (s && s.type === 'line') {
+    const a = W(s.item.a), b = W(s.item.b);
+    quiet(addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: BLUE, 'stroke-width': 3, 'stroke-linecap': 'round', opacity: 0.85, class: 'ui-overlay' }));
+    ring(state.planSel.end === 'a' ? s.item.a : s.item.b, 5);
+  } else if (s) {
+    quiet(addEl('polygon', { points: s.item.outline.map(W).map(q => q.x + ',' + q.y).join(' '), fill: 'rgba(31,111,208,0.15)', stroke: BLUE, 'stroke-width': 2, class: 'ui-overlay' }));
+  }
+  const add = state.planAdd, h = state.planHover;
+  if (add && add.a) ring(add.a, 4);
+  if (add && h) {
+    if (add.a) { const a = W(add.a), b = W(h.p); quiet(addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, stroke: BLUE, 'stroke-width': 2, 'stroke-dasharray': '5,4', class: 'ui-overlay' })); }
+    ring(h.p, h.kind === 'free' ? 3 : 5);
   }
 }
 // A room capture (.capturedstructure.json, saved by CValRScan beside the scan)
@@ -2302,6 +2437,7 @@ function renderSidebar() {
     if (state.mode === 'split') html += sidebarSplit();
     if (state.mode === 'fence' || state.fenceSelection) html += sidebarFence();
     if (state.mode === 'text') html += sidebarText();
+    if (state.mode === 'plan') html += sidebarPlan();
     html += sidebarOffsets();
   }
   if (collapsed) {
@@ -4315,6 +4451,9 @@ function sidebarAction(e) {
     case 'undo': undoHistory(); break;
     case 'closeShape': closeShape(); break;
     case 'overlapZoom': zoomToOverlap(+id); break;
+    case 'planAdd': state.planSel = null; state.planHover = null; state.planAdd = { kind: id }; render(); break;
+    case 'planCancel': state.planAdd = null; state.planHover = null; state.planSel = null; render(); break;
+    case 'planDo': planDo(id, e.currentTarget.dataset.arg); break;
     case 'mergeStraight': { const sh = state.shapes.find(x => x.id === +id); if (sh) mergeStraightWallsOf(sh); break; }
     case 'overlapGive': { const [oi, side] = String(id).split(':'); giveOverlap(+oi, side); break; }
     case 'offerHelp': if (!openOfferHelp.delete(id)) openOfferHelp.add(id); render(); focusWalkInput(); break;
@@ -6280,6 +6419,8 @@ document.querySelectorAll('#mode-tabs button').forEach(b => {
     state.splitSelection = null;
     state.preview = null;
     state.splitPreview = null;
+    state.planSel = null; state.planAdd = null; state.planHover = null;
+    if (state.mode === 'plan' && state.settings.showDetail === false) state.settings.showDetail = true;   // nothing to change on a basic plan
     render();
     // Image mode with no image has one job: pick one. Open the file picker now,
     // still inside the click, which browsers require for a file dialog.
@@ -6920,6 +7061,20 @@ svg.addEventListener('mousemove', (e) => {
   render();
 });
 svg.addEventListener('mouseleave', () => { hideTraceLoupe(); if (state.traceHover) { state.traceHover = null; render(); } });
+// Plan mode: capture-phase too, so a click changes the floor plan detail and
+// never the area under it.
+svg.addEventListener('click', (e) => {
+  if (state.mode !== 'plan' || galleryActive() || state.offsetPick || panMode) return;
+  e.stopImmediatePropagation(); e.preventDefault();
+  planClick(screenToWorld(e.clientX, e.clientY));
+}, true);
+svg.addEventListener('mousemove', (e) => {
+  if (state.mode !== 'plan' || !state.planAdd || galleryActive()) return;
+  const h = planSnapAt(screenToWorld(e.clientX, e.clientY)), o = state.planHover;
+  if (!h || (o && Math.abs(o.p.x - h.p.x) < 1e-3 && Math.abs(o.p.y - h.p.y) < 1e-3)) return;
+  state.planHover = h;
+  render();
+});
 // Measure tool: capture-phase, so a click picks a point and never also selects
 // or edits the wall/vertex/shape under it.
 svg.addEventListener('click', (e) => {
@@ -9835,6 +9990,8 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'Escape' && state.mode === 'edit' && state.selection) { state.selection = null; render(); }
   else if ((e.key === 'Delete' || e.key === 'Backspace') && state.fenceSelection) { e.preventDefault(); deleteFenced(); }
   else if (e.key === 'Escape' && (state.fenceSelection || state.fenceDraw)) { state.fenceDraw = null; state.fenceSelection = null; render(); focusWalkInput(); }
+  else if (state.mode === 'plan' && state.planSel && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); planDo('delete'); }
+  else if (e.key === 'Escape' && state.mode === 'plan' && (state.planSel || state.planAdd)) { state.planSel = null; state.planAdd = null; state.planHover = null; render(); }
   else if (state.mode === 'text' && state.selectedLabel !== null && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); deleteLabel(state.selectedLabel); }
   else if (e.key === 'Escape' && state.mode === 'text' && state.selectedLabel !== null) { state.selectedLabel = null; render(); }
   else if (e.shiftKey && !mod && state.mode === 'walk' && state.segments.length === 0 && state.startPoint !== null &&
