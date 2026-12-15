@@ -652,8 +652,8 @@
   </label>
   <button onclick="document.getElementById('add-json').click()" title="Append one or more sketch files' buildings to this one (pick several at once; you name each building as it comes in; each drawing is placed beside what is here)">➕ Add files…</button>
   <input type="file" id="add-json" accept=".json" multiple style="display:none">
-  <button onclick="document.getElementById('import-pdf').click()" title="Import a floor-plan PDF (iGUIDE), or a LiDAR scan from CValRScan (.cvalrscan.json): each floor's outline is traced on this computer — the file is not uploaded">📐 Import PDF or scan…</button>
-  <input type="file" id="import-pdf" accept=".pdf,application/pdf,.json,application/json" style="display:none">
+  <button onclick="document.getElementById('import-pdf').click()" title="Import a floor-plan PDF (iGUIDE), or a LiDAR scan from CValRScan (.cvalrscan.json): each floor's outline is traced on this computer — the file is not uploaded. Pick the scan's room capture (.capturedstructure.json) with it, or afterwards on its own, to add cabinets, appliances and bath fixtures">📐 Import PDF or scan…</button>
+  <input type="file" id="import-pdf" accept=".pdf,application/pdf,.json,application/json" multiple style="display:none">
   <button onclick="confirmSaveAppCopy()" title="Save a frozen, self-contained copy of this exact version of the app (one HTML file) — keep it in the job folder beside the sketch so the sketch reopens the same way years later">💾 Save app copy</button>
   <span id="brand-header" style="margin-left:auto; display:flex; align-items:center; gap:8px; font-size:12px; color:#dfe7ef;"></span>
   <span id="autosave-chip" class="autosave-chip"></span>
@@ -1863,6 +1863,7 @@ function renderDetail(sh, W) {
         ...(sym.dash ? { 'stroke-dasharray': sym.dash } : {}) }));
     }
   }
+  if (state.settings.showFixtures !== false) renderFixtures(dt.fixtures || [], W, quiet);
   // Stairs: each piece's outline and treads, then the walking line with an
   // arrowhead and UP or DN at its start.
   const st = dt.stairs || {};
@@ -1898,6 +1899,54 @@ function renderDetail(sh, W) {
       el.appendChild(span);
     });
   }
+}
+// Cabinets, appliances, bath fixtures and fireplaces, as plan symbols in thin ink.
+// Each outline starts with its back edge, so (u, v) below runs along the back
+// and out from the wall. Wall cabinets are dashed, as on a kitchen plan.
+const FIXTURE_TAGS = { fridge: 'REF', dishwasher: 'DW', laundry: 'W/D', fireplace: 'FP' };
+function renderFixtures(list, W, quiet) {
+  const INK = '#222', rank = k => k === 'cabinet' ? 0 : k === 'upper' ? 1 : 2;
+  for (const f of [...list].sort((a, b) => rank(a.kind) - rank(b.kind))) {
+    const o = f.outline.map(W);
+    const P = (u, v) => ({ x: o[0].x + (o[1].x - o[0].x) * u + (o[3].x - o[0].x) * v, y: o[0].y + (o[1].y - o[0].y) * u + (o[3].y - o[0].y) * v });
+    const wide = Math.hypot(o[1].x - o[0].x, o[1].y - o[0].y), deep = Math.hypot(o[3].x - o[0].x, o[3].y - o[0].y);
+    const poly = (pts, more) => quiet(addEl('polygon', { points: pts.map(q => +q.x.toFixed(1) + ',' + +q.y.toFixed(1)).join(' '), fill: 'none', stroke: INK, 'stroke-width': 0.9, class: 'fp-ink', ...more }));
+    const box = (u0, v0, u1, v1, more) => poly([P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)], more);
+    const turn = Math.atan2(o[1].y - o[0].y, o[1].x - o[0].x) * 180 / Math.PI;
+    const oval = (u, v, ru, rv) => { const c = P(u, v); return quiet(addEl('ellipse', { cx: c.x, cy: c.y, rx: Math.max(0.5, wide * ru), ry: Math.max(0.5, deep * rv), transform: `rotate(${turn.toFixed(1)} ${c.x.toFixed(1)} ${c.y.toFixed(1)})`, fill: 'none', stroke: INK, 'stroke-width': 0.8, class: 'fp-ink' })); };
+    if (f.kind === 'upper') { poly(o, { 'stroke-dasharray': '3,2', 'stroke-width': 0.7 }); continue; }
+    if (f.kind === 'toilet') { box(0.1, 0, 0.9, 0.28); oval(0.5, 0.64, 0.36, 0.33); continue; }
+    poly(o);
+    if (f.kind === 'range') [[0.28, 0.3], [0.72, 0.3], [0.28, 0.72], [0.72, 0.72]].forEach(([u, v]) => { const r = Math.min(wide, deep) * 0.13; const c = P(u, v); quiet(addEl('circle', { cx: c.x, cy: c.y, r: Math.max(0.5, r), fill: 'none', stroke: INK, 'stroke-width': 0.8, class: 'fp-ink' })); });
+    else if (f.kind === 'sink') oval(0.5, 0.5, 0.36, 0.34);
+    else if (f.kind === 'tub') oval(0.5, 0.5, 0.4, 0.4);
+    else if (f.kind === 'fireplace') box(0.2, 0.55, 0.8, 1);
+    const tag = FIXTURE_TAGS[f.kind], px = skFont(7);
+    if (tag && Math.max(wide, deep) > labelTextWidth(tag, px) + 2 && Math.min(wide, deep) > px) {
+      const c = P(0.5, f.kind === 'fireplace' ? 0.3 : 0.5);
+      quiet(addEl('text', { x: c.x, y: c.y + px * 0.35, 'text-anchor': 'middle', 'font-size': px, fill: '#4b5563', class: 'fp-text',
+        ...(wide < labelTextWidth(tag, px) + 2 ? { transform: `rotate(-90 ${c.x.toFixed(1)} ${c.y.toFixed(1)})` } : {}) }, tag));
+    }
+  }
+}
+// A room capture (.capturedstructure.json, saved by CValRScan beside the scan)
+// picked on its own: its fixtures go on whichever scanned areas its walls fit.
+let pendingCapture = null;
+function addFixturesFromCapture(capture, fname) {
+  const trials = state.shapes.filter(sh => sh.detail).map(sh => {
+    const t = { points: sh.points, detail: JSON.parse(JSON.stringify(sh.detail)) };
+    return { sh, t, r: fpPlaceFixtures(t, capture) };
+  });
+  if (!trials.length) { alert(fname + ' is a room capture. It adds cabinets, appliances and bath fixtures to a floor plan that came from a scan.\n\nImport the scan (.cvalrscan.json) first, or pick both files together.'); return; }
+  const done = trials.filter(x => x.r);
+  if (!done.length) { alert(fname + ' does not match any scanned area in this sketch: its walls are not the walls of a floor plan here.\n\nNothing was changed.'); return; }
+  pushUndo();
+  done.forEach(x => { x.sh.detail = x.t.detail; });
+  if (state.settings.showDetail === false) state.settings.showDetail = true;
+  render();
+  const words = { cabinet: 'cabinet run', upper: 'wall cabinet', fridge: 'fridge', range: 'range', dishwasher: 'dishwasher', sink: 'sink', laundry: 'washer/dryer', toilet: 'toilet', tub: 'tub', fireplace: 'fireplace' };
+  alert(done.map(x => (x.sh.label || 'Area') + ': ' + (x.r.count ? Object.keys(x.r.kinds).map(k => x.r.kinds[k] + ' ' + words[k] + (x.r.kinds[k] === 1 ? '' : 's')).join(', ') : 'no fixtures in the capture')).join('\n') +
+    '\n\nThese are the scanner\'s own boxes: check them against your photos. They are drawing only and change no area. Undo (Ctrl+Z) takes them off.');
 }
 // Where an area's name and size sit before any hand nudge (world feet). With the
 // floor plan detail showing, the middle is full of rooms and doors, so they go
@@ -6969,6 +7018,7 @@ function openSettings() {
         ${settingRow('exportIncludeTitle', 'Include subject as title on SVG/PNG exports')}
         ${settingRow('exportIncludeLegend', 'Include legend (fill/line key) on SVG/PNG exports')}
         ${settingRow('showDetail', 'Show floor plan detail (interior walls, doors, windows, room names, stairs) on areas that have it. Area figures are the same either way')}
+        ${settingRow('showFixtures', 'Show cabinets, appliances, bath fixtures and fireplaces on a detailed floor plan')}
         ${settingRow('confirmDelete', 'Confirm before deleting walls/vertices/shapes')}
         ${settingRow('askOnLengthEdit', 'Ask which mode to use when changing a wall length')}
         ${settingRow('snapAngleTo90', 'Snap angles to 90° when entering segments (TODO)')}
@@ -7113,7 +7163,7 @@ function settingRow(key, label) {
 }
 
 function applySettings() {
-  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','showWallsText','exportIncludeTitle','exportIncludeLegend','showDetail','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
+  ['showSegmentLabels','showCentroidLabels','showVertexDots','showFloorGhosts','touchpadPan','showWallsText','exportIncludeTitle','exportIncludeLegend','showDetail','showFixtures','confirmDelete','askOnLengthEdit','snapAngleTo90','autosaveToFile'].forEach(k => {
     state.settings[k] = document.getElementById('set-'+k).checked;
   });
   state.settings.defaultLengthEditMode = document.getElementById('set-default-mode').value;
@@ -9305,8 +9355,19 @@ document.getElementById('add-json').addEventListener('change', async (e) => {
 // instead of failing.
 const PDF_IMPORT_VERSION = '0.35.0';
 document.getElementById('import-pdf').addEventListener('change', async (e) => {
-  const f = e.target.files && e.target.files[0];
+  const files = Array.from(e.target.files || []);
   e.target.value = '';
+  // A room capture picked with its scan gives the new plan its fixtures; picked alone it adds them to the plan already here.
+  let capture = null, capName = '';
+  const rest = [];
+  for (const file of files) {
+    let c = null;
+    if (/\.json$/i.test(file.name)) { try { c = fpReadCapture(JSON.parse(await file.text())); } catch (err) {} }
+    if (c) { capture = c; capName = file.name; } else rest.push(file);
+  }
+  pendingCapture = capture;
+  if (capture && !rest.length) { addFixturesFromCapture(capture, capName); return; }
+  const f = rest[0];
   if (f && /\.json$/i.test(f.name)) await importScan(f);
   else if (f) await importFloorPlanPdf(f);
 });
@@ -9476,7 +9537,7 @@ function pdfImportToSketch(res, picked) {
         // Outside wall thickness as the scan's outline used it (the middle of its sides), for drawing the walls.
         const ins = (r.f.sides || []).map(s => s.inches).filter(v => v > 0).sort((a, b) => a - b);
         const dt = fpDetailFromScan(r.f.detail, p => ({ x: p.x - ox + nextX, y: p.y - oy }), sh.points, ins.length ? ins[ins.length >> 1] / 12 : FP_DEFAULT_EXT, FP_DEFAULT_INT);
-        if (dt) sh.detail = dt;
+        if (dt) { sh.detail = dt; if (pendingCapture) fpPlaceFixtures(sh, pendingCapture); }
       }
     });
     nextX += w + 20;

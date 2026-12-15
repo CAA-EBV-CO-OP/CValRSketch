@@ -10,8 +10,10 @@
 //   { lines:  [{ a, b, kind, hinge?, side?, style? }],   kind: wall | door | entrance | window | opening
 //     rooms:  [{ x, y, name }],
 //     stairs: { pieces: [{ outline: [pt], treads: [[pt, pt]] }], paths: [{ points: [pt], label }] },
+//     fixtures: [{ kind, outline: [pt, pt, pt, pt] }],   cabinets, appliances, bath fixtures, fireplace (optional)
 //     ref:    [pt],
 //     ext, int: thickness of the outside and the interior walls, feet (optional) }
+// A fixture's outline starts with its back edge (the one against a wall).
 // Every point is in world feet, like shape.points. The detail is drawing only:
 // nothing here is read by shapeArea() or the totals, so an area figure is the
 // same with the detail on, off or deleted.
@@ -27,6 +29,7 @@
 
 const FP_LINE_KINDS = ['wall', 'door', 'entrance', 'window', 'opening'];
 const FP_DOOR_STYLES = ['swing', 'double', 'sliding', 'doubleSliding', 'pocket', 'bifold', 'overhead', 'opening'];
+const FP_FIXTURE_KINDS = ['cabinet', 'upper', 'fridge', 'range', 'dishwasher', 'sink', 'laundry', 'toilet', 'tub', 'fireplace'];
 const FP_MOVE_TOL = 1e-3;   // feet; corners are saved to 4 decimals
 
 function fpIsPoint(p) {
@@ -79,8 +82,11 @@ function fpCleanDetail(d) {
   const paths = list(st.paths).filter(p => p && list(p.points).length >= 2 && p.points.every(fpIsPoint)).map(p => ({
     points: p.points.map(q => ({ x: q.x, y: q.y })), label: text(p.label),
   }));
-  if (!lines.length && !rooms.length && !pieces.length && !paths.length) return undefined;
+  const fixtures = list(d.fixtures).filter(f => f && FP_FIXTURE_KINDS.includes(f.kind) && list(f.outline).length === 4 && f.outline.every(fpIsPoint))
+    .map(f => ({ kind: f.kind, outline: f.outline.map(q => ({ x: q.x, y: q.y })) }));
+  if (!lines.length && !rooms.length && !pieces.length && !paths.length && !fixtures.length) return undefined;
   const out = { lines, rooms, stairs: { pieces, paths } };
+  if (fixtures.length) out.fixtures = fixtures;
   if (list(d.ref).length && d.ref.every(fpIsPoint)) out.ref = d.ref.map(q => ({ x: q.x, y: q.y }));
   ['ext', 'int'].forEach(k => { if (typeof d[k] === 'number' && d[k] > 0 && d[k] <= 3) out[k] = d[k]; });
   return out;
@@ -92,6 +98,7 @@ function fpEachPoint(d, fn) {
   const st = d.stairs || {};
   (st.pieces || []).forEach(p => { p.outline.forEach(fn); p.treads.forEach(t => { fn(t[0]); fn(t[1]); }); });
   (st.paths || []).forEach(p => p.points.forEach(fn));
+  (d.fixtures || []).forEach(f => f.outline.forEach(fn));
 }
 
 function fpTranslate(d, dx, dy) {
@@ -160,6 +167,7 @@ function fpSplitDetail(d, ptsA, ptsB) {
     lines: (copy.lines || []).filter(l => inB(fpMid([l.a, l.b])) === toB),
     rooms: (copy.rooms || []).filter(r => inB(r) === toB),
     stairs: { pieces: (st.pieces || []).filter(p => inB(fpMid(p.outline)) === toB), paths: (st.paths || []).filter(p => inB(fpMid(p.points)) === toB) },
+    fixtures: (copy.fixtures || []).filter(f => inB(fpMid(f.outline)) === toB),
     ref: toB ? ptsB : ptsA, ext: copy.ext, int: copy.int,
   });
   return { a: part(false), b: part(true) };
@@ -173,6 +181,7 @@ function fpMergeDetail(d1, d2, corners) {
     lines: parts.flatMap(d => d.lines || []),
     rooms: parts.flatMap(d => d.rooms || []),
     stairs: { pieces: parts.flatMap(d => (d.stairs || {}).pieces || []), paths: parts.flatMap(d => (d.stairs || {}).paths || []) },
+    fixtures: parts.flatMap(d => d.fixtures || []),
     ref: corners, ext: parts[0].ext, int: parts[0].int,
   });
 }
@@ -182,6 +191,119 @@ function fpExtentPoints(d) {
   const out = [];
   if (d) fpEachPoint(d, p => out.push(p));
   return out;
+}
+
+// ---- Fixtures from the phone's room capture ----
+// CValRScan saves Apple RoomPlan's own record of a scan beside the plan
+// (.capturedstructure.json). It lists the things RoomPlan recognised, each a box
+// with a position, a turn and a size in metres; x and z there are the plan's x
+// and y. Kitchen and bath fixtures, cabinets and fireplaces are read; furniture
+// is left out. -> { stories: { [n]: { walls: [{ a, b }], fixtures: [{ kind, outline }] } } }
+// in feet, still in the capture's own position, or null if this is not a capture.
+const FP_FT_PER_M = 3.28084;
+const FP_CAPTURE_KINDS = { refrigerator: 'fridge', stove: 'range', oven: 'range', dishwasher: 'dishwasher', sink: 'sink',
+  washerDryer: 'laundry', toilet: 'toilet', bathtub: 'tub', fireplace: 'fireplace' };
+const FP_UPPER_M = 0.9;      // a cabinet whose underside is this far off the floor is a wall cabinet
+function fpReadCapture(c) {
+  if (!c || typeof c !== 'object' || !Array.isArray(c.objects) || !Array.isArray(c.walls)) return null;
+  const box = o => o && Array.isArray(o.transform) && o.transform.length === 16 && o.transform.every(v => typeof v === 'number' && isFinite(v)) &&
+    Array.isArray(o.dimensions) && o.dimensions.length >= 3 && o.dimensions.every(v => typeof v === 'number' && isFinite(v));
+  const category = o => typeof o.category === 'string' ? o.category : (o.category && typeof o.category === 'object' ? Object.keys(o.category)[0] : '');
+  const stories = {};
+  const at = n => stories[n] || (stories[n] = { walls: [], fixtures: [], floor: Infinity });
+  for (const w of c.walls.filter(box)) {
+    const t = w.transform, h = w.dimensions[0] / 2, s = at(w.story || 0);
+    s.walls.push({ a: { x: (t[12] - t[0] * h) * FP_FT_PER_M, y: (t[14] - t[2] * h) * FP_FT_PER_M }, b: { x: (t[12] + t[0] * h) * FP_FT_PER_M, y: (t[14] + t[2] * h) * FP_FT_PER_M } });
+    s.floor = Math.min(s.floor, t[13] - w.dimensions[1] / 2);
+  }
+  for (const o of c.objects.filter(box)) {
+    const cat = category(o), t = o.transform, [w, h, dp] = o.dimensions, s = at(o.story || 0);
+    let kind = FP_CAPTURE_KINDS[cat];
+    if (cat === 'storage' && o.attributes && o.attributes.StorageType === 'cabinet') kind = isFinite(s.floor) && t[13] - h / 2 - s.floor > FP_UPPER_M ? 'upper' : 'cabinet';
+    if (!kind || w < 0.15 || dp < 0.15) continue;
+    const pt = (i, j) => ({ x: (t[12] + t[0] * i * w / 2 + t[8] * j * dp / 2) * FP_FT_PER_M, y: (t[14] + t[2] * i * w / 2 + t[10] * j * dp / 2) * FP_FT_PER_M });
+    s.fixtures.push({ kind, outline: [pt(-1, -1), pt(1, -1), pt(1, 1), pt(-1, 1)] });
+  }
+  // RoomPlan lists a range twice (stove and oven): one is enough.
+  for (const s of Object.values(stories)) {
+    s.fixtures = s.fixtures.filter((f, i, all) => f.kind !== 'range' ||
+      !all.some((g, j) => j < i && g.kind === 'range' && Math.hypot(fpMid(g.outline).x - fpMid(f.outline).x, fpMid(g.outline).y - fpMid(f.outline).y) < 1));
+    delete s.floor;
+  }
+  return { stories };
+}
+
+function fpSegDist(p, a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy;
+  const t = L2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / L2)) : 0;
+  return Math.hypot(p.x - a.x - dx * t, p.y - a.y - dy * t);
+}
+
+// Where a capture sits on an area: the turn and slide that lay the capture's
+// walls on the walls the area's detail already has (both came from the same
+// scan). It works from the walls alone, so it still finds its place after the
+// area was moved or turned, or a few walls were edited. -> { pt, matched, of }
+// or null when the walls do not fit.
+const FP_FIT_TOL = 0.35;     // feet between a capture wall end and a detail wall end that are the same end
+function fpFitCapture(detailWalls, captureWalls) {
+  const len = w => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+  const ends = detailWalls.flatMap(w => [w.a, w.b]), from = captureWalls.flatMap(w => [w.a, w.b]);
+  if (ends.length < 4 || from.length < 4) return null;
+  const make = (cs, sn, tx, ty) => p => ({ x: cs * p.x - sn * p.y + tx, y: sn * p.x + cs * p.y + ty });
+  const pairs = pt => from.map(p => { const q = pt(p); let best = null, bd = FP_FIT_TOL; for (const e of ends) { const d = Math.hypot(e.x - q.x, e.y - q.y); if (d < bd) { bd = d; best = e; } } return best && [p, best]; }).filter(Boolean);
+  let top = null;
+  for (const cw of [...captureWalls].sort((p, q) => len(q) - len(p)).slice(0, 6)) {
+    for (const dw of detailWalls) {
+      if (Math.abs(len(dw) - len(cw)) > 0.2) continue;
+      for (const [da, db] of [[dw.a, dw.b], [dw.b, dw.a]]) {
+        const th = Math.atan2(db.y - da.y, db.x - da.x) - Math.atan2(cw.b.y - cw.a.y, cw.b.x - cw.a.x), cs = Math.cos(th), sn = Math.sin(th);
+        const pt = make(cs, sn, da.x - (cs * cw.a.x - sn * cw.a.y), da.y - (sn * cw.a.x + cs * cw.a.y));
+        const got = pairs(pt);
+        if (!top || got.length > top.got.length) top = { got };
+      }
+    }
+  }
+  if (!top || top.got.length < Math.max(4, from.length * 0.25)) return null;
+  // Least squares over every end that matched, so one wall's error is not the whole fit's.
+  const n = top.got.length, mean = k => ({ x: top.got.reduce((s, g) => s + g[k].x, 0) / n, y: top.got.reduce((s, g) => s + g[k].y, 0) / n });
+  const m0 = mean(0), m1 = mean(1);
+  let dot = 0, cross = 0;
+  for (const [p, q] of top.got) { const ax = p.x - m0.x, ay = p.y - m0.y, bx = q.x - m1.x, by = q.y - m1.y; dot += ax * bx + ay * by; cross += ax * by - ay * bx; }
+  const th = Math.atan2(cross, dot), cs = Math.cos(th), sn = Math.sin(th);
+  return { pt: make(cs, sn, m1.x - (cs * m0.x - sn * m0.y), m1.y - (sn * m0.x + cs * m0.y)), matched: n, of: from.length };
+}
+
+// Puts a capture's fixtures on an area that has scanned detail, replacing any it
+// had. -> { count, kinds: { [kind]: n }, matched, of } or null when the capture
+// does not belong to this area (its walls do not fit). Drawing only, like the
+// rest of the detail.
+function fpPlaceFixtures(shape, capture) {
+  const d = shape && shape.detail;
+  if (!d || !capture || !capture.stories) return null;
+  const walls = (d.lines || []).filter(l => l.kind === 'wall');
+  let best = null;
+  for (const s of Object.values(capture.stories)) {
+    const fit = fpFitCapture(walls, s.walls);
+    if (fit && (!best || fit.matched > best.fit.matched)) best = { fit, s };
+  }
+  if (!best) return null;
+  const near = [...(d.lines || []).map(l => [l.a, l.b]), ...shape.points.map((p, i) => [p, shape.points[(i + 1) % shape.points.length]])];
+  const xs = near.flatMap(s => [s[0].x, s[1].x]), ys = near.flatMap(s => [s[0].y, s[1].y]);
+  const x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1, y0 = Math.min(...ys) - 1, y1 = Math.max(...ys) + 1;
+  const fixtures = [], kinds = {};
+  for (const f of best.s.fixtures) {
+    let o = f.outline.map(p => { const q = best.fit.pt(p); return { x: +q.x.toFixed(4), y: +q.y.toFixed(4) }; });
+    const c = fpMid(o);
+    if (c.x < x0 || c.x > x1 || c.y < y0 || c.y > y1) continue;
+    // Back edge first: the edge nearest a wall.
+    const gap = i => { const m = fpMid([o[i], o[(i + 1) % 4]]); return Math.min(...near.map(s => fpSegDist(m, s[0], s[1]))); };
+    const back = [0, 1, 2, 3].reduce((b, i) => gap(i) < gap(b) - 1e-6 ? i : b, 0);
+    o = [0, 1, 2, 3].map(i => o[(back + i) % 4]);
+    fixtures.push({ kind: f.kind, outline: o });
+    kinds[f.kind] = (kinds[f.kind] || 0) + 1;
+  }
+  if (fixtures.length) d.fixtures = fixtures; else delete d.fixtures;
+  return { count: fixtures.length, kinds, matched: best.fit.matched, of: best.fit.of };
 }
 
 // A door's plan symbol as SVG path data, from the two jambs `a` and `b`
@@ -446,5 +568,6 @@ function fpWallPlan(shape, bare, ext, int) {
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { FP_LINE_KINDS, FP_DOOR_STYLES, fpDetailFromScan, fpCleanDetail, fpTranslate, fpTransform, fpFollow, fpSplitDetail, fpMergeDetail, fpExtentPoints, fpDoorSymbol, fpLabelRoom, fpWrapWords,
-    FP_DEFAULT_EXT, FP_DEFAULT_INT, fpFrame, fpSharedWalls, fpWallRank, fpInsetWalls, fpWallPlan };
+    FP_DEFAULT_EXT, FP_DEFAULT_INT, fpFrame, fpSharedWalls, fpWallRank, fpInsetWalls, fpWallPlan,
+    FP_FIXTURE_KINDS, fpReadCapture, fpFitCapture, fpPlaceFixtures, fpInside };
 }

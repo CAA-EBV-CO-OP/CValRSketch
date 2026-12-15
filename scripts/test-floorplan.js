@@ -12,8 +12,8 @@ const root = path.join(__dirname, '..');
 const ctx = { console, Math, JSON };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'core.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'floorplan.js'), 'utf8') +
-  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT };', ctx);
-const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT } = ctx.api;
+  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures };', ctx);
+const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures } = ctx.api;
 const plain = v => JSON.parse(JSON.stringify(v));
 
 let failed = 0;
@@ -200,6 +200,51 @@ const scan = () => ({
   ok('a silly thickness is dropped on open', !('ext' in plain(fpCleanDetail({ ...plain(withT.detail), ext: 40, int: -1 }))) && !('int' in plain(fpCleanDetail({ ...plain(withT.detail), ext: 'thick', int: -1 }))));
   ok('walls are solid by default, 6 in outside and 4.5 in inside', SETTINGS_DEFAULTS.wallStyle === 'solid' && FP_DEFAULT_EXT === 0.5 && FP_DEFAULT_INT === 0.375);
   ok('thickness changes no area', shapeArea(withT) === shapeArea(bare));
+
+  // ---- 9. Fixtures from a room capture (made-up: a 30 x 20 house with one wall off centre)
+  // The capture has its own position and turn, as a phone's does; the walls say where it goes.
+  const hw = [[[100, 50], [130, 50]], [[130, 50], [130, 70]], [[130, 70], [100, 70]], [[100, 70], [100, 50]], [[110, 50], [110, 62]]];
+  const house2 = () => { const sh = { id: 9, label: 'Main', type: 'living', floor: 'main', points: [[100, 50], [130, 50], [130, 70], [100, 70], [100, 50]].map(([x, y]) => ({ x, y })), segments: [] };
+    rebuildSegments(sh);
+    sh.detail = fpCleanDetail({ lines: hw.map(([a, b]) => ({ a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] }, kind: 'wall' })), rooms: [{ x: 120, y: 60, name: 'Kitchen' }], ref: sh.points });
+    return sh; };
+  const TH = 37 * Math.PI / 180, toCap = ([x, y]) => { const dx = x - 240, dy = y + 15; return [(Math.cos(TH) * dx + Math.sin(TH) * dy) * FT, (-Math.sin(TH) * dx + Math.cos(TH) * dy) * FT]; };
+  const dirCap = deg => { const a = deg * Math.PI / 180 - TH; return [Math.cos(a), Math.sin(a)]; };
+  const boxAt = (centre, wide, high, deep, deg, midHeight) => { const [cx, cz] = toCap(centre), [ux, uz] = dirCap(deg);
+    return { dimensions: [wide * FT, high, deep * FT], story: 0, transform: [ux, 0, uz, 0, 0, 1, 0, 0, -uz, 0, ux, 0, cx, midHeight, cz, 1] }; };
+  const thing = (category, attributes, ...at) => ({ category: { [category]: {} }, attributes, confidence: { high: {} }, ...boxAt(...at) });
+  const capture = walls => ({ version: 2, rooms: [], doors: [], windows: [], openings: [], floors: [],
+    walls: walls.map(([a, b]) => ({ category: { wall: {} }, ...boxAt([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], Math.hypot(b[0] - a[0], b[1] - a[1]), 2.44, 0, Math.atan2(b[1] - a[1], b[0] - a[0]) * 180 / Math.PI, 1.22) })),
+    objects: [
+      thing('storage', { StorageType: 'cabinet' }, [120, 51], 8, 0.9, 2, 0, 0.45),
+      thing('storage', { StorageType: 'cabinet' }, [120, 50.5], 8, 0.8, 1, 0, 1.8),
+      thing('storage', { StorageType: 'shelf' }, [128, 60], 3, 1.8, 1, 90, 0.9),
+      thing('toilet', {}, [101.15, 60], 1.5, 0.75, 2.3, 90, 0.375),
+      thing('stove', {}, [125, 69], 2.5, 0.1, 2, 180, 0.9), thing('oven', {}, [125, 69], 2.5, 0.9, 2, 180, 0.45),
+      thing('sofa', { SofaType: 'rectangular' }, [118, 64], 7, 0.8, 3, 0, 0.4), thing('bed', {}, [105, 66], 5, 0.6, 6.5, 0, 0.3),
+    ] });
+  const cap = fpReadCapture(capture(hw));
+  ok('a capture reads: its walls, and fixtures without the furniture', !!cap && cap.stories[0].walls.length === 5 && cap.stories[0].fixtures.map(x => x.kind).sort().join() === 'cabinet,range,toilet,upper', cap && cap.stories[0].fixtures.map(x => x.kind).join());
+  ok('a sketch or a scan is not a capture', fpReadCapture({ shapes: [] }) === null && fpReadCapture(scan()) === null && fpReadCapture(null) === null);
+  const h2 = house2(), before2 = shapeArea(h2), placed = fpPlaceFixtures(h2, cap);
+  ok('the capture finds its place from the walls alone', !!placed && placed.matched === 10 && placed.of === 10 && placed.count === 4, JSON.stringify(placed));
+  const fx = k => plain(h2.detail.fixtures).find(x => x.kind === k), mid = o => ({ x: (o[0].x + o[2].x) / 2, y: (o[0].y + o[2].y) / 2 });
+  ok('the cabinet run sits where it is in the house', near(mid(fx('cabinet').outline).x, 120, 0.01) && near(mid(fx('cabinet').outline).y, 51, 0.01), JSON.stringify(fx('cabinet')));
+  ok('a cabinet off the floor is a wall cabinet', near(mid(fx('upper').outline).y, 50.5, 0.01));
+  ok('each fixture starts with its back to the wall', fx('toilet').outline.slice(0, 2).every(p => near(p.x, 100, 0.01)) && fx('cabinet').outline.slice(0, 2).every(p => near(p.y, 50, 0.01)) && fx('range').outline.slice(0, 2).every(p => near(p.y, 70, 0.01)));
+  ok('fixtures change no area', shapeArea(h2) === before2);
+  const other = house2(), otherBefore = JSON.stringify(other.detail);
+  ok('a capture of another house is refused and changes nothing', fpPlaceFixtures(other, fpReadCapture(capture([[[0, 0], [41, 0]], [[41, 0], [41, 23]], [[41, 23], [0, 23]], [[0, 23], [0, 0]], [[17, 0], [17, 9]]]))) === null && JSON.stringify(other.detail) === otherBefore);
+  const saved2 = plain(cleanLoadedProject(plain({ shapes: [h2], segments: [] }))).shapes[0];
+  ok('fixtures are saved with the sketch', saved2.detail.fixtures.length === 4 && round(saved2.detail.fixtures) === round(h2.detail.fixtures));
+  ok('a fixture of no known kind is dropped on open', plain(fpCleanDetail({ ...plain(h2.detail), fixtures: [...plain(h2.detail.fixtures), { kind: 'piano', outline: fx('toilet').outline }, { kind: 'sink', outline: [{ x: 1, y: 1 }] }] })).fixtures.length === 4);
+  h2.points.forEach(p => { p.x += 10; p.y -= 5; });
+  ok('fixtures move with their area', fpFollow(h2) === 'moved' && near(mid(fx('cabinet').outline).x, 130, 0.01) && near(mid(fx('cabinet').outline).y, 46, 0.01));
+  const again = fpPlaceFixtures(h2, cap);
+  ok('adding again after a move replaces, not doubles', again.count === 4 && h2.detail.fixtures.length === 4 && near(mid(fx('cabinet').outline).x, 130, 0.01));
+  const halves = fpSplitDetail(h2.detail, [[110, 45], [120, 45], [120, 65], [110, 65]].map(([x, y]) => ({ x, y })), [[120, 45], [140, 45], [140, 65], [120, 65]].map(([x, y]) => ({ x, y })));
+  ok('on a split each fixture goes with its side', plain(halves.a).fixtures.map(x => x.kind).join() === 'toilet' && plain(halves.b).fixtures.length === 3, JSON.stringify([halves.a && halves.a.fixtures, halves.b && halves.b.fixtures]).slice(0, 300));
+  ok('fixtures show by default', SETTINGS_DEFAULTS.showFixtures === true);
 
   console.log(failed ? `\n${failed} FAILED` : '\nall passed');
   process.exit(failed ? 1 : 0);
