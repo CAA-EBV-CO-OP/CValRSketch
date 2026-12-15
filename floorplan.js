@@ -327,6 +327,10 @@ function fpHit(d, p, tol) {
     if (dist <= tol) { const score = dist + (l.kind === 'wall' ? tol : 0); if (score < bd) { bd = score; best = i; } }
   });
   if (best !== null) return { type: 'line', i: best };
+  // A room name: about the box its text takes up, which grows with the tolerance (a screen distance).
+  (d.rooms || []).forEach((r, i) => { const dx = Math.abs(p.x - r.x), dy = Math.abs(p.y - r.y); if (dx <= tol * Math.max(2, r.name.length * 0.45) && dy <= tol * 1.6 && dx + dy < bd) { bd = dx + dy; best = i; } });
+  if (best !== null) return { type: 'room', i: best };
+  bd = Infinity;
   (d.fixtures || []).forEach((f, i) => { if (fpInside(p, f.outline)) { const a = fpPolyArea(f.outline); if (a < bd) { bd = a; best = i; } } });
   if (best !== null) return { type: 'fixture', i: best };
   const pieces = (d.stairs || {}).pieces || [];
@@ -495,8 +499,28 @@ function fpFixtureGrip(d, i, p, tol) {
   return fpInside(p, f.outline) ? { edge: null } : null;
 }
 
+function fpAddRoom(d, p, name) {
+  const text = String(name || '').trim().slice(0, 80);
+  if (!text) return -1;
+  d.rooms = d.rooms || [];
+  d.rooms.push({ x: fpR4(p.x), y: fpR4(p.y), name: text });
+  return d.rooms.length - 1;
+}
+function fpRenameRoom(d, i, name) {
+  const r = (d.rooms || [])[i], text = String(name || '').trim().slice(0, 80);
+  if (!r || !text || text === r.name) return false;
+  r.name = text;
+  return true;
+}
+function fpMoveRoom(d, i, dx, dy) {
+  const r = (d.rooms || [])[i];
+  if (!r || !(Math.hypot(dx, dy) > 1e-6)) return false;
+  r.x = fpR4(r.x + dx); r.y = fpR4(r.y + dy);
+  return true;
+}
 function fpRemove(d, hit) {
   if (!hit) return false;
+  if (hit.type === 'room' && d.rooms && d.rooms[hit.i]) { d.rooms.splice(hit.i, 1); return true; }
   if (hit.type === 'line' && d.lines && d.lines[hit.i]) { d.lines.splice(hit.i, 1); return true; }
   if (hit.type === 'fixture' && d.fixtures && d.fixtures[hit.i]) { d.fixtures.splice(hit.i, 1); if (!d.fixtures.length) delete d.fixtures; return true; }
   if (hit.type === 'stair' && d.stairs && d.stairs.pieces && d.stairs.pieces[hit.i]) {
@@ -807,5 +831,5 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { FP_LINE_KINDS, FP_DOOR_STYLES, fpDetailFromScan, fpCleanDetail, fpTranslate, fpTransform, fpFollow, fpSplitDetail, fpMergeDetail, fpExtentPoints, fpDoorSymbol, fpLabelRoom, fpWrapWords,
     FP_DEFAULT_EXT, FP_DEFAULT_INT, fpFrame, fpSharedWalls, fpWallRank, fpInsetWalls, fpWallPlan,
     FP_FIXTURE_KINDS, fpReadCapture, fpFitCapture, fpPlaceFixtures, fpInside,
-    fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpWallsFor, fpFixtureSize, fpMoveFixture, fpFixtureOut, fpResizeFixture, fpFixtureGrip, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove };
+    fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpWallsFor, fpAddRoom, fpRenameRoom, fpMoveRoom, fpFixtureSize, fpMoveFixture, fpFixtureOut, fpResizeFixture, fpFixtureGrip, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove };
 }
