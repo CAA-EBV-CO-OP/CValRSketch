@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.53.0] — 2026-12-15
+
 ### Added
 - **Rotate 90°** (from OSASI feature request 177, first built in the OSASI site's copy of the app). **↺ 90°** and **↻ 90°** beside the Building selector turn the building; right-click a shape or the empty canvas, or use the Fence panel, to turn one shape or the fence selection. The pivot is the centre of what is turned, snapped to the inch. Walls are re-walked from the turned corners, so lengths, areas and totals do not change. Notes, measurements and moved label positions turn too, and so does an area's floor plan detail (rooms, doors, stairs). When other floors are affected it asks *All floors* or *This floor only*. One Undo step. (`rotateSketchParts` in `core.js`; `scripts/test-rotate.mjs`.)
 - **Scan import (desktop).** **📐 Import PDF or scan…** (was *Import PDF…*) also reads a LiDAR scan from the CValRScan iPhone app (`.cvalrscan.json`), through the same import window as a PDF; **➕ Add files…** takes one too. Each floor comes in as one area. A scan is taken inside, so its outline is pushed out by the wall thickness (6″ unless the scan carries an outside walk) and the window says so; check a side against a tape measurement. The file is read on this computer and is not uploaded. Like PDF import it needs a served page, not one opened from disk. (`lidar-import.mjs`, brought over unchanged from the scan fork.)
