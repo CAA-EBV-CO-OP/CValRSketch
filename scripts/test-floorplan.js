@@ -12,8 +12,8 @@ const root = path.join(__dirname, '..');
 const ctx = { console, Math, JSON };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'core.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'floorplan.js'), 'utf8') +
-  ';this.api = { cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS };', ctx);
-const { cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS } = ctx.api;
+  ';this.api = { cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS };', ctx);
+const { cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS } = ctx.api;
 const plain = v => JSON.parse(JSON.stringify(v));
 
 let failed = 0;
@@ -90,6 +90,21 @@ const scan = () => ({
   ok('and a later slide still carries it', fpFollow(sh) === 'moved' && near(sh.detail.lines[0].a.x, moved.lines[0].a.x - 5, 1e-9));
   sh.points.splice(2, 0, { x: (sh.points[1].x + sh.points[2].x) / 2, y: (sh.points[1].y + sh.points[2].y) / 2 });
   ok('a corner added leaves the detail where it is', fpFollow(sh) === 'kept' && sh.detail.ref.length === sh.points.length);
+
+  // ---- 4b. A quarter turn (what a rotate command does to the corners)
+  const turned = area(), orig = plain(turned);
+  const pivot = { x: 110, y: 60 };
+  const quarter = p => ({ x: pivot.x - (p.y - pivot.y), y: pivot.y + (p.x - pivot.x) });
+  const turn = () => { turned.points = turned.points.map(quarter); fpTransform(turned, quarter); };
+  turn();
+  const rel = (d, i) => { const l = d.lines[i]; return [l.a.x - d.ref[0].x, l.a.y - d.ref[0].y]; };
+  ok('a turned area turns its detail: a wall keeps its place against the corners',
+    near(rel(turned.detail, 4)[0], -rel(orig.detail, 4)[1], 1e-6) && near(rel(turned.detail, 4)[1], rel(orig.detail, 4)[0], 1e-6));
+  ok('after the turn there is nothing left to follow', fpFollow(turned) === null);
+  turn(); turn(); turn();
+  const round = d => JSON.stringify(d, (k, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 + 0 : v);
+  ok('four quarter turns bring the detail back', round(turned.detail) === round(orig.detail));
+  ok('a turn does not change the area', near(shapeArea(turned), shapeArea(orig), 1e-9));
 
   // ---- 5. Saving and opening
   const project = { shapes: [plain(area())], segments: [], floors: ['main'] };

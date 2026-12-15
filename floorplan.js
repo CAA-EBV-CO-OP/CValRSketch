@@ -92,6 +92,18 @@ function fpTranslate(d, dx, dy) {
   fpEachPoint(d, p => { p.x += dx; p.y += dy; });
 }
 
+// For code that turns an area (a rotate): call this after shape.points has been
+// turned, with the same point map, so the detail turns with it. fpFollow() only
+// recognises a slide; a turn it would take for a reshape and leave the detail
+// behind. A turn keeps left and right, so door swings need no change; a mirror
+// (flip) would, and must also negate each door's `side`.
+function fpTransform(shape, pt) {
+  const d = shape && shape.detail;
+  if (!d) return;
+  fpEachPoint(d, p => { const q = pt(p); p.x = q.x; p.y = q.y; });
+  d.ref = shape.points.map(p => ({ x: p.x, y: p.y }));
+}
+
 // Keeps an area's detail with the area. Returns 'moved' when the detail was
 // slid along with it, 'kept' when the area changed shape and the detail was
 // left in place, and null when nothing changed (or there is no detail).
@@ -229,5 +241,5 @@ function fpWrapWords(text, width, measure) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { FP_LINE_KINDS, FP_DOOR_STYLES, fpDetailFromScan, fpCleanDetail, fpTranslate, fpFollow, fpSplitDetail, fpMergeDetail, fpExtentPoints, fpDoorSymbol, fpLabelRoom, fpWrapWords };
+  module.exports = { FP_LINE_KINDS, FP_DOOR_STYLES, fpDetailFromScan, fpCleanDetail, fpTranslate, fpTransform, fpFollow, fpSplitDetail, fpMergeDetail, fpExtentPoints, fpDoorSymbol, fpLabelRoom, fpWrapWords };
 }
