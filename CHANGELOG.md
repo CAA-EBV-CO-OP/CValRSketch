@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- **Scan import (desktop).** **📐 Import PDF or scan…** (was *Import PDF…*) also reads a LiDAR scan from the CValRScan iPhone app (`.cvalrscan.json`), through the same import window as a PDF; **➕ Add files…** takes one too. Each floor comes in as one area. A scan is taken inside, so its outline is pushed out by the wall thickness (6″ unless the scan carries an outside walk) and the window says so; check a side against a tape measurement. The file is read on this computer and is not uploaded. Like PDF import it needs a served page, not one opened from disk. (`lidar-import.mjs`, brought over unchanged from the scan fork.)
+- **Floor plan detail.** A scanned area carries its interior walls, doors with their swing, windows, openings, room names and stairs as *floor plan detail* (`shape.detail`, new file `floorplan.js`). It is drawing only: the area figures and totals are the same with it on, off or absent. It is saved in the sketch file, checked like everything else when a file is opened, kept by undo, tinted for the dark theme, and printed in exports. Turn it off in **⚙ Settings** (*Show floor plan detail…*) or with **Floor plan detail** in the export preview. The detail slides with its area when the area is moved, stays put when a corner or wall is reshaped, goes with the right piece on **Split**, and is combined when two areas are merged. With detail showing, an area's name and size sit under the outline instead of over the rooms. Not yet: wall thickness, editing the detail, and the phone page (which keeps the detail in the file but does not draw it).
+- `scripts/test-floorplan.js`: checks for the scan reader and the detail on a made-up house.
+
 ### Planned
 - Touch gestures (pinch-zoom, two-finger pan) for tablet/phone use
 - "Snap-to-close" one-click button when gap is small but non-zero

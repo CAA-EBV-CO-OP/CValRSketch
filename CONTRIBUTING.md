@@ -39,7 +39,7 @@ Any standard text editor or IDE works. VS Code provides useful HTML and JavaScri
 After any non-trivial JavaScript edit, check for syntax errors before testing. A single missing parenthesis will silently prevent all event listeners from registering, making the app appear frozen:
 
 ```bash
-node scripts/check-inline.js index.html && node scripts/check-inline.js m/index.html && node --check core.js && node --check dictation.js
+node scripts/check-inline.js index.html && node scripts/check-inline.js m/index.html && node --check core.js && node --check dictation.js && node --check floorplan.js
 ```
 
 Run from the repository root. The helper extracts inline script blocks by tag, skips scripts with a `src` attribute, and runs `node --check` on a temporary file that it then removes. It fails if no inline script blocks are found. This checks both desktop and mobile pages without depending on line numbers. In Windows PowerShell 5.1, run each command separately and stop if one fails (`&&` requires PowerShell 7 or another compatible shell).

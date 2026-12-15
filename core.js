@@ -50,6 +50,7 @@ const SETTINGS_DEFAULTS = {
   ghostOpacity: 0.45,
   exportIncludeTitle: true,
   exportIncludeLegend: true,
+  showDetail: true,        // floor plan detail (interior walls, doors, windows, room names, stairs) on areas that have it
   exportPageSize: 'auto',  // 'auto' | 'letter-portrait' | 'letter-landscape'
   exportLayout: 'active',  // 'active' (live canvas) | 'horizontal' | 'vertical' (every floor as its own panel)
   exportBuildingScale: 'same',  // several buildings on one sheet: 'same' (one scale for all) | 'fit' (each as large as its space allows)
@@ -134,6 +135,8 @@ function cleanLoadedProject(d) {
     if (typeof sh.type !== 'string') sh.type = 'living';
     if (typeof sh.label !== 'string') sh.label = '';
     if (!Array.isArray(sh.segments)) sh.segments = [];
+    // Floor plan detail is checked by floorplan.js; a page without it keeps the detail as cleaned above and never draws it.
+    if ('detail' in sh && typeof fpCleanDetail === 'function') { const c = fpCleanDetail(sh.detail); if (c) sh.detail = c; else delete sh.detail; }
   });
   if (!Array.isArray(out.segments)) out.segments = [];
   if (!Array.isArray(out.floors) || !out.floors.length) delete out.floors;

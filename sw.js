@@ -6,6 +6,7 @@ const CORE_ASSETS = [
   './index.html',
   './core.js?v=0.52.5',
   './dictation.js?v=0.52.5',
+  './floorplan.js?v=0.52.5',
   './manifest.webmanifest',
   './icon.svg',
   './icon-192.png',
