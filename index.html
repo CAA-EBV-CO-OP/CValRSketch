@@ -39,9 +39,9 @@
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>CValR-Sketch</title>
-<script src="core.js?v=0.52.5"></script>
-<script src="dictation.js?v=0.52.5"></script>
-<script src="floorplan.js?v=0.52.5"></script>
+<script src="core.js?v=0.53.0"></script>
+<script src="dictation.js?v=0.53.0"></script>
+<script src="floorplan.js?v=0.53.0"></script>
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; font-family: -apple-system, Segoe UI, Arial, sans-serif; background: #f0f0f0; color: #222; }
@@ -623,7 +623,7 @@
 <body>
 <header>
   <h1>CValR-Sketch</h1>
-  <span class="version-chip" id="app-version">v0.52.5</span>
+  <span class="version-chip" id="app-version">v0.53.0</span>
   <button onclick="openAbout()" title="About CValR-Sketch — licence, source, OSASI">ⓘ About</button>
   <button onclick="openWhatsNew()" title="What changed in recent releases">✨ What's new</button>
   <button onclick="openHelp()" title="Help for the tool you are using (F1 or ?) — follows you as you switch modes">❓ Help</button>
@@ -7527,6 +7527,7 @@ function exportFilename(ext) {
 // included, and exports PNG/SVG from there. Page size is chosen here at export time.
 // Short, hand-kept list of recent releases (newest first). CHANGELOG.md has the detail.
 const WHATS_NEW = [
+  ['0.53.0', '2026-12-15', 'Floor plans from a LiDAR scan. A scan from CValRScan (Import PDF or scan…) now brings in the interior walls, doors, windows, room names and stairs, drawn with walls at their thickness (Plan: Basic / Detailed by the floor buttons). Add the room capture file for cabinets and fixtures. A new Plan tab fixes the plan by hand: turn a stair, add or extend a wall, set a door\'s hinge and swing, move, resize, turn or relabel a cabinet, name the rooms, and give a mudroom solid walls. None of it changes an area figure. Also: Rotate building 90°, and Export / Preview can put all buildings on one sheet from any view.'],
   ['0.52.5', '2026-12-08', 'Export of several buildings on one sheet: a measurement or a note is now drawn only with the building it sits on or nearest. Before, it was drawn again in the panel of every building, which stretched the panels across the empty ground between buildings and left the drawings small on a mostly blank page. The same applies on the canvas when one building is picked in the Building dropdown. On Letter pages the buildings are also arranged whichever way draws them largest (two wide buildings stack on a portrait page). New Scale choice in Export / Print preview for several buildings on one sheet: Same scale draws every building at one scale (the default now, so a garage is not drawn larger than the house); Fill the page draws each building as large as its space allows. Areas, wall lengths and totals are unchanged.'],
   ['0.52.4', '2026-12-05', 'Opening a sketch: every file, pasted sketch and recent project is now checked as it is read. Names, labels and notes come in exactly as typed; every other value has to be a number, a yes/no or a plain word, and anything else is left out.'],
   ['0.52.3', '2026-12-02', 'Gallery: clicking a building now opens it even when the ✋ pan button is on. Before, ✋ swallowed the click in every mode and only the Building list or the side panel buttons worked. The zoom bar is now put away while the gallery is up, as it has nothing to do there; it comes back when you open a building.'],
