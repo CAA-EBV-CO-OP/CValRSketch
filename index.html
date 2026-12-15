@@ -409,7 +409,7 @@
   .floor-menu .elmenu-step .hint { padding: 4px 0 0; max-width: 220px; }
   .floor-menu .elmenu-err { color: #c53030; font-size: 11px; max-width: 220px; }
   .floor-menu .elmenu-err:empty { display: none; }
-  @media print { .floor-menu { display: none; } }
+  @media print { .floor-menu, #rotate-notice { display: none; } }
   .floor-menu .hint { padding: 4px 8px 0; font-size: 10px; color: #888; }
   .gallery-frame { fill: #fff; stroke: #c0c8d0; stroke-width: 1.5; cursor: pointer; }
   .gallery-panel:hover .gallery-frame { stroke: #2b6cb0; stroke-width: 2.5; }
@@ -664,6 +664,9 @@
   <button class="small-btn" onclick="addBuilding()" title="Add a named building to this file (Shop, Barn, Guest cabin…) and switch to it">+ Building</button>
   <button class="small-btn" onclick="renameBuilding()" title="Rename the building shown on the canvas (its shapes and basement setting follow)">Rename</button>
   <button class="small-btn" onclick="openBuildingsModal()" title="List every building: rename, merge duplicates, delete unwanted ones, drop unused names">Manage&hellip;</button>
+  <span class="rotate-building" title="Turn every shape, note and measurement of the building on the canvas by a quarter turn; you are asked about other floors">Rotate building:
+    <button class="small-btn" id="btn-rotate-ccw" onclick="rotateSketch('building', -1)" title="Rotate the building 90° counter-clockwise">&#8634; 90°</button>
+    <button class="small-btn" id="btn-rotate-cw" onclick="rotateSketch('building', 1)" title="Rotate the building 90° clockwise">&#8635; 90°</button></span>
   <label class="mark-box" id="mark-box" title="Mark the building on the canvas for deletion; delete all marked buildings at once from here or the gallery"><input type="checkbox" id="mark-current" onchange="toggleMark(viewBuildingOrAll(), this.checked)"> Mark for deletion</label>
   <button class="small-btn danger" id="btn-delete-current" style="display:none;" onclick="deleteBuilding(viewBuildingOrAll())" title="Delete the building on the canvas — the one you are looking at — with its shapes">Delete this building&hellip;</button>
   <button class="small-btn danger" id="btn-delete-marked" style="display:none;" onclick="deleteMarkedBuildings()">Delete marked</button>
@@ -2531,6 +2534,10 @@ function sidebarFence() {
       <button data-act="clearFenceSelection">Clear selection</button>
     </div>
     ${whole && whole.shapes.length ? `
+    <div class="row-buttons" style="margin-top:6px;">
+      <button data-act="rotateFenceCCW" title="Turn what the fence caught whole 90° counter-clockwise">&#8634; Rotate 90°</button>
+      <button data-act="rotateFenceCW" title="Turn what the fence caught whole 90° clockwise">&#8635; Rotate 90°</button>
+    </div>
     <div class="input-row" style="margin-top:8px;">
       <select id="fence-floor" title="Floor (level) for every shape captured whole">
         ${state.floors.map(f => `<option value="${escapeHtml(f)}"${f === state.activeFloor ? ' selected' : ''}>${escapeHtml(f)}</option>`).join('')}
@@ -4202,6 +4209,8 @@ function sidebarAction(e) {
     case 'offerHelp': if (!openOfferHelp.delete(id)) openOfferHelp.add(id); render(); focusWalkInput(); break;
     case 'deleteFenced': deleteFenced(); break;
     case 'moveFencedToFloor': moveFencedToFloor(); break;
+    case 'rotateFenceCW': rotateSketch('fence', 1, null); break;
+    case 'rotateFenceCCW': rotateSketch('fence', -1, null); break;
     case 'encloseAccept': closeShape(); break;
     case 'encloseNext': encloseNext(); break;
     case 'encloseDismiss': encloseDismiss(); break;
@@ -6211,7 +6220,9 @@ function openFloorMenu(clientX, clientY) {
 function elementMenuItems(kind) {
   if (kind === 'shape') return [['moveOffset', 'Move by offset…'], ['dragShape', 'Move by drag (aligns)'], ['startShapeMovePick', 'Move by picking points'],
     ['copyOffset', 'Copy by offset…'], ['copyDrag', 'Copy by drag (aligns)'],
-    ['rename', 'Rename…'], ['labelFit', 'Label fit…'], ['mergeStraight', 'Merge straight walls'], ['floor', 'Change floor…'], ['selectShape', 'Edit shape'], ['deleteShape', 'Delete shape']];
+    ['rename', 'Rename…'], ['labelFit', 'Label fit…'], ['mergeStraight', 'Merge straight walls'], ['floor', 'Change floor…'],
+    ...rotateMenuItems(),
+    ['selectShape', 'Edit shape'], ['deleteShape', 'Delete shape']];
   if (kind === 'wall') return [['moveOffset', 'Move wall by offset…'], ['insertVertex', 'Insert point'], ['deleteWall', 'Remove wall']];
   return [['moveOffset', 'Move point by offset…'], ['deleteVertex', 'Delete point']];
 }
@@ -6421,6 +6432,9 @@ function openElementMenu(ev, kind, sh, idx) {
           moveShapeToFloor(sh, btn.dataset.elfloor);
         }));
         return;
+      case 'rotshape+': case 'rotshape-': case 'rotfence+': case 'rotfence-': case 'rotbuilding+': case 'rotbuilding-':
+        closeFloorMenu();
+        return rotateSketch(act.slice(3, -1), act.endsWith('+') ? 1 : -1, sh);
       case 'dragShape': closeFloorMenu(); return startShapeDrag(sh, screenToWorld(ev.clientX, ev.clientY));
       case 'copyDrag': closeFloorMenu(); return startShapeDrag(sh, screenToWorld(ev.clientX, ev.clientY), true);
     }
@@ -6492,6 +6506,7 @@ svg.addEventListener('contextmenu', (ev) => {
   }
   const sh = shapeUnderPointer(w);
   if (sh) openElementMenu(ev, 'shape', sh);
+  else openCanvasMenu(ev);
 });
 function moveShapeToFloor(sh, f) {
   if (!state.floors.includes(f)) return;
@@ -6499,6 +6514,123 @@ function moveShapeToFloor(sh, f) {
   state.activeFloor = f;
   state.selection = { kind: 'shape', shapeId: sh.id };
   render();
+}
+// ----- Rotate (shape, fence selection, or whole building) -----------------------
+// One undo step turns everything chosen, on every floor chosen, about one pivot (see
+// rotateSketchParts in core.js). Shapes on other floors of the same building that sit
+// inside the chosen shapes' bounding box come with them when "all floors" is picked.
+function rotateBuildingName() {
+  const v = viewBuildingOrAll();
+  if (v !== 'all') return v;
+  const present = buildingsPresent();
+  return present.length === 1 ? present[0] : null;
+}
+function rotateCollect(kind, sh, allFloors) {
+  const bOf = s => s.building || DEFAULT_BUILDING;
+  const floors = allFloors ? state.floors : [state.activeFloor];
+  const whole = kind === 'fence' ? fencedWhole() : null;
+  const named = kind === 'building' ? rotateBuildingName() : null;
+  const base = kind === 'shape' ? [sh]
+    : kind === 'fence' ? state.shapes.filter(s => whole && whole.shapes.includes(s.id))
+    : state.shapes.filter(s => bOf(s) === named && s.floor === state.activeFloor);
+  const bld = named || (base.length ? bOf(base[0]) : null);
+  let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  base.forEach(s => shapeExtentPoints(s).forEach(p => { x1 = Math.min(x1, p.x); y1 = Math.min(y1, p.y); x2 = Math.max(x2, p.x); y2 = Math.max(y2, p.y); }));
+  const e = 1e-6, inBox = p => p.x >= x1 - e && p.x <= x2 + e && p.y >= y1 - e && p.y <= y2 + e;
+  const covers = (floor, pts) => floors.includes(floor) && (kind === 'building'
+    ? ownerBuildings(pts, state.shapes, floor, DEFAULT_BUILDING).includes(bld)
+    : base.length > 0 && pts.every(inBox));
+  const shapeIds = state.shapes.filter(s => kind === 'building' ? bOf(s) === bld && floors.includes(s.floor)
+    : base.includes(s) || (bOf(s) === bld && s.floor !== state.activeFloor && floors.includes(s.floor) && s.points.every(inBox))).map(s => s.id);
+  const annotationIdx = [];
+  state.annotations.forEach((a, i) => {
+    if (covers(a.floor || state.activeFloor, [a.a, a.b]) || (whole && a.floor === state.activeFloor && whole.anns.includes(i))) annotationIdx.push(i);
+  });
+  const labelIds = state.labels.filter(l => covers(l.floor || state.activeFloor, [{ x: l.x, y: l.y }])).map(l => l.id);
+  return { shapeIds, annotationIdx, labelIds };
+}
+function rotateMenuItems() {
+  const cw = '90° clockwise', ccw = '90° counter-clockwise';
+  const fence = state.fenceSelection && fencedWhole() && fencedWhole().shapes.length;
+  return [['rotshape+', 'Rotate shape ' + cw], ['rotshape-', 'Rotate shape ' + ccw]]
+    .concat(fence ? [['rotfence+', 'Rotate fence ' + cw], ['rotfence-', 'Rotate fence ' + ccw]] : [])
+    .concat([['rotbuilding+', 'Rotate building ' + cw], ['rotbuilding-', 'Rotate building ' + ccw]]);
+}
+function rotateNotice(text) {
+  const old = document.getElementById('rotate-notice');
+  if (old) old.remove();
+  const n = document.createElement('div');
+  n.id = 'rotate-notice';
+  n.setAttribute('role', 'status');
+  n.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:520px;z-index:300;background:#1f2d3d;color:#fff;border-radius:6px;padding:8px 14px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.3);';
+  n.textContent = text;
+  document.body.appendChild(n);
+  setTimeout(() => n.remove(), 9000);
+}
+function rotateSketch(kind, turns, sh) {
+  if (kind === 'building' && !rotateBuildingName()) { rotateNotice('Pick the building to rotate in the Building box first.'); return; }
+  if (kind === 'fence' && !(fencedWhole() && fencedWhole().shapes.length)) { rotateNotice('The fence has caught no shape whole. Enlarge it to cover every corner of what you want to turn.'); return; }
+  const here = rotateCollect(kind, sh, false), all = rotateCollect(kind, sh, true);
+  if (!all.shapeIds.length && !all.annotationIdx.length && !all.labelIds.length) { rotateNotice('Nothing to rotate here.'); return; }
+  const others = all.shapeIds.length - here.shapeIds.length;
+  if (!others) return doRotate(kind, turns, sh, false);
+  const m = createModal();
+  const div = document.createElement('div');
+  div.className = 'modal';
+  div.style.maxWidth = '420px';
+  div.innerHTML = `<h3>Rotate ${turns > 0 ? 'clockwise' : 'counter-clockwise'}</h3>
+    <div class="help" style="margin-bottom:8px;">${others} more shape${others === 1 ? ' is' : 's are'} on other floors. Which floors should turn? All floors turn about the same pivot, so they stay stacked.</div>
+    <label style="display:block;margin:4px 0;"><input type="radio" name="rot-floors" value="all" checked> All floors</label>
+    <label style="display:block;margin:4px 0;"><input type="radio" name="rot-floors" value="this"> This floor only (${escapeHtml(state.activeFloor)})</label>
+    <div class="modal-buttons"><button type="button" id="rot-cancel">Cancel</button><button type="button" class="primary" id="rot-go">Rotate</button></div>`;
+  m.appendChild(div);
+  div.querySelector('#rot-cancel').addEventListener('click', closeModal);
+  div.querySelector('#rot-go').addEventListener('click', () => {
+    const allFloors = div.querySelector('input[name="rot-floors"]:checked').value === 'all';
+    closeModal();
+    doRotate(kind, turns, sh, allFloors);
+  });
+}
+function doRotate(kind, turns, sh, allFloors) {
+  const scope = rotateCollect(kind, sh, allFloors);
+  const turned = new Set(scope.shapeIds);
+  pushUndo();   // one snapshot holds every floor, so one Undo puts it all back
+  rotateSketchParts(state, scope, turns);
+  const moved = state.shapes.filter(s => turned.has(s.id));
+  const bits = [];
+  if (allFloors && moved.some(s => s.floor !== state.activeFloor) && !state.settings.showFloorGhosts) {
+    state.settings.showFloorGhosts = true;
+    bits.push('Other floors are now shown faded so you can see what moved (Settings > Show other floors faded as ghosts turns it off).');
+  }
+  const still = state.shapes.filter(s => !turned.has(s.id));
+  const hit = findOverlaps(moved.concat(still)).filter(o => turned.has(o.a.id) !== turned.has(o.b.id));
+  if (hit.length) bits.push('Warning: the turned shapes now overlap ' + hit.length + ' other area' + (hit.length === 1 ? '' : 's') + '. Undo (Ctrl+Z) puts them back.');
+  render();
+  if (bits.length) rotateNotice(bits.join(' '));
+}
+function openCanvasMenu(ev) {
+  if (galleryActive() || state.shapeMovePick || state.shapeDrag) return;
+  const idleWalk = state.mode === 'walk' && state.segments.length === 0 && !state.traceStarted;
+  if (state.mode !== 'edit' && !idleWalk) return;
+  const items = rotateMenuItems().filter(([act]) => act.startsWith('rotfence') || act.startsWith('rotbuilding'));
+  if (!rotateBuildingName() && items.every(([act]) => act.startsWith('rotbuilding'))) return;
+  ev.preventDefault(); ev.stopPropagation();
+  closeFloorMenu();
+  const menu = document.createElement('div');
+  menu.id = 'floor-menu';
+  menu.className = 'floor-menu';
+  menu.innerHTML = '<h4>Canvas</h4>' + items.map(([act, text]) => '<button data-canvasmenu="' + act + '"><span>' + escapeHtml(text) + '</span></button>').join('');
+  document.body.appendChild(menu);
+  const r = menu.getBoundingClientRect();
+  menu.style.left = Math.max(4, Math.min(ev.clientX, window.innerWidth - r.width - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(ev.clientY, window.innerHeight - r.height - 4)) + 'px';
+  menu.querySelectorAll('button').forEach(btn => btn.addEventListener('click', () => {
+    const act = btn.dataset.canvasmenu;
+    closeFloorMenu();
+    rotateSketch(act.slice(3, -1), act.endsWith('+') ? 1 : -1, null);
+  }));
+  const away = e => { if (!menu.contains(e.target)) { closeFloorMenu(); window.removeEventListener('mousedown', away, true); } };
+  setTimeout(() => window.addEventListener('mousedown', away, true), 0);
 }
 // ----- Move a shape by dragging (from the element menu) -------------------------
 // The shape follows the pointer from where the menu was opened; a corner that comes

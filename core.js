@@ -1249,3 +1249,52 @@ function insideSpan(pts, c, horizontal) {
   for (let i = 0; i + 1 < hits.length; i += 2) if (cu >= hits[i] && cu <= hits[i + 1]) return hits[i + 1] - hits[i];
   return null;
 }
+
+// ----- Rotating a sketch by quarter turns -----
+// rotateSketchParts turns the chosen shapes, measurements and notes by 90 degrees about
+// one pivot, in place. `turns` is 1 for clockwise (as seen on the drawing, y runs down),
+// -1 for counter-clockwise. `scope` is { shapeIds, annotationIdx, labelIds } (arrays).
+// The pivot is the centre of the bounding box of everything turned, snapped to a whole
+// inch so every corner stays on the inch grid. Walls are re-walked from the turned
+// corners (r becomes d, d becomes l ...); lengths and arcs, so areas, are untouched,
+// and moved label positions (labelOffset, dimOffsets) turn with their shapes.
+// Returns { pivot, shapes, annotations, labels }, or null when nothing was chosen.
+function quarterPivot(data, scope) {
+  const ids = new Set(scope.shapeIds || []), pts = [];
+  (data.shapes || []).forEach(sh => { if (ids.has(sh.id)) pts.push(...shapeExtentPoints(sh)); });
+  (scope.annotationIdx || []).forEach(i => { const a = (data.annotations || [])[i]; if (a) pts.push(a.a, a.b); });
+  const lids = new Set(scope.labelIds || []);
+  (data.labels || []).forEach(l => { if (lids.has(l.id)) pts.push({ x: l.x, y: l.y }); });
+  if (!pts.length) return null;
+  const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
+  const snap = v => Math.round(v * 12) / 12;
+  return { x: snap((Math.min(...xs) + Math.max(...xs)) / 2), y: snap((Math.min(...ys) + Math.max(...ys)) / 2) };
+}
+
+function rotateSketchParts(data, scope, turns) {
+  const pivot = quarterPivot(data, scope);
+  if (!pivot) return null;
+  const cw = turns > 0;
+  const clean = v => { const r = Math.round(v * 1e9) / 1e9; return r === 0 ? 0 : r; };   // no -0, no float dust
+  const pt = p => cw ? { x: clean(pivot.x - (p.y - pivot.y)), y: clean(pivot.y + (p.x - pivot.x)) }
+                     : { x: clean(pivot.x + (p.y - pivot.y)), y: clean(pivot.y - (p.x - pivot.x)) };
+  const vec = o => cw ? { dx: clean(-o.dy), dy: clean(o.dx) } : { dx: clean(o.dy), dy: clean(-o.dx) };
+  const ids = new Set(scope.shapeIds || []);
+  let shapes = 0, annotations = 0, labels = 0;
+  (data.shapes || []).forEach(sh => {
+    if (!ids.has(sh.id)) return;
+    sh.points = sh.points.map(pt);
+    rebuildSegments(sh);
+    if (sh.detail && typeof fpTransform === 'function') fpTransform(sh, pt);   // floor plan detail turns with its area (floorplan.js)
+    if (sh.labelOffset) sh.labelOffset = vec(sh.labelOffset);
+    if (sh.dimOffsets) { const o = {}; for (const k in sh.dimOffsets) o[k] = vec(sh.dimOffsets[k]); sh.dimOffsets = o; }
+    shapes++;
+  });
+  (scope.annotationIdx || []).forEach(i => {
+    const a = (data.annotations || [])[i];
+    if (a) { a.a = pt(a.a); a.b = pt(a.b); annotations++; }
+  });
+  const lids = new Set(scope.labelIds || []);
+  (data.labels || []).forEach(l => { if (lids.has(l.id)) { const p = pt(l); l.x = p.x; l.y = p.y; labels++; } });
+  return { pivot, shapes, annotations, labels };
+}

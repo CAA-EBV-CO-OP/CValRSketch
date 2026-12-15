@@ -12,8 +12,8 @@ const root = path.join(__dirname, '..');
 const ctx = { console, Math, JSON };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'core.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'floorplan.js'), 'utf8') +
-  ';this.api = { cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS };', ctx);
-const { cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS } = ctx.api;
+  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS };', ctx);
+const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS } = ctx.api;
 const plain = v => JSON.parse(JSON.stringify(v));
 
 let failed = 0;
@@ -105,6 +105,17 @@ const scan = () => ({
   const round = d => JSON.stringify(d, (k, v) => typeof v === 'number' ? Math.round(v * 1e6) / 1e6 + 0 : v);
   ok('four quarter turns bring the detail back', round(turned.detail) === round(orig.detail));
   ok('a turn does not change the area', near(shapeArea(turned), shapeArea(orig), 1e-9));
+
+  // ---- 4c. The Rotate command itself (rotateSketchParts in core.js)
+  const proj = { shapes: [area()], annotations: [], labels: [] };
+  const start = plain(proj.shapes[0]);
+  rotateSketchParts(proj, { shapeIds: [1] }, 1);
+  const r1 = proj.shapes[0];
+  ok('Rotate turns the detail with the area', near(rel(r1.detail, 4)[0], -rel(start.detail, 4)[1], 1e-6) && near(rel(r1.detail, 4)[1], rel(start.detail, 4)[0], 1e-6) && fpFollow(r1) === null);
+  const xr = r1.points.map(p => p.x), yr = r1.points.map(p => p.y);
+  ok('after Rotate every wall line and room name is still inside the outline', r1.detail.lines.every(l => [l.a, l.b].every(p => p.x >= Math.min(...xr) - 0.01 && p.x <= Math.max(...xr) + 0.01 && p.y >= Math.min(...yr) - 0.01 && p.y <= Math.max(...yr) + 0.01)));
+  for (let i = 0; i < 3; i++) rotateSketchParts(proj, { shapeIds: [1] }, 1);
+  ok('four Rotates bring area and detail back', round(proj.shapes[0].detail) === round(start.detail) && near(shapeArea(proj.shapes[0]), shapeArea(start), 1e-9));
 
   // ---- 5. Saving and opening
   const project = { shapes: [plain(area())], segments: [], floors: ['main'] };
