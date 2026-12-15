@@ -765,9 +765,26 @@ function fpWallPlan(shape, bare, ext, int) {
   // A scanned wall can be outside wall for part of its length and interior wall for
   // the rest (it runs on past a jog in the outline): the part along the outline is
   // the band, and what sticks out past either end of that side is drawn as a wall.
+  // An interior wall that ended on a scanned wall since merged into the outside
+  // wall is run on to the inside face, or it would stop short of it.
+  const toFace = (p, q) => {
+    if (!inner) return p;
+    const L = Math.hypot(p.x - q.x, p.y - q.y);
+    if (L < 1e-6) return p;
+    const u = { x: (p.x - q.x) / L, y: (p.y - q.y) / L };
+    for (let i = 0; i < f.pts.length; i++) {
+      const c = f.pts[i], e = f.dir[i], nrm = f.inward[i];
+      const off = (p.x - c.x) * nrm.x + (p.y - c.y) * nrm.y, s = (p.x - c.x) * e.x + (p.y - c.y) * e.y;
+      const out = -(u.x * nrm.x + u.y * nrm.y);          // how squarely the wall heads for this side
+      if (off <= ext || off > FP_SAME_WALL + FP_FACE_SLACK || s < 0 || s > f.len[i] || out < 0.7) continue;
+      const t = (off - ext) / out;
+      return { x: p.x + u.x * t, y: p.y + u.y * t };
+    }
+    return p;
+  };
   const addWall = (a, b, depth) => {
     const host = hostOf(a, b);
-    if (!host || depth > 4) { walls.push({ a, b }); return; }
+    if (!host || depth > 4) { walls.push(host ? { a, b } : { a: toFace(a, b), b: toFace(b, a) }); return; }
     const lo = -reach, hi = f.len[host.i] + reach, s0 = host.sA, s1 = host.sB;
     if (Math.abs(s1 - s0) < 1e-9) return;
     const at = s => { const t = (s - s0) / (s1 - s0); return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }; };
