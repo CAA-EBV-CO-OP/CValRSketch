@@ -474,6 +474,15 @@ function fpMoveFixture(d, i, dx, dy) {
   f.outline = f.outline.map(p => ({ x: fpR4(p.x + dx), y: fpR4(p.y + dy) }));
   return true;
 }
+// A quarter turn about its own middle (dir +1 clockwise on screen, y down). The
+// corners keep their order, so the back edge turns with it.
+function fpTurnFixture(d, i, dir) {
+  const f = (d.fixtures || [])[i];
+  if (!f) return false;
+  const c = { x: f.outline.reduce((s, p) => s + p.x, 0) / 4, y: f.outline.reduce((s, p) => s + p.y, 0) / 4 }, k = dir < 0 ? -1 : 1;
+  f.outline = f.outline.map(p => ({ x: fpR4(c.x - k * (p.y - c.y)), y: fpR4(c.y + k * (p.x - c.x)) }));
+  return true;
+}
 // Which way edge k (corner k to k + 1) faces: unit vector away from the opposite edge.
 function fpFixtureOut(f, k) {
   const o = f.outline, m = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
@@ -831,5 +840,5 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { FP_LINE_KINDS, FP_DOOR_STYLES, fpDetailFromScan, fpCleanDetail, fpTranslate, fpTransform, fpFollow, fpSplitDetail, fpMergeDetail, fpExtentPoints, fpDoorSymbol, fpLabelRoom, fpWrapWords,
     FP_DEFAULT_EXT, FP_DEFAULT_INT, fpFrame, fpSharedWalls, fpWallRank, fpInsetWalls, fpWallPlan,
     FP_FIXTURE_KINDS, fpReadCapture, fpFitCapture, fpPlaceFixtures, fpInside,
-    fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpWallsFor, fpAddRoom, fpRenameRoom, fpMoveRoom, fpFixtureSize, fpMoveFixture, fpFixtureOut, fpResizeFixture, fpFixtureGrip, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove };
+    fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpWallsFor, fpAddRoom, fpRenameRoom, fpMoveRoom, fpFixtureSize, fpTurnFixture, fpMoveFixture, fpFixtureOut, fpResizeFixture, fpFixtureGrip, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove };
 }

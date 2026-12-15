@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **A door that swings into the area next door now shows.** A door in the wall between the house and a mudroom, swinging into the mudroom, was hidden under the mudroom's fill. Door swings are drawn after every area.
 - **No second wall just inside an outside wall.** Where the outline was taped or squared up and the scan's wall sat a foot or so inside it, the plan drew both. A scanned wall running along an outside wall within two feet of the outline is now drawn as that outside wall, and its windows and doors go with it.
 - **A door is picked by clicking its leaf or arc**, not only the gap in the wall.
-- **Move and resize a cabinet or fixture.** In Plan mode, select it, then drag it to move it or drag a square handle to move that side. **Move by…** takes a distance and a direction (`6" r`), and **Set width…** / **Set depth…** take a size.
+- **Move and resize a cabinet or fixture.** In Plan mode, select it, then drag it to move it or drag a square handle to move that side. **↺ Turn 90°** / **↻ Turn 90°** turn it to face another wall. **Move by…** takes a distance and a direction (`6" r`), and **Set width…** / **Set depth…** take a size.
 - **Solid outside walls on an area with no scan detail.** In Plan mode, under *Draw the outside walls at their thickness on:*, click the area (a mudroom or storage room beside the house). It also takes over any door, window or wall the house's scan recorded on it.
 - **Plan mode picks things on the press and release**, so a click over a neighbouring area is no longer lost.
 - **Room names.** In Plan mode, **Add: Room name** puts a name where you click. Click a name to **Rename…** or **Delete** it, and drag it to move it.

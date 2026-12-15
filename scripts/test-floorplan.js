@@ -12,8 +12,8 @@ const root = path.join(__dirname, '..');
 const ctx = { console, Math, JSON };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'core.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'floorplan.js'), 'utf8') +
-  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove, fpAddRoom, fpRenameRoom, fpMoveRoom, fpWallsFor, fpFixtureSize, fpMoveFixture, fpResizeFixture, fpFixtureGrip };', ctx);
-const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove, fpAddRoom, fpRenameRoom, fpMoveRoom, fpWallsFor, fpFixtureSize, fpMoveFixture, fpResizeFixture, fpFixtureGrip } = ctx.api;
+  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove, fpAddRoom, fpRenameRoom, fpMoveRoom, fpWallsFor, fpTurnFixture, fpFixtureSize, fpMoveFixture, fpResizeFixture, fpFixtureGrip };', ctx);
+const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT, fpReadCapture, fpPlaceFixtures, fpHit, fpTurnStair, fpReverseStair, fpRelabelStair, fpSnap, fpAddLine, fpExtendLine, fpSetLineLength, fpRemove, fpAddRoom, fpRenameRoom, fpMoveRoom, fpWallsFor, fpTurnFixture, fpFixtureSize, fpMoveFixture, fpResizeFixture, fpFixtureGrip } = ctx.api;
 const plain = v => JSON.parse(JSON.stringify(v));
 
 let failed = 0;
@@ -310,6 +310,9 @@ const scan = () => ({
   ok('a room name is added, and an empty one is not', fpAddRoom(rm, P(10, 10), ' Pantry ') === 0 && rm.rooms[0].name === 'Pantry' && fpAddRoom(rm, P(1, 1), '  ') === -1);
   ok('a click on the name picks it, a click on a wall still picks the wall', fpHit(rm, P(10.5, 10.2), 0.4).type === 'room' && fpHit(rm, P(10, 5.1), 0.4).type === 'line' && fpHit(rm, P(10, 13), 0.4) === null);
   ok('it is renamed, moved and removed', fpRenameRoom(rm, 0, 'Den') && !fpRenameRoom(rm, 0, 'Den') && fpMoveRoom(rm, 0, 2, -1) && at(rm.rooms[0], 12, 9) && fpRemove(rm, { type: 'room', i: 0 }) && rm.rooms.length === 0);
+  const tf = { fixtures: [{ kind: 'fireplace', outline: [P(10, 10), P(14, 10), P(14, 12), P(10, 12)] }] };
+  ok('a fixture turns a quarter about its middle, its back edge with it', fpTurnFixture(tf, 0, 1) && at(tf.fixtures[0].outline[0], 13, 9) && at(tf.fixtures[0].outline[1], 13, 13) && at(tf.fixtures[0].outline[2], 11, 13));
+  ok('and back again', fpTurnFixture(tf, 0, -1) && at(tf.fixtures[0].outline[0], 10, 10) && at(tf.fixtures[0].outline[2], 14, 12));
   ok('a wood stove is a kind of fixture that is kept on open', plain(fpCleanDetail({ ...plain(d3), fixtures: [{ kind: 'woodstove', outline: plain(d3.fixtures[0].outline) }] })).fixtures[0].kind === 'woodstove');
   ok('none of it changes the area', shapeArea(h3) === before2);
 

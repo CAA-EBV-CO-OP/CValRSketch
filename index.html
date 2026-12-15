@@ -2040,6 +2040,7 @@ function planDo(act, arg) {
     if (typed === null) return;
     ok = planApply(s.sh, d => fpRenameRoom(d, s.i, typed));
   }
+  else if (act === 'fixtureTurn') ok = planApply(s.sh, d => fpTurnFixture(d, s.i, +arg));
   else if (act === 'fixtureMove') {
     const typed = prompt('How far and which way: a distance, then r, l, u or d (right, left, up, down on the screen).\nFor example  6" r  or  1\'2 u');
     if (typed === null) return;
@@ -2072,6 +2073,7 @@ function sidebarPlan() {
       <div>${btn('roomName', 'Rename…')}${btn('delete', 'Delete')}</div>`;
   else if (s && s.type === 'fixture') body = `<h2 style="margin-top:12px;">${FIXTURE_NAMES[s.item.kind] || 'Fixture'} · ${formatLength(fpFixtureSize(s.item).w)} × ${formatLength(fpFixtureSize(s.item).depth)}</h2>
       <div class="help">Drag it to move it. Drag a square handle to move that side.</div>
+      <div>${btn('fixtureTurn', '↺ Turn 90°', -1)}${btn('fixtureTurn', '↻ Turn 90°', 1)}</div>
       <div>${btn('fixtureMove', 'Move by…')}${btn('fixtureSize', 'Set width…', 'w')}${btn('fixtureSize', 'Set depth…', 'd')}</div>
       <div class="help">Draw it as:</div><div>${Object.keys(FIXTURE_NAMES).map(k => btn('fixtureKind', FIXTURE_NAMES[k], k, k === s.item.kind)).join('')}</div>
       <div style="margin-top:6px;">${btn('delete', 'Delete')}</div>`;
