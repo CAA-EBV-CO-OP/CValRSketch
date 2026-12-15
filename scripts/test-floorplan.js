@@ -197,6 +197,9 @@ const scan = () => ({
   ok('an interior wall carrying on from the end of an outside wall is still drawn', jogPlan.walls.length === 1 && near(jogPlan.walls[0].a.x, 0.5, 1e-9), JSON.stringify(jogPlan.walls));
   const through = plain(fpWallPlan({ points: ell.map(p => ({ ...p })), detail: { lines: [{ a: { x: 0.5, y: 9.7 }, b: { x: 19.5, y: 9.7 }, kind: 'wall' }] } }, [], 0.5, 0.375));
   ok('a wall that is outside wall for part of its length is drawn as a wall for the rest', through.walls.length === 1 && near(Math.min(through.walls[0].a.x, through.walls[0].b.x), 0.5, 1e-9) && near(Math.max(through.walls[0].a.x, through.walls[0].b.x), 9.15, 0.01), JSON.stringify(through.walls));
+  const sq30 = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 20 }, { x: 0, y: 20 }];
+  const inset = plain(fpWallPlan({ points: sq30, detail: { lines: [{ a: { x: 2, y: 1.2 }, b: { x: 14, y: 1.2 }, kind: 'wall' }, { a: { x: 5, y: 1.2 }, b: { x: 8, y: 1.2 }, kind: 'window' }, { a: { x: 2, y: 3 }, b: { x: 14, y: 3 }, kind: 'wall' }] } }, [], 0.5, 0.375));
+  ok('a scanned wall a foot inside an outside wall is that outside wall, and its window goes with it', inset.walls.length === 1 && near(inset.walls[0].a.y, 3, 1e-9) && inset.openings[0].outside === true && near(inset.openings[0].a.y, 0.25, 1e-9), JSON.stringify(inset));
   const curvy = area(); curvy.arcs = { 0: 2 };
   ok('an area with a curved wall gets no band', fpWallPlan(curvy, [], 0.5, 0.375).inner === null);
   const withT = area(); withT.detail = fpDetailFromScan(f.detail, p => ({ x: p.x + 100, y: p.y + 50 }), withT.points, 0.5, 0.375);

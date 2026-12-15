@@ -533,6 +533,10 @@ const FP_SHARED_TOL = 0.01;       // feet (about 1/8"): outlines this close are 
 const FP_DEFAULT_EXT = 6 / 12;    // outside wall, feet
 const FP_DEFAULT_INT = 4.5 / 12;  // interior wall, feet
 const FP_FACE_SLACK = 0.35;       // feet a scanned inside face may sit off where the thickness puts it
+// A scanned wall running along an outside wall this close to the outline IS that
+// outside wall: the outline was taped or squared up and the scan sits a little
+// inside it. No room is this shallow, so nothing real is lost by merging them.
+const FP_SAME_WALL = 2;
 
 const fpSigned = ps => ps.reduce((a, p, i) => a + p.x * ps[(i + 1) % ps.length].y - ps[(i + 1) % ps.length].x * p.y, 0) / 2;
 
@@ -688,7 +692,7 @@ function fpWallPlan(shape, bare, ext, int) {
       const p = f.pts[i], e = f.dir[i], nrm = f.inward[i];
       if (Math.abs(u.x * e.y - u.y * e.x) > 0.2) continue;                          // not along this wall
       const offA = (a.x - p.x) * nrm.x + (a.y - p.y) * nrm.y, offB = (b.x - p.x) * nrm.x + (b.y - p.y) * nrm.y;
-      if (Math.min(offA, offB) < -FP_FACE_SLACK || Math.max(offA, offB) > reach) continue;
+      if (Math.min(offA, offB) < -FP_FACE_SLACK || Math.max(offA, offB) > Math.max(reach, FP_SAME_WALL)) continue;
       const sA = (a.x - p.x) * e.x + (a.y - p.y) * e.y, sB = (b.x - p.x) * e.x + (b.y - p.y) * e.y;
       // Beside the wall, not along it. A wall that only meets the end of this side
       // (an interior wall carrying on past a jog) is not along it either.
