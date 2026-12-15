@@ -12,8 +12,8 @@ const root = path.join(__dirname, '..');
 const ctx = { console, Math, JSON };
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(root, 'core.js'), 'utf8') + '\n' + fs.readFileSync(path.join(root, 'floorplan.js'), 'utf8') +
-  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS };', ctx);
-const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS } = ctx.api;
+  ';this.api = { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT };', ctx);
+const { rotateSketchParts, cleanLoadedProject, shapeArea, rebuildSegments, fpDetailFromScan, fpCleanDetail, fpFollow, fpTransform, fpSplitDetail, fpMergeDetail, fpDoorSymbol, fpWrapWords, SETTINGS_DEFAULTS, fpInsetWalls, fpSharedWalls, fpWallRank, fpWallPlan, FP_DEFAULT_EXT, FP_DEFAULT_INT } = ctx.api;
 const plain = v => JSON.parse(JSON.stringify(v));
 
 let failed = 0;
@@ -158,6 +158,39 @@ const scan = () => ({
   ok('a swing door is a leaf and a quarter circle', /^M0 0 L0 30 M30 0 A30 30 0 0 [01] 0 30$/.test(swing.d) && swing.dash === null, swing.d);
   ok('a garage door is one dashed line', fpDoorSymbol({ hinge: 'a', side: 1, style: 'overhead' }, { x: 0, y: 0 }, { x: 100, y: 0 }).dash === '6,4');
   ok('a long room name wraps between words', plain(fpWrapWords('Primary Bedroom Closet', 60, t => t.length * 6)).join('|') === 'Primary|Bedroom|Closet');
+
+  // ---- 8. Wall thickness (drawing only)
+  const polyArea = p => Math.abs(p.reduce((s, q, i) => s + q.x * p[(i + 1) % p.length].y - p[(i + 1) % p.length].x * q.y, 0) / 2);
+  const box = (x, y, w, h) => [{ x, y }, { x: x + w, y }, { x: x + w, y: y + h }, { x, y: y + h }];
+  const in6 = plain(fpInsetWalls(box(0, 0, 31, 21), 0.5, []));
+  ok('6 in walls inside a 31 x 21 outline leave 30 x 20', in6.length === 4 && near(polyArea(in6), 600, 1e-6), JSON.stringify(in6));
+  ok('the same either way round', near(polyArea(plain(fpInsetWalls(box(0, 0, 31, 21).reverse(), 0.5, []))), 600, 1e-6));
+  ok('a closing point repeated is no extra wall', plain(fpInsetWalls([...box(0, 0, 31, 21), { x: 0, y: 0 }], 0.5, [])).length === 4);
+  ok('walls thicker than the room: no band', fpInsetWalls(box(0, 0, 4, 4), 2.5, []) === null && fpInsetWalls(box(0, 0, 4, 4), 0, []) === null);
+  const ell = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 10, y: 10 }, { x: 10, y: 20 }, { x: 0, y: 20 }];
+  ok('an L-shape keeps its six corners, all 6 in in', plain(fpInsetWalls(ell, 0.5, [])).length === 6 && near(polyArea(plain(fpInsetWalls(ell, 0.5, []))), 300 - (80 * 0.5 - 4 * 0.25), 1e-6));
+  const house = box(0, 0, 30, 20), garage = box(30, 5, 20, 15);
+  const shared = plain(fpSharedWalls(house, garage));
+  ok('house and garage share 15 ft of the house wall', shared.length === 1 && shared[0].wall === 1 && near(shared[0].from, 5, 1e-9) && near(shared[0].to, 20, 1e-9), JSON.stringify(shared));
+  ok('areas laid one over the other share nothing', fpSharedWalls(house, box(0, 0, 30, 20)).length === 0);
+  const gBare = plain(fpInsetWalls(garage, 0.5, [house]));
+  ok('the garage leaves the shared wall to the house', gBare.some(p => near(p.x, 30, 1e-9)) && near(polyArea(gBare), 19.5 * 14, 1e-6), JSON.stringify(gBare));
+  ok('living keeps the wall over a garage, finished over unfinished', fpWallRank('living') > fpWallRank('garage') && fpWallRank('finished') > fpWallRank('unfinished'));
+
+  const planned = plain(fpWallPlan(area(), [], 0.5, 0.375));
+  ok('the four scanned outside walls become the band, not walls again', planned.walls.length === 1 && planned.inner.length === 4 && near(polyArea(planned.inner), 600, 1));
+  const win = planned.openings.find(o => o.kind === 'window'), dr = planned.openings.find(o => o.kind === 'door');
+  const topY = Math.min(...corners.map(p => p.y));
+  ok('a window in an outside wall sits in the middle of the band', win.outside === true && near(win.t, 0.5, 1e-9) && near(win.a.y, topY + 0.25, 0.02) && near(Math.abs(win.b.x - win.a.x), 4, 0.05), JSON.stringify(win));
+  ok('a door in an interior wall stays on its wall, at the interior thickness', dr.outside === false && near(dr.t, 0.375, 1e-9) && dr.hinge === 'a' && near(Math.hypot(dr.b.x - dr.a.x, dr.b.y - dr.a.y), 2.667, 0.01));
+  const curvy = area(); curvy.arcs = { 0: 2 };
+  ok('an area with a curved wall gets no band', fpWallPlan(curvy, [], 0.5, 0.375).inner === null);
+  const withT = area(); withT.detail = fpDetailFromScan(f.detail, p => ({ x: p.x + 100, y: p.y + 50 }), withT.points, 0.5, 0.375);
+  const kept = plain(cleanLoadedProject(plain({ shapes: [withT], segments: [] }))).shapes[0].detail;
+  ok('wall thickness is saved with the detail', kept.ext === 0.5 && kept.int === 0.375);
+  ok('a silly thickness is dropped on open', !('ext' in plain(fpCleanDetail({ ...plain(withT.detail), ext: 40, int: -1 }))) && !('int' in plain(fpCleanDetail({ ...plain(withT.detail), ext: 'thick', int: -1 }))));
+  ok('walls are solid by default, 6 in outside and 4.5 in inside', SETTINGS_DEFAULTS.wallStyle === 'solid' && FP_DEFAULT_EXT === 0.5 && FP_DEFAULT_INT === 0.375);
+  ok('thickness changes no area', shapeArea(withT) === shapeArea(bare));
 
   console.log(failed ? `\n${failed} FAILED` : '\nall passed');
   process.exit(failed ? 1 : 0);

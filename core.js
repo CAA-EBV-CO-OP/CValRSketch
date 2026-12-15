@@ -50,6 +50,7 @@ const SETTINGS_DEFAULTS = {
   ghostOpacity: 0.45,
   exportIncludeTitle: true,
   exportIncludeLegend: true,
+  wallStyle: 'solid',      // floor plan walls: 'solid' | 'double' (both at wall thickness) | 'line' (thin coloured single lines)
   showDetail: true,        // floor plan detail (interior walls, doors, windows, room names, stairs) on areas that have it
   exportPageSize: 'auto',  // 'auto' | 'letter-portrait' | 'letter-landscape'
   exportLayout: 'active',  // 'active' (live canvas) | 'horizontal' | 'vertical' (every floor as its own panel)

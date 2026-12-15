@@ -410,6 +410,8 @@
   .floor-menu .elmenu-err { color: #c53030; font-size: 11px; max-width: 220px; }
   .floor-menu .elmenu-err:empty { display: none; }
   @media print { .floor-menu, #rotate-notice { display: none; } }
+  #floor-bar .plan-switch { display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; font-size: 11px; color: #444; }
+  html #floor-bar .plan-switch button.on { background: #2b6cb0; border-color: #2b6cb0; color: #fff; }
   .floor-menu .hint { padding: 4px 8px 0; font-size: 10px; color: #888; }
   .gallery-frame { fill: #fff; stroke: #c0c8d0; stroke-width: 1.5; cursor: pointer; }
   .gallery-panel:hover .gallery-frame { stroke: #2b6cb0; stroke-width: 2.5; }
@@ -570,6 +572,11 @@
   html[data-theme="dark"] #canvas-wrap #canvas [fill="#0a7c7f"] { fill: #6fe0e2; }
   html[data-theme="dark"] #canvas-wrap #canvas :is(.fp-wall, .fp-path) { stroke: #aab6c2; }
   html[data-theme="dark"] #canvas-wrap #canvas .fp-tread { stroke: #7c8894; }
+  html[data-theme="dark"] #canvas-wrap #canvas .fp-ink { stroke: #e3e8ee; }
+  html[data-theme="dark"] #canvas-wrap #canvas .fp-ink-fill { fill: #e3e8ee; }
+  html[data-theme="dark"] #canvas-wrap #canvas .fp-paper { stroke: #14181d; }
+  html[data-theme="dark"] #canvas-wrap #canvas .fp-paper-fill { fill: #14181d; }
+  html[data-theme="dark"] #floor-bar .plan-switch { color: var(--muted); }
   html[data-theme="dark"] #canvas-wrap #canvas .fp-text { fill: #cfd6dd; }
   html[data-theme="dark"] #canvas-wrap #canvas .fp-door { stroke: #f0a14a; }
   html[data-theme="dark"] #canvas-wrap #canvas .fp-entrance { stroke: #ff8a8a; }
@@ -667,6 +674,9 @@
   <span class="rotate-building" title="Turn every shape, note and measurement of the building on the canvas by a quarter turn; you are asked about other floors">Rotate building:
     <button class="small-btn" id="btn-rotate-ccw" onclick="rotateSketch('building', -1)" title="Rotate the building 90° counter-clockwise">&#8634; 90°</button>
     <button class="small-btn" id="btn-rotate-cw" onclick="rotateSketch('building', 1)" title="Rotate the building 90° clockwise">&#8635; 90°</button></span>
+  <span class="plan-switch" id="plan-switch" style="display:none;" title="Basic: outlines and areas only. Detailed: the floor plan too (interior walls, doors, windows, room names, stairs). The area figures are the same either way.">Plan:
+    <button class="small-btn" id="btn-plan-basic" onclick="setPlanDetail(false)">Basic</button>
+    <button class="small-btn" id="btn-plan-detailed" onclick="setPlanDetail(true)">Detailed</button></span>
   <label class="mark-box" id="mark-box" title="Mark the building on the canvas for deletion; delete all marked buildings at once from here or the gallery"><input type="checkbox" id="mark-current" onchange="toggleMark(viewBuildingOrAll(), this.checked)"> Mark for deletion</label>
   <button class="small-btn danger" id="btn-delete-current" style="display:none;" onclick="deleteBuilding(viewBuildingOrAll())" title="Delete the building on the canvas — the one you are looking at — with its shapes">Delete this building&hellip;</button>
   <button class="small-btn danger" id="btn-delete-marked" style="display:none;" onclick="deleteMarkedBuildings()">Delete marked</button>
@@ -1445,6 +1455,14 @@ function render() {
     b.classList.toggle('active', b.dataset.mode === state.mode);
   });
   svg.classList.toggle('split-mode', state.mode === 'split');
+  // The Basic / Detailed switch is offered once any area has floor plan detail.
+  const planSw = document.getElementById('plan-switch');
+  if (planSw) {
+    const on = state.settings.showDetail !== false;
+    planSw.style.display = state.shapes.some(s => s.detail) ? '' : 'none';
+    document.getElementById('btn-plan-basic').classList.toggle('on', !on);
+    document.getElementById('btn-plan-detailed').classList.toggle('on', on);
+  }
   svg.classList.toggle('measuring', !!state.offsetPick);
   syncHelpTopic();
   const mb = document.getElementById('btn-measure');
@@ -1788,11 +1806,55 @@ const DETAIL_STYLE = {
   window:  { stroke: '#2b7bb9', 'stroke-width': 4 },
   opening: { stroke: '#7c3aed', 'stroke-width': 2.5, 'stroke-dasharray': '5,3' },
 };
+const WALL_STYLES = { solid: 'Solid', double: 'Double line', line: 'Single line, coloured' };
 function detailShowing(sh) { return !!(sh.detail && state.settings.showDetail !== false); }
+// Walls at their thickness (Settings: Solid or Double line). The outside walls are a
+// band in from the outline, interior walls a stroke as wide as the wall, and each door,
+// window and opening is a gap cut through its wall with its symbol in it. Ink and paper
+// only, the way a plan prints.
+function renderDetailWalls(sh, W, style, quiet) {
+  const dt = sh.detail, INK = '#222', PAPER = '#fff', solid = style === 'solid';
+  const o = W({ x: 0, y: 0 }), u = W({ x: 1, y: 0 }), px = Math.hypot(u.x - o.x, u.y - o.y);   // screen px per foot
+  const bld = s => s.building || DEFAULT_BUILDING;
+  const first = s => fpWallRank(s.type) > fpWallRank(sh.type) || (fpWallRank(s.type) === fpWallRank(sh.type) && s.id < sh.id);
+  const bare = state.shapes.filter(s => s !== sh && s.detail && s.floor === sh.floor && bld(s) === bld(sh) && first(s)).map(s => s.points);
+  const plan = fpWallPlan(sh, bare, dt.ext || FP_DEFAULT_EXT, dt.int || FP_DEFAULT_INT);
+  const line = (a, b, attrs) => quiet(addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, ...attrs }));
+  const w = Math.max((dt.int || FP_DEFAULT_INT) * px, 2), open = !solid && w >= 4;
+  const ring = pts => 'M' + pts.map(p => { const q = W(p); return q.x + ' ' + q.y; }).join(' L') + ' Z';
+  // Double line: every wall in ink, then the band, then every wall again in paper a
+  // little narrower, so walls run into each other and into the outside wall with no
+  // line across the join.
+  plan.walls.forEach(l => line(W(l.a), W(l.b), { stroke: INK, 'stroke-width': w, 'stroke-linecap': 'square', class: 'fp-ink' }));
+  if (plan.inner) quiet(addEl('path', { d: ring(plan.outer) + ' ' + ring(plan.inner), 'fill-rule': 'evenodd', fill: solid ? INK : PAPER, stroke: INK, 'stroke-width': 1,
+    class: solid ? 'fp-ink fp-ink-fill' : 'fp-ink fp-paper-fill' }));
+  if (open) plan.walls.forEach(l => line(W(l.a), W(l.b), { stroke: PAPER, 'stroke-width': w - 2, 'stroke-linecap': 'square', class: 'fp-paper' }));
+  for (const op of plan.openings) {
+    const a = W(op.a), b = W(op.b), L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 0.5) continue;
+    const nx = -(b.y - a.y) / L, ny = (b.x - a.x) / L, h = Math.max(op.t * px, 2) / 2;
+    const at = (p, k) => (p.x + nx * h * k) + ' ' + (p.y + ny * h * k);
+    line(a, b, { stroke: PAPER, 'stroke-width': 2 * h + 2, class: 'fp-paper' });
+    let d = 'M' + at(a, 1) + ' L' + at(a, -1) + ' M' + at(b, 1) + ' L' + at(b, -1);                       // the jambs
+    if (op.kind === 'window') d += ' M' + at(a, 1) + ' L' + at(b, 1) + ' M' + at(a, -1) + ' L' + at(b, -1) + ' M' + at(a, 0) + ' L' + at(b, 0);
+    quiet(addEl('path', { d, fill: 'none', stroke: INK, 'stroke-width': 1, class: 'fp-ink' }));
+    if (op.hinge && op.kind !== 'window') {
+      const sym = fpDoorSymbol(op, a, b);
+      if (sym.d) quiet(addEl('path', { d: sym.d, fill: 'none', stroke: INK, 'stroke-width': 1, class: 'fp-ink', ...(sym.dash ? { 'stroke-dasharray': sym.dash } : {}) }));
+    }
+  }
+}
+function setPlanDetail(on) {
+  state.settings.showDetail = !!on;
+  saveSettings();
+  render();
+}
 function renderDetail(sh, W) {
   const quiet = el => { el.style.pointerEvents = 'none'; return el; };
   const dt = sh.detail;
-  for (const l of dt.lines || []) {
+  const style = WALL_STYLES[state.settings.wallStyle] ? state.settings.wallStyle : 'solid';
+  if (style !== 'line') renderDetailWalls(sh, W, style, quiet);
+  else for (const l of dt.lines || []) {
     const a = W(l.a), b = W(l.b);
     quiet(addEl('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, 'stroke-linecap': 'round', class: 'fp-' + l.kind, ...(DETAIL_STYLE[l.kind] || DETAIL_STYLE.wall) }));
     if (l.hinge && (l.kind === 'door' || l.kind === 'entrance')) {
@@ -6913,6 +6975,13 @@ function openSettings() {
         ${settingRow('autosaveToFile', 'Autosave to the current file after Save As / Load (Chrome/Edge)')}
       </div>
       <div style="margin-top:14px;">
+        <label style="font-size:12px;" title="How walls are drawn in a detailed floor plan. Solid and Double line draw each wall at its thickness, in black; Single line is the thin coloured working view.">Floor plan walls:
+          <select id="set-wall-style" style="margin-left:8px;">
+            ${Object.entries(WALL_STYLES).map(([k, n]) => `<option value="${k}"${(WALL_STYLES[s.wallStyle] ? s.wallStyle : 'solid') === k ? ' selected' : ''}>${n}</option>`).join('')}
+          </select>
+        </label>
+      </div>
+      <div style="margin-top:10px;">
         <label style="font-size:12px;">Default length-edit mode:
           <select id="set-default-mode" style="margin-left:8px;">
             <option value="stretch-end"${s.defaultLengthEditMode==='stretch-end'?' selected':''}>Move end vertex</option>
@@ -7048,6 +7117,7 @@ function applySettings() {
     state.settings[k] = document.getElementById('set-'+k).checked;
   });
   state.settings.defaultLengthEditMode = document.getElementById('set-default-mode').value;
+  state.settings.wallStyle = document.getElementById('set-wall-style').value;
   state.settings.autoCloseFeet = parseFloat(document.getElementById('set-close').value) || 0.05;
   state.settings.ghostOpacity = parseFloat(document.getElementById('set-ghost-opacity').value) || 0.45;
   const th = document.getElementById('set-theme');
@@ -8112,7 +8182,10 @@ function openExportPreview() {
       </label>
       <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="prev-title" ${s.exportIncludeTitle?'checked':''}> Title</label>
       <label style="display:flex; align-items:center; gap:5px;"><input type="checkbox" id="prev-legend" ${s.exportIncludeLegend?'checked':''}> Legend</label>
-      ${state.shapes.some(sh => sh.detail) ? `<label style="display:flex; align-items:center; gap:5px;" title="Detailed plan: interior walls, doors, windows, room names and stairs. Off: basic plan, outline only. The area figures are the same either way."><input type="checkbox" id="prev-detail" ${s.showDetail !== false ? 'checked' : ''}> Floor plan detail</label>` : ''}
+      ${state.shapes.some(sh => sh.detail) ? `<label style="display:flex; align-items:center; gap:5px;" title="Detailed plan: interior walls, doors, windows, room names and stairs. Off: basic plan, outline only. The area figures are the same either way."><input type="checkbox" id="prev-detail" ${s.showDetail !== false ? 'checked' : ''}> Floor plan detail</label>
+      <label title="How walls are drawn in the floor plan: each at its thickness in solid black or as a double line, or thin coloured single lines.">Walls:
+        <select id="prev-walls" style="margin-left:6px;">${Object.entries(WALL_STYLES).map(([k, n]) => `<option value="${k}"${(WALL_STYLES[s.wallStyle] ? s.wallStyle : 'solid') === k ? ' selected' : ''}>${n}</option>`).join('')}</select>
+      </label>` : ''}
       <label style="display:flex; align-items:center; gap:6px;" title="Size of wall lengths and area labels on the sheet (same as Label size on the toolbar)">Text size
         <input type="range" id="prev-font" min="0.6" max="3" step="0.1" style="width:120px;">
         <span id="prev-font-val" style="min-width:34px;"></span></label>
@@ -8163,6 +8236,7 @@ function openExportPreview() {
     s.exportIncludeTitle = div.querySelector('#prev-title').checked;
     s.exportIncludeLegend = div.querySelector('#prev-legend').checked;
     if (div.querySelector('#prev-detail')) s.showDetail = div.querySelector('#prev-detail').checked;
+    if (div.querySelector('#prev-walls')) s.wallStyle = div.querySelector('#prev-walls').value;
     s.ghostDimFloors = [...div.querySelectorAll('[data-dimfloor]')]
       .filter(cb => cb.checked && !cb.disabled).map(cb => cb.dataset.dimfloor);
     saveSettings();
@@ -8281,6 +8355,7 @@ function openExportPreview() {
   div.querySelector('#prev-title').addEventListener('change', draw);
   div.querySelector('#prev-legend').addEventListener('change', draw);
   if (div.querySelector('#prev-detail')) div.querySelector('#prev-detail').addEventListener('change', draw);
+  if (div.querySelector('#prev-walls')) div.querySelector('#prev-walls').addEventListener('change', draw);
   div.querySelectorAll('[data-dimfloor]').forEach(cb => cb.addEventListener('change', draw));
   if (bSel) bSel.addEventListener('change', draw);
   const saveAll = async (fmt) => {
@@ -9398,7 +9473,9 @@ function pdfImportToSketch(res, picked) {
       shapes.push(sh);
       // A scan's interior comes in as floor plan detail on the area: drawn, never counted.
       if (r.f.detail) {
-        const dt = fpDetailFromScan(r.f.detail, p => ({ x: p.x - ox + nextX, y: p.y - oy }), sh.points);
+        // Outside wall thickness as the scan's outline used it (the middle of its sides), for drawing the walls.
+        const ins = (r.f.sides || []).map(s => s.inches).filter(v => v > 0).sort((a, b) => a - b);
+        const dt = fpDetailFromScan(r.f.detail, p => ({ x: p.x - ox + nextX, y: p.y - oy }), sh.points, ins.length ? ins[ins.length >> 1] / 12 : FP_DEFAULT_EXT, FP_DEFAULT_INT);
         if (dt) sh.detail = dt;
       }
     });

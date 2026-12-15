@@ -10,7 +10,8 @@
 //   { lines:  [{ a, b, kind, hinge?, side?, style? }],   kind: wall | door | entrance | window | opening
 //     rooms:  [{ x, y, name }],
 //     stairs: { pieces: [{ outline: [pt], treads: [[pt, pt]] }], paths: [{ points: [pt], label }] },
-//     ref:    [pt] }
+//     ref:    [pt],
+//     ext, int: thickness of the outside and the interior walls, feet (optional) }
 // Every point is in world feet, like shape.points. The detail is drawing only:
 // nothing here is read by shapeArea() or the totals, so an area figure is the
 // same with the detail on, off or deleted.
@@ -32,7 +33,7 @@ function fpIsPoint(p) {
 // Detail as read from a scan (lidar-import.mjs, one floor) -> shape.detail.
 // `toWorld` maps the importer's plan point to where the area was put;
 // `corners` are the new area's points.
-function fpDetailFromScan(src, toWorld, corners) {
+function fpDetailFromScan(src, toWorld, corners, ext, int) {
   const pt = p => { const q = toWorld(p); return { x: +q.x.toFixed(4), y: +q.y.toFixed(4) }; };
   const st = (src && src.stairs) || {};
   return fpCleanDetail({
@@ -46,6 +47,7 @@ function fpDetailFromScan(src, toWorld, corners) {
       paths: (st.paths || []).map(p => ({ points: p.points.map(pt), label: p.label })),
     },
     ref: corners.map(p => ({ x: p.x, y: p.y })),
+    ext, int,
   });
 }
 
@@ -77,6 +79,7 @@ function fpCleanDetail(d) {
   if (!lines.length && !rooms.length && !pieces.length && !paths.length) return undefined;
   const out = { lines, rooms, stairs: { pieces, paths } };
   if (list(d.ref).length && d.ref.every(fpIsPoint)) out.ref = d.ref.map(q => ({ x: q.x, y: q.y }));
+  ['ext', 'int'].forEach(k => { if (typeof d[k] === 'number' && d[k] > 0 && d[k] <= 3) out[k] = d[k]; });
   return out;
 }
 
@@ -146,7 +149,7 @@ function fpSplitDetail(d, ptsA, ptsB) {
     lines: (copy.lines || []).filter(l => inB(fpMid([l.a, l.b])) === toB),
     rooms: (copy.rooms || []).filter(r => inB(r) === toB),
     stairs: { pieces: (st.pieces || []).filter(p => inB(fpMid(p.outline)) === toB), paths: (st.paths || []).filter(p => inB(fpMid(p.points)) === toB) },
-    ref: toB ? ptsB : ptsA,
+    ref: toB ? ptsB : ptsA, ext: copy.ext, int: copy.int,
   });
   return { a: part(false), b: part(true) };
 }
@@ -159,7 +162,7 @@ function fpMergeDetail(d1, d2, corners) {
     lines: parts.flatMap(d => d.lines || []),
     rooms: parts.flatMap(d => d.rooms || []),
     stairs: { pieces: parts.flatMap(d => (d.stairs || {}).pieces || []), paths: parts.flatMap(d => (d.stairs || {}).paths || []) },
-    ref: corners,
+    ref: corners, ext: parts[0].ext, int: parts[0].int,
   });
 }
 
@@ -240,6 +243,197 @@ function fpWrapWords(text, width, measure) {
   return lines.length ? lines : [''];
 }
 
+// ===== Wall thickness =====
+// For the look of the drawing only. Outlines are measured to the outside face
+// (ANSI Z765), so an outside wall's thickness is drawn inward from the outline
+// and an interior wall's is centred on its line. Nothing here changes an area.
+//
+// fpFrame, fpSharedStretches, fpSharedWalls, fpInsetWalls and fpWallRank are
+// adapted from appraiser-sketch (src/geometry/thickness.ts),
+// https://github.com/LongTrailAppraisal/appraiser-sketch, MIT License,
+// Copyright (c) 2026 robert. The licence text is in the NOTICE file.
+
+const FP_SHARED_TOL = 0.01;       // feet (about 1/8"): outlines this close are the same wall line
+const FP_DEFAULT_EXT = 6 / 12;    // outside wall, feet
+const FP_DEFAULT_INT = 4.5 / 12;  // interior wall, feet
+const FP_FACE_SLACK = 0.35;       // feet a scanned inside face may sit off where the thickness puts it
+
+const fpSigned = ps => ps.reduce((a, p, i) => a + p.x * ps[(i + 1) % ps.length].y - ps[(i + 1) % ps.length].x * p.y, 0) / 2;
+
+// An outline with repeated points dropped, and each wall's direction, length and inward side.
+function fpFrame(poly) {
+  const pts = poly.filter((p, i) => {
+    const q = poly[(i + poly.length - 1) % poly.length];
+    return Math.hypot(p.x - q.x, p.y - q.y) > 1e-9;
+  });
+  if (pts.length < 3) return null;
+  const area = fpSigned(pts);
+  if (Math.abs(area) < 1e-9) return null;
+  const turn = area > 0 ? 1 : -1;
+  const n = pts.length;
+  const len = pts.map((p, i) => Math.hypot(pts[(i + 1) % n].x - p.x, pts[(i + 1) % n].y - p.y));
+  const dir = pts.map((p, i) => ({ x: (pts[(i + 1) % n].x - p.x) / len[i], y: (pts[(i + 1) % n].y - p.y) / len[i] }));
+  const inward = dir.map(d => ({ x: -d.y * turn, y: d.x * turn }));
+  return { pts, area, turn, dir, len, inward };
+}
+
+// For each wall of f, the stretches (distances along it) that run along a wall
+// of g with the two insides on opposite sides: a wall the two outlines share.
+function fpSharedStretches(f, g) {
+  return f.pts.map((p, i) => {
+    const d = f.dir[i], out = [];
+    for (let j = 0; j < g.pts.length; j++) {
+      const e = g.dir[j];
+      if (Math.abs(d.x * e.y - d.y * e.x) > 1e-6) continue;                                   // not parallel
+      if (f.inward[i].x * g.inward[j].x + f.inward[i].y * g.inward[j].y > 0) continue;         // same side
+      const a = g.pts[j], b = g.pts[(j + 1) % g.pts.length];
+      if (Math.abs(d.x * (a.y - p.y) - d.y * (a.x - p.x)) > FP_SHARED_TOL) continue;           // parallel but apart
+      const s0 = (a.x - p.x) * d.x + (a.y - p.y) * d.y, s1 = (b.x - p.x) * d.x + (b.y - p.y) * d.y;
+      const lo = Math.max(0, Math.min(s0, s1)), hi = Math.min(f.len[i], Math.max(s0, s1));
+      if (hi - lo > FP_SHARED_TOL) out.push([lo, hi]);
+    }
+    return out;
+  });
+}
+
+// The stretches of poly's walls shared with other: [{ wall, from, to }].
+function fpSharedWalls(poly, other) {
+  const f = fpFrame(poly), g = fpFrame(other);
+  if (!f || !g) return [];
+  return fpSharedStretches(f, g).flatMap((spans, wall) => spans.map(([from, to]) => ({ wall, from, to })));
+}
+
+// Which of two areas draws the wall they share: the higher number does, so the
+// wall is drawn once. Living space keeps it over a garage, finished over unfinished.
+function fpWallRank(type) {
+  return (type === 'living' || type === 'upper' || type === 'finished' ? 2 : 0) + (type === 'unfinished' ? 0 : 1);
+}
+
+// The inside face of an outline's walls: the polygon t in from every side, with
+// no thickness where a wall runs along one of the `bare` outlines (neighbours
+// that draw the shared wall themselves). A wall only partly shared is thick up
+// to where the neighbour starts and ends square there. Null when the outline
+// is too small for walls that thick or there is no wall left to draw.
+function fpInsetWalls(poly, t, bare) {
+  const f = fpFrame(poly);
+  if (!f || !(t > 0)) return null;
+  const n = f.pts.length;
+  const spans = f.pts.map(() => []);
+  for (const other of bare || []) {
+    const g = fpFrame(other);
+    if (g) fpSharedStretches(f, g).forEach((s, i) => spans[i].push(...s));
+  }
+  // Cut each wall where it changes between thick and bare.
+  const pts = [], thick = [];
+  for (let i = 0; i < n; i++) {
+    const p = f.pts[i], d = f.dir[i], len = f.len[i];
+    const cuts = [0, len];
+    for (const [lo, hi] of spans[i]) cuts.push(lo, hi);
+    cuts.sort((a, b) => a - b);
+    let last = -1;
+    for (let c = 0; c + 1 < cuts.length; c++) {
+      const from = cuts[c], to = cuts[c + 1];
+      if (to - from <= FP_SHARED_TOL) continue;
+      const mid = (from + to) / 2;
+      const w = spans[i].some(([lo, hi]) => mid > lo && mid < hi) ? 0 : t;
+      if (w === last) continue;
+      pts.push(from <= FP_SHARED_TOL ? p : { x: p.x + d.x * from, y: p.y + d.y * from });
+      thick.push(w);
+      last = w;
+    }
+    if (last === -1) { pts.push(p); thick.push(t); }   // a wall shorter than the tolerance: keep it, thick
+  }
+  if (thick.every(w => w === 0)) return null;
+
+  const m = pts.length;
+  const dir = pts.map((p, i) => { const q = pts[(i + 1) % m], len = Math.hypot(q.x - p.x, q.y - p.y); return { x: (q.x - p.x) / len, y: (q.y - p.y) / len }; });
+  const inward = dir.map(d => ({ x: -d.y * f.turn, y: d.x * f.turn }));
+  const out = [];
+  for (let i = 0; i < m; i++) {
+    const p = pts[i], k = (i + m - 1) % m;             // k: the wall arriving at this corner
+    const d0 = dir[k], d1 = dir[i], t0 = thick[k], t1 = thick[i];
+    const a = { x: p.x + inward[k].x * t0, y: p.y + inward[k].y * t0 };
+    const b = { x: p.x + inward[i].x * t1, y: p.y + inward[i].y * t1 };
+    const cross = d0.x * d1.y - d0.y * d1.x;
+    if (Math.abs(cross) < 1e-9) {
+      if (Math.abs(t0 - t1) > 1e-12) out.push(a);      // walls in line: where the thickness changes the wall ends square
+      out.push(b);
+      continue;
+    }
+    const s = ((b.x - a.x) * d1.y - (b.y - a.y) * d1.x) / cross;
+    let c = { x: a.x + d0.x * s, y: a.y + d0.y * s };  // where the two inside faces meet
+    // A very sharp corner would throw the point far off: hold it within a few thicknesses.
+    const reach = Math.hypot(c.x - p.x, c.y - p.y), far = 4 * Math.max(t0, t1);
+    if (reach > far) c = far > 0 ? { x: p.x + (c.x - p.x) * far / reach, y: p.y + (c.y - p.y) * far / reach } : p;
+    out.push(c);
+  }
+  // Walls thicker than the room: nothing left inside, or it has turned inside out.
+  const left = fpSigned(out);
+  if (left * f.turn <= 1e-6 || Math.abs(left) >= Math.abs(f.area)) return null;
+  // Pushed in past the middle from both sides, a face comes out running backwards
+  // (a small square turns right round and still looks the right way up). A short jog
+  // may do that harmlessly; most of the outline doing it means the walls do not fit.
+  if (out.length === m) {
+    let back = 0, all = 0;
+    for (let i = 0; i < m; i++) {
+      const q = out[(i + 1) % m], len = Math.hypot(q.x - out[i].x, q.y - out[i].y);
+      all += len;
+      if ((q.x - out[i].x) * dir[i].x + (q.y - out[i].y) * dir[i].y < 0) back += len;
+    }
+    if (back > all / 2) return null;
+  }
+  return out;
+}
+
+// What to draw for an area's walls at their thickness (world feet):
+//   outer:    the outline's corners (repeats dropped), or null with no outside band
+//   inner:    the inside face of the outside walls; outer + inner is the band
+//   walls:    interior wall centre lines [{ a, b }], each `int` thick
+//   openings: doors, windows and openings [{ a, b, kind, t, outside, hinge?, side?, style? }],
+//             a to b along the middle of the wall they sit in, t that wall's thickness
+// A scan gives the outside walls as lines along their inside face; those are
+// the band, so they are not walls again, and an opening in one is moved out to
+// the middle of the band. `bare` are neighbours' outlines that draw a shared
+// wall themselves. An area with a curved wall gets no band (single lines).
+function fpWallPlan(shape, bare, ext, int) {
+  const d = shape.detail || {};
+  const f = fpFrame(shape.points);
+  const curved = shape.arcs && Object.keys(shape.arcs).length;
+  const inner = f && !curved && ext > 0 ? fpInsetWalls(f.pts, ext, bare) : null;
+  const reach = ext + FP_FACE_SLACK;
+  // The outline wall a line runs along, just inside it: { i, off } (off = how far in), else null.
+  const hostOf = (a, b) => {
+    if (!inner) return null;
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 1e-6) return null;
+    const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    let best = null;
+    for (let i = 0; i < f.pts.length; i++) {
+      const p = f.pts[i], e = f.dir[i], nrm = f.inward[i];
+      if (Math.abs(u.x * e.y - u.y * e.x) > 0.2) continue;                          // not along this wall
+      const offA = (a.x - p.x) * nrm.x + (a.y - p.y) * nrm.y, offB = (b.x - p.x) * nrm.x + (b.y - p.y) * nrm.y;
+      if (Math.min(offA, offB) < -FP_FACE_SLACK || Math.max(offA, offB) > reach) continue;
+      const sA = (a.x - p.x) * e.x + (a.y - p.y) * e.y, sB = (b.x - p.x) * e.x + (b.y - p.y) * e.y;
+      if (Math.max(sA, sB) < -reach || Math.min(sA, sB) > f.len[i] + reach) continue; // beside the wall, not along it
+      const off = (offA + offB) / 2;
+      if (!best || off < best.off) best = { i, off, sA, sB };
+    }
+    return best;
+  };
+  const walls = [], openings = [];
+  for (const l of d.lines || []) {
+    const host = hostOf(l.a, l.b);
+    if (l.kind === 'wall') { if (!host) walls.push({ a: l.a, b: l.b }); continue; }
+    const more = l.hinge ? { hinge: l.hinge, side: l.side, style: l.style } : {};
+    if (!host) { openings.push({ a: l.a, b: l.b, kind: l.kind, t: int, outside: false, ...more }); continue; }
+    const p = f.pts[host.i], e = f.dir[host.i], nrm = f.inward[host.i];
+    const on = s => ({ x: p.x + e.x * s + nrm.x * ext / 2, y: p.y + e.y * s + nrm.y * ext / 2 });
+    openings.push({ a: on(host.sA), b: on(host.sB), kind: l.kind, t: ext, outside: true, ...more });
+  }
+  return { outer: inner ? f.pts : null, inner, walls, openings };
+}
+
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { FP_LINE_KINDS, FP_DOOR_STYLES, fpDetailFromScan, fpCleanDetail, fpTranslate, fpTransform, fpFollow, fpSplitDetail, fpMergeDetail, fpExtentPoints, fpDoorSymbol, fpLabelRoom, fpWrapWords };
+  module.exports = { FP_LINE_KINDS, FP_DOOR_STYLES, fpDetailFromScan, fpCleanDetail, fpTranslate, fpTransform, fpFollow, fpSplitDetail, fpMergeDetail, fpExtentPoints, fpDoorSymbol, fpLabelRoom, fpWrapWords,
+    FP_DEFAULT_EXT, FP_DEFAULT_INT, fpFrame, fpSharedWalls, fpWallRank, fpInsetWalls, fpWallPlan };
 }
