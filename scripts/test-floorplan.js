@@ -257,6 +257,7 @@ const scan = () => ({
   d3.stairs = { pieces: [{ outline: [P(124, 56), P(127, 56), P(127, 62), P(124, 62)], treads: [[P(124, 58), P(127, 58)], [P(124, 60), P(127, 60)]] }], paths: [{ points: [P(125.5, 56.5), P(125.5, 61.5)], label: 'UP' }] };
   d3.lines.push({ a: P(110, 54), b: P(110, 57), kind: 'door', hinge: 'a', side: 1, style: 'swing' });
   ok('a click on a door picks the door, not the wall it is in', plain(fpHit(d3, P(110.1, 55), 0.4)).i === 5 && plain(fpHit(d3, P(110.1, 60), 0.4)).i === 4);
+  ok('a click on a door\'s swing picks the door', plain(fpHit(d3, P(108.5, 55.5), 0.4)).i === 5 && fpHit(d3, P(111.5, 55.5), 0.4) === null, JSON.stringify(fpHit(d3, P(108.5, 55.5), 0.4)));
   ok('a click picks the fixture under it, then the stair, else nothing', fpHit(d3, P(101, 60), 0.4).type === 'fixture' && fpHit(d3, P(125, 59), 0.4).type === 'stair' && fpHit(d3, P(118, 64), 0.4) === null);
   ok('where cabinets overlap the smaller one is picked', d3.fixtures[fpHit(d3, P(120, 50.4), 0.2).i].kind === 'upper');
   fpTurnStair(d3, 0, 1);

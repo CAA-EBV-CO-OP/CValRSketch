@@ -314,7 +314,16 @@ function fpPolyArea(o) { let s = 0; for (let i = 0; i < o.length; i++) { const q
 // then the smallest fixture, then a stair. -> { type: 'line' | 'fixture' | 'stair', i } or null.
 function fpHit(d, p, tol) {
   let best = null, bd = Infinity;
-  (d.lines || []).forEach((l, i) => { const dist = fpSegDist(p, l.a, l.b); if (dist <= tol) { const score = dist + (l.kind === 'wall' ? tol : 0); if (score < bd) { bd = score; best = i; } } });
+  (d.lines || []).forEach((l, i) => {
+    let dist = fpSegDist(p, l.a, l.b);
+    // A door is clicked on its leaf or arc as often as on the gap in the wall.
+    if (dist > tol && l.hinge && (l.kind === 'door' || l.kind === 'entrance')) {
+      const L = Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y) || 1, s = l.side < 0 ? -1 : 1;
+      const n = { x: -(l.b.y - l.a.y) / L * s * L, y: (l.b.x - l.a.x) / L * s * L };
+      if (fpInside(p, [l.a, l.b, { x: l.b.x + n.x, y: l.b.y + n.y }, { x: l.a.x + n.x, y: l.a.y + n.y }])) dist = tol;
+    }
+    if (dist <= tol) { const score = dist + (l.kind === 'wall' ? tol : 0); if (score < bd) { bd = score; best = i; } }
+  });
   if (best !== null) return { type: 'line', i: best };
   (d.fixtures || []).forEach((f, i) => { if (fpInside(p, f.outline)) { const a = fpPolyArea(f.outline); if (a < bd) { bd = a; best = i; } } });
   if (best !== null) return { type: 'fixture', i: best };
