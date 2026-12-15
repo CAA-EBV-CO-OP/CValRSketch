@@ -16,6 +16,9 @@
 // nothing here is read by shapeArea() or the totals, so an area figure is the
 // same with the detail on, off or deleted.
 //
+// A detail with no `ref` is the earlier fork's format (points measured from the
+// area's first corner); fpFollow() converts it the first time it sees it.
+//
 // `ref` is a copy of the area's corners as they were when the detail was last
 // placed. fpFollow() compares it with the corners now: if the whole area has
 // been slid (every corner moved by the same amount) the detail slides with
@@ -114,8 +117,16 @@ function fpFollow(shape) {
   const d = shape && shape.detail;
   if (!d || !Array.isArray(shape.points) || !shape.points.length) return null;
   const pts = shape.points, ref = d.ref;
+  // A sketch saved by the earlier scan build (the 0.45 fork) kept the detail measured
+  // from the area's first corner and had no `ref`. Read as world feet it would sit
+  // off by that corner's position, so it is moved there once.
+  if (!Array.isArray(ref) || !ref.length) {
+    fpTranslate(d, pts[0].x, pts[0].y);
+    d.ref = pts.map(p => ({ x: p.x, y: p.y }));
+    return 'moved';
+  }
   let result = 'kept';
-  if (Array.isArray(ref) && ref.length === pts.length) {
+  if (ref.length === pts.length) {
     const dx = pts[0].x - ref[0].x, dy = pts[0].y - ref[0].y;
     const slid = pts.every((p, i) => Math.abs(p.x - ref[i].x - dx) < FP_MOVE_TOL && Math.abs(p.y - ref[i].y - dy) < FP_MOVE_TOL);
     if (slid) {

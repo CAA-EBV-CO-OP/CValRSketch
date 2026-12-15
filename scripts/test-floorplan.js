@@ -117,6 +117,15 @@ const scan = () => ({
   for (let i = 0; i < 3; i++) rotateSketchParts(proj, { shapeIds: [1] }, 1);
   ok('four Rotates bring area and detail back', round(proj.shapes[0].detail) === round(start.detail) && near(shapeArea(proj.shapes[0]), shapeArea(start), 1e-9));
 
+  // ---- 4d. A sketch saved by the earlier scan build: detail measured from the first corner, no ref
+  const old = area(), now = plain(old.detail), c0 = old.points[0];
+  const back0 = p => ({ ...p, x: p.x - c0.x, y: p.y - c0.y });
+  old.detail = { lines: now.lines.map(l => ({ ...l, a: back0(l.a), b: back0(l.b) })), rooms: now.rooms.map(back0),
+    stairs: { pieces: now.stairs.pieces.map(p => ({ outline: p.outline.map(back0), treads: p.treads.map(t => t.map(back0)) })), paths: now.stairs.paths.map(p => ({ ...p, points: p.points.map(back0) })) } };
+  const reopened = plain(cleanLoadedProject(plain({ shapes: [old], segments: [] }))).shapes[0];
+  ok('an older file opens with its detail and no ref', reopened.detail.lines.length === 7 && !('ref' in reopened.detail));
+  ok('it is put where the area is, once', fpFollow(reopened) === 'moved' && round(reopened.detail.lines) === round(now.lines) && round(reopened.detail.rooms) === round(now.rooms) && fpFollow(reopened) === null);
+
   // ---- 5. Saving and opening
   const project = { shapes: [plain(area())], segments: [], floors: ['main'] };
   const back = plain(cleanLoadedProject(plain(project)));
